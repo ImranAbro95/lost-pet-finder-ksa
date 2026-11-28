@@ -56,6 +56,9 @@ function setLang(l) {
   const bar = document.getElementById("demoBar");
   bar.hidden = !(store && store.demo);
   bar.textContent = t("demoBanner");
+  // Private testing: the real site shows a "test version" notice (owner decision 2026-11-28, until a launch partner is found).
+  const tb = document.getElementById("testBar");
+  if (tb) { tb.hidden = !store || !!store.demo; tb.textContent = t("testBanner"); }
 }
 function killMap() { if (activeMap) { try { activeMap.remove(); } catch (e) { /* ignore */ } activeMap = null; } }
 

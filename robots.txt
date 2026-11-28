@@ -1,0 +1,11 @@
+# Private testing: keep the site out of search engines until launch (owner decision 2026-11-28).
+# Link-preview bots stay allowed so pets shared privately on WhatsApp, Telegram, X and Facebook still show a photo card.
+User-agent: facebookexternalhit
+User-agent: WhatsApp
+User-agent: TelegramBot
+User-agent: Twitterbot
+User-agent: Slackbot
+Allow: /
+
+User-agent: *
+Disallow: /

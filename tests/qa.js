@@ -363,6 +363,16 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('Security headers','home-page function adds the same headers as _headers', need.every(k=>mw[k]===SEC[k]), need.filter(k=>mw[k]!==SEC[k]).join());
   const r=await (await newPage()).goto(BASE); R('Security headers','test server really sends the CSP', (r.headers()['content-security-policy']||'')===csp);
   R('Security headers','no page was blocked by the CSP during the whole test run', cspErrs.length===0, cspErrs.slice(0,2).join(' | ')); }
+// ---------- 13c. Private testing (owner decision 2026-11-28) ----------
+{ R('Private testing','_headers and the home-page function tell search engines not to index', /noindex/.test(SEC['X-Robots-Tag']||'') && /noindex/.test((await import('file://'+path.join(ROOT,'repo','functions','_middleware.js'))).SECURITY_HEADERS['X-Robots-Tag']||''));
+  const pf=fs.readFileSync(path.join(ROOT,'repo','functions','p','[id].js'),'utf8'); R('Private testing','pet preview pages are not indexed either', /x-robots-tag":\s*"noindex/.test(pf));
+  const rb=fs.existsSync(path.join(ROOT,'repo','robots.txt'))?fs.readFileSync(path.join(ROOT,'repo','robots.txt'),'utf8'):'';
+  R('Private testing','robots.txt blocks search engines but lets WhatsApp/Telegram/X/Facebook previews through', /User-agent: \*\s*\nDisallow: \//.test(rb) && ['facebookexternalhit','WhatsApp','TelegramBot','Twitterbot'].every(b=>rb.includes('User-agent: '+b)));
+  const pi=fs.readFileSync(path.join(ROOT,'repo','index.html'),'utf8'); R('Private testing','home page carries a noindex robots tag', /<meta name="robots" content="noindex, nofollow">/.test(pi));
+  const tq=await newPage(); await fresh(tq); R('Private testing','test-version notice stays hidden in demo mode', !(await tq.isVisible('#testBar')));
+  const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; R('Private testing','notice text exists in Arabic and English', /Test version/.test(S.en.testBanner||'') && /نسخة تجريبية/.test(S.ar.testBanner||''));
+  const appSrc=fs.readFileSync(path.join(ROOT,'app.js'),'utf8'); R('Private testing','notice is switched on whenever the real database is connected', /tb\.hidden = !store \|\| !!store\.demo/.test(appSrc) && /id="testBar"/.test(pi));
+  tq.close(); }
 
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));

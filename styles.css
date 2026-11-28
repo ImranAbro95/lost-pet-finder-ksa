@@ -433,3 +433,6 @@ table.legal th { background: var(--surface-2); }
 #addrMsg:empty { display: none; }
 .addr small, .other-sites small { line-height: 1.4; }
 .other-sites h3 { display: flex; gap: 6px; align-items: center; }
+
+/* private testing notice (real site only) */
+.test-bar { background: var(--brand-soft); color: var(--brand-strong); text-align: center; font-size: .88rem; font-weight: 500; padding: 8px 16px; line-height: 1.4; }

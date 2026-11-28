@@ -12,7 +12,7 @@ Plan and risk register: https://claude.ai/artifact/DRtMVS9wKEZDmbiTYAcywv (Claud
 - **DEMO (now)**: the published demo artifact https://claude.ai/artifact/Nu86A61kRGPUPVYHke9GFY is BOTH the running demo
   and the source of truth for all code. It runs in "demo mode" (data in the browser only, example posts, no real users).
 - **LIVE (later)**: GitHub + Supabase (Frankfurt) + Cloudflare Pages, set up by the owner. When the Ops Room setting
-  `meta/settings.environment` says `live`, section 7 applies. Until then never assume a live site exists.
+  `meta/settings.environment` says `live`, section 8 applies. Until then never assume a live site exists.
 
 ## 3. Where things are (published paths inside the demo artifact)
 - The page itself (read path `index.html`): the demo page = production `<body>` without the map library.
@@ -30,7 +30,9 @@ Plan and risk register: https://claude.ai/artifact/DRtMVS9wKEZDmbiTYAcywv (Claud
 ## 4. The Ops Room (shared memory and reporting)
 https://claude.ai/artifact/8rKLp9UMpehgi19Btb5UNH — read and write it with the `ArtifactData` tool (load via ToolSearch).
 Collections (write ISO timestamps, short plain English):
-- `team/<agent-id>`: update YOUR doc each run: `lastRun`, `lastStatus` ("ok" | "attention" | "failed"), `lastSummary` (≤ 200 chars).
+- `team/<agent-id>`: right after reading this file, `update` YOUR doc with `runningSince` = now (the Ops Room then shows you as
+  "running now"). At the end update `lastRun`, `lastStatus` ("ok" | "attention" | "failed"), `lastSummary` (≤ 200 chars).
+  The Ops Room is the owner's single place to watch the team: put everything worth knowing there, not in chat messages.
 - `runs`: add one doc per run `{agent, at, status, summary}`.
 - `backlog/<id>`: `{title, detail, area, priority "P1"|"P2"|"P3", status, by, createdAt, updatedAt, note}`.
   Status flow: `proposed` → `approved` (CEO for routine items, or owner) → `in progress` → `shipped` | `rejected`.
@@ -66,7 +68,37 @@ Use `batch` for several writes. Never delete other agents' records; mark them re
    blocks work, a failed run you cannot recover, or a release that changes what users see. Otherwise stay silent.
 9. If a step fails twice, stop, log a finding, and leave things as they were. Self-heal = retry once, then fall back safely.
 
-## 7. Live phase (when environment = live)
+## 7. Self-healing and the resolution loop
+Every problem must end as "resolved and verified" or as a clear owner decision. Nothing is left half done.
+1. **Start-of-run self-check.** After the heartbeat, look at what YOU did last run: items you filed, findings you opened,
+   anything you left `in progress`. Finish or update them first (your JD in `team/<agent-id>.jd` says what you own).
+2. **Finding → fix.** Every `warning` or `critical` finding gets a backlog item in the same run. Link them both ways:
+   `finding.backlogId` and `backlog.findingId`.
+3. **Fast lane.** A P1 bug, security, safety or test-failure fix that is NOT on the owner-only list (section 4) may be set
+   to `approved` by the agent that found it, with note "Fast lane: <reason>". Everything else waits for the CEO or owner.
+4. **Fixing.** The CTO takes P1 items first, then P2, up to 2 items per run, and never starts new work while an item it owns is
+   `in progress` for more than 3 days without finishing that one first.
+5. **Verify, then close.** On its next run after an item is `shipped`, the agent that filed the finding re-tests it on the
+   demo. Fixed → finding `resolved` with `resolvedAt` and `verifiedBy`. Not fixed → reopen the item (`approved`, P1) with
+   the failing case in `note`. Only the finder (or the Health Monitor after 7 days) closes a finding.
+6. **Deploying (owner uploads, at most twice a day).** The live site only changes when the owner uploads files to GitHub.
+   - Batch: there is ONE open "Deploy to the live site" backlog item at a time (status `needs owner`). Each new release is
+     added to that item's `detail` (versions + the combined list of changed files) instead of opening a new item.
+   - Package: the CTO also publishes `deploy/latest.zip` in the demo artifact (contentType application/zip) holding the
+     changed files in the GitHub layout (contents of `repo/` moved to the root). NEVER include `config.js` (the live copy
+     holds the live keys); if config must change, describe the change in the item for the owner.
+   - Timing: the owner is notified about a deploy at most twice a day, at the first run after 09:00 and after 18:00 Riyadh,
+     and only if the deploy item changed since the last notice. No other deploy notices.
+   - Urgent exception (notify at once): a critical security or privacy issue, abuse that is getting through on the live site,
+     data loss, or the live site not working. Mark the item P1 and start the notice with "URGENT".
+7. **Health Monitor.** Runs every 6 hours. It checks every agent's last run, re-starts a missed run once, chases stuck items
+   and unlinked findings, and records each check in `health/<check-id>`
+   `{check, area, status "ok"|"healing"|"needs owner"|"failed", detail, action, attempts, at, resolvedAt}`.
+   If you see a `health` doc about you, act on it this run and set its status to `ok` with what you did in `action`.
+8. **Escalate, don't loop.** The same automatic fix is tried at most twice. After that the check becomes `needs owner`
+   and the owner is notified once, with the exact step he must take.
+
+## 8. Live phase (when environment = live)
 Add to your checks: the live site URL, Supabase health and usage (via the owner-approved method), real moderation queue,
 privacy requests and their 30-day deadlines, the 72-hour breach clock (breach-runbook.md). Changes go through GitHub
 pull requests that the owner merges; agents never push to the main branch directly.
