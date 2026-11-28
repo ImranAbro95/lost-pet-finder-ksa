@@ -107,5 +107,5 @@ The home page passes through `functions/_middleware.js`, so the same headers are
 
 ## Next features (planned)
 
-- Hourly search of Haraj, Telegram and expatriates.com for every open lost report, results shown under "Posts found on other sites".
+- Automatic search of other sites: paused by owner decision (2026-11-27) until a lawyer has looked at it. Each post offers free one-tap searches of Haraj, Instagram, X, Facebook, TikTok, Expatriates and Google instead.
 - Telegram bot alerts for new matches.

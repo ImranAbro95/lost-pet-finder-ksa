@@ -163,8 +163,8 @@ create policy "flags: anyone signed in can report" on public.flags for insert to
 drop policy if exists "flags: admin reads and clears" on public.flags;
 create policy "flags: admin reads and clears" on public.flags for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
--- 5. External leads: posts found on Haraj, Telegram, Facebook etc. by the hourly search, attached to a case.
---    Only the case owner can read them. They are written by the search job with the service key (never from the site).
+-- 5. External leads. NOT IN USE (owner decision 2026-11-27, backlog B20261125211822): no job fills this table and the
+--    site no longer reads it. Kept empty so older set-ups re-run without errors; only the case owner could read it.
 create table if not exists public.external_leads (
   id uuid primary key default gen_random_uuid(),
   case_id uuid not null references public.cases(id) on delete cascade,

@@ -1,6 +1,6 @@
 # PDPL compliance pack – Lost Pet Finder KSA
 
-Version 2026-11-24. These documents show how the site meets Saudi Arabia's Personal Data Protection Law (PDPL) and its Implementing Regulations. They are written to be kept up to date by the operator and, later, by the Compliance agent.
+Version 2026-11-28. These documents show how the site meets Saudi Arabia's Personal Data Protection Law (PDPL) and its Implementing Regulations. They are written to be kept up to date by the operator and, later, by the Compliance agent.
 
 **This is not legal advice.** It was prepared from secondary legal sources (law-firm and compliance-firm summaries) because the official texts could not all be read online during preparation. Have a Saudi-qualified lawyer review it before a wide public launch.
 

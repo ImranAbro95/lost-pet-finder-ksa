@@ -342,6 +342,11 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('Other sites','lost post offers Haraj, Instagram, X, Facebook, TikTok, Expatriates and Google', ['haraj','instagram','x','facebook','tiktok','expatriates','google'].every(k=>by[k]), Object.keys(by).join());
   R('Other sites','a lost post searches for FOUND pets in its city', by.haraj==='https://haraj.com.sa/search/قطة معثور عليها الرياض' && by.instagram.includes('/explore/tags/قطة_معثور_عليها/') && by.x.includes('found cat Riyadh'), by.haraj+' '+by.instagram);
   R('Other sites','Expatriates search is limited to expatriates.com and the last month', by.expatriates.includes('site:expatriates.com') && by.expatriates.includes('tbs=qdr:m'));
+  R('Other sites','own post shows no "Posts found on other sites" section (switched off, B20261125211822)', !(await q.$('#leads')) && !(await q.textContent('#app')).includes('Posts found on other sites') && links.length>0);
+  { const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS;
+    R('Other sites','the site never reads the external_leads table', !/external_leads|externalLeads|drawLeads/.test(src('data.js')+src('app.js').replace(/^\/\/.*$/mg,'')) && !S.en.leadsTitle && !S.ar.leadsTitle);
+    const ropa=src('repo/compliance/ropa.md'), ta=src('repo/compliance/transfer-assessment.md');
+    R('Compliance pack','ROPA and transfer assessment cover address search (Nominatim), device location, message reports and the unused leads table', /Nominatim/.test(ropa) && /Use my location/.test(ropa) && /reported private message/.test(ropa) && /external_leads/.test(ropa) && /Nominatim/.test(ta) && /Use my location/.test(ta)); }
   R('Other sites','links open in a new tab and send nothing back', links.every(l=>l.t==='_blank' && l.r.includes('noopener') && l.r.includes('noreferrer')) && links.every(l=>!l.h.includes(cid)));
   await go(q,'#case-ex2',700); const fh=await q.$eval('#otherSites a[data-site="haraj"]',a=>decodeURIComponent(a.href)).catch(()=>'');
   R('Other sites','a found post searches for LOST pets', fh.includes('مفقود'), fh);

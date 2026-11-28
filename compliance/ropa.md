@@ -1,6 +1,6 @@
 # Record of processing activities (ROPA)
 
-Controller: [operator name], operator of Lost Pet Finder KSA. Contact: [contact email]. Version 2026-11-24.
+Controller: [operator name], operator of Lost Pet Finder KSA. Contact: [contact email]. Version 2026-11-28.
 Keep this record for as long as the processing continues and for 5 years after each activity ends. Update it whenever a purpose, data type, recipient or region changes.
 
 | # | Activity | Personal data | Data subjects | Purpose | Legal basis | Recipients / processors | Transfer outside KSA | Retention |
@@ -10,12 +10,14 @@ Keep this record for as long as the processing continues and for 5 years after e
 | 3 | Private messages | Message text, sender/recipient account IDs, time | Posters and people contacting them | Let people contact each other without sharing phone numbers | Consent (sign-up) | Sender and recipient; moderators only when reported; Supabase | Yes | 365 days, or on account deletion |
 | 4 | Photo fingerprints | Numbers derived from pet photos (made on the user's device) | Posters (indirectly) | Photo matching | Consent (per post) | Supabase | Yes | Deleted with the post |
 | 5 | Match marks | Which matches a user marked seen/possible/not | Posters | Personal tracker | Consent (sign-up) | Supabase | Yes | Deleted with the post or account |
-| 6 | Reports (flags) | Reason text, reporter ID, time | Reporters | Moderation and safety | Consent (sign-up) | Moderators; Supabase | Yes | 365 days |
+| 6 | Reports (flags) | Reason text, reporter ID, time; the reported post, or the reported private message (since v1.6, only the receiver can report a message) | Reporters; senders of reported messages | Moderation and safety | Consent (sign-up) | Moderators (they can read only messages that were reported); Supabase | Yes | 365 days |
 | 7 | Consent records | Purpose, version, time | Users | Prove consent | Legal obligation / accountability | Supabase | Yes | Until account deletion |
 | 8 | Privacy action log | Account ID (unlinked after deletion), action, time | Users | Accountability for rights requests | Legal obligation / accountability | Admin; Supabase | Yes | 5 years |
 | 9 | Visit statistics | None stored about the person: Cloudflare Web Analytics counts page views, country and device type in total, without cookies or fingerprinting | Visitors | Know whether the service is used and which pages help | Legitimate interest / no personal data retained by us | Cloudflare | Yes (Cloudflare network) | Cloudflare keeps aggregate statistics; nothing is stored by us |
 | 10 | Abuse protection | Number of posts, messages and reports per account in the last 24 hours; public text checked for phone numbers (not stored) | Users who post or message | Prevent spam and scams | Consent (sign-up, Terms) | Supabase | Yes: Supabase region | Uses existing records only; nothing extra stored |
+| 11 | Address search | Words typed in the address box, or a map point; never name, email or account ID | Posters | Find the place and fill the area name for a post | Consent (per post) | OpenStreetMap Foundation (Nominatim), called from the user's browser | Yes: OpenStreetMap servers (UK/EU) | Not stored by us beyond the pin and area the user keeps in the post |
+| 12 | Device location (optional) | The device's position, read once by the browser after the user presses "Use my location" and allows it | Posters | Place the map pin, which the user can move or remove before publishing | Consent (browser permission + per post) | Nobody: used in the browser; only the pin the user publishes is stored (see row 2) | Only the published pin (Supabase) | Only as part of the post |
 
-Not processed: sensitive data (health, religion, etc.), credit data, children's data (18+ only), advertising or tracking data, location tracking (only an optional pin chosen by the user).
+Not processed: posts copied from other websites (the "Posts found on other sites" table `external_leads` is switched off and stays empty, owner decision 2026-11-27; posts only offer one-tap search links that the user opens themselves), sensitive data (health, religion, etc.), credit data, children's data (18+ only), advertising or tracking data, location tracking (only an optional pin chosen by the user).
 
 Security measures: row-level security on every table; only owners edit their data; only admins moderate; photo files in per-user folders; HTTPS everywhere; no service key in the website; admin accounts limited to the operator.

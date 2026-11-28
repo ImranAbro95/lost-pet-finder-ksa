@@ -920,7 +920,6 @@ async function viewCase(id) {
   <div class="ai-box"><div class="ai-head">${icon("sparkle")}<div><b>${esc(t("aiTitle"))}</b><p>${esc(t(c.kind === "lost" ? "aiIntroLost" : "aiIntroFound"))}</p></div></div>
     <p class="ai-status" id="aiStatus" role="status" aria-live="polite"></p></div>
   <div id="matches" class="list"><p class="muted">${esc(t("loading"))}</p></div>
-  ${mine ? `<div class="section-head"><div><h2>${esc(t("leadsTitle"))}</h2></div></div><div id="leads" class="list"></div>` : ""}
   ${c.status === "open" ? otherSitesPanel(c) : ""}`;
 
   app.querySelectorAll(".thumbs button").forEach(b => b.addEventListener("click", () => {
@@ -934,7 +933,6 @@ async function viewCase(id) {
   };
   if (mine) wireOwner(c); else if (!c.example) wireContact(c);
   await drawMatches(c, mine);
-  if (mine) await drawLeads(c);
 }
 
 // Ready-made searches on other sites where people in Saudi Arabia post lost and found pets.
@@ -1143,17 +1141,8 @@ async function healMyPosts(cases) {
   if (chip) chip.hidden = true;
 }
 
-async function drawLeads(c) {
-  const box = document.getElementById("leads");
-  const leads = await store.externalLeads(c.id);
-  if (!leads.length) { box.innerHTML = `<p class="muted">${esc(t("leadsNone"))}</p>`; return; }
-  box.innerHTML = leads.map(l => {
-    const href = typeof l.link === "string" && l.link.startsWith("https://") ? l.link : null;
-    return `<div class="msg"><div class="who">${esc(l.source)} · ${esc(l.posted || "")}${l.photo_check ? " · " + esc(l.photo_check) : ""}</div>
-      ${href ? `<a href="${esc(href)}" target="_blank" rel="noopener"><b>${esc(l.title || href)}</b></a>` : `<b>${esc(l.title || "")}</b>`}
-      ${l.summary ? `<p class="meta">${esc(l.summary)}</p>` : ""}</div>`;
-  }).join("");
-}
+// "Posts found on other sites" (external_leads) is switched off by owner decision 2026-11-27 (backlog B20261125211822):
+// nothing fills or reads that table. The free one-tap searches in otherSitesPanel() stay.
 
 /* ---------- my posts ---------- */
 // Money-for-return scams: received messages that mention money get a warning pill (EN + AR words; Arabic letters normalised).

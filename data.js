@@ -199,13 +199,6 @@ class SupabaseStore {
     if (error) throw error;
   }
 
-  async externalLeads(caseId) {
-    if (!this.uid) return [];
-    const { data, error } = await this.sb.from("external_leads").select("*").eq("case_id", caseId).order("created_at", { ascending: false });
-    if (error) return [];
-    return data || [];
-  }
-
   async sendMessage(caseId, toId, body) {
     await this.ensureUser();
     const { error } = await this.sb.from("messages").insert({ case_id: caseId, to_id: toId, body });
@@ -342,7 +335,6 @@ class DemoStore {
     if (state) m[otherId] = state; else delete m[otherId];
     this._save();
   }
-  async externalLeads() { return []; }
   async sendMessage(caseId, toId, body) {
     await this.ensureUser();
     const since = new Date(Date.now() - 864e5).toISOString();
