@@ -394,6 +394,19 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const appSrc=fs.readFileSync(path.join(ROOT,'app.js'),'utf8'); R('Private testing','notice is switched on whenever the real database is connected', /tb\.hidden = !store \|\| !!store\.demo/.test(appSrc) && /id="testBar"/.test(pi));
   tq.close(); }
 
+// ---------- 13d. Matching words in both languages (v1.10, B20261125211657) ----------
+{ const M=await import('file://'+path.join(ROOT,'match.js')); const same=(f,a,b)=>{ const x=f(a), y=f(b); return x.some(v=>y.includes(v)); };
+  const col=[['darker face and paws','وجه وأرجل أغمق'],['three colours','ثلاثة ألوان'],['calico','ثلاثة ألوان'],['blue','grey'],['رصاصي','رمادي'],['سكري','cream'],['عسلي','ginger'],['tan','brown'],['فحمي','black'],['apricot','orange']];
+  const cm=col.filter(([a,b])=>!same(M.colourTags,a,b)); R('Matching','colour chips and common colour words agree across Arabic and English (10 probes)', !cm.length, cm.map(x=>x.join('/')).join(', '));
+  const eye=[['لونان مختلفان','two different colours'],['مختلفتان','odd'],['لونين','odd eyes']]; const em=eye.filter(([a,b])=>!same(M.eyeTags,a,b));
+  R('Matching','"two different colours" eyes agree in Arabic and English (3 probes)', !em.length, em.map(x=>x.join('/')).join(', '));
+  R('Matching','district names agree across languages and "Al" spellings', M.districtId('Al Yasmin')===M.districtId('الياسمين') && M.districtId('Yasmin')===M.districtId('Al Yasmin') && M.districtId('حي الياسمين')===M.districtId('Al Yasmin') && M.districtId('Hittin')!==M.districtId('Al Yasmin'));
+  R('Matching','breed "سلوقي" is the same family as "Saluki"', M.breedGroup('سلوقي')>=0 && M.breedGroup('سلوقي')===M.breedGroup('Saluki'));
+  const fp=['injured leg','covered','scared','pointy ears'].filter(t=>M.colourTags(t).length); R('Matching','no colour found inside other words (injured, covered, scared, pointy)', !fp.length, fp.join(', '));
+  const L={species:'cat',kind:'lost',event_date:'2026-11-20',city:'riyadh',district:'Al Yasmin',colors:'darker face and paws',eye_color:'blue',sex:'unknown',breed:''};
+  const F={species:'cat',kind:'found',event_date:'2026-11-22',city:'riyadh',district:'الياسمين',colors:'وجه وأرجل أغمق',eye_color:'أزرق',sex:'unknown',breed:''};
+  const sc=M.scoreMatch(L,F); R('Matching','English lost post vs Arabic found post (no map pins) scores near + colour + eyes', sc && ['near','colour','eyes'].every(r=>sc.reasons.includes(r)), JSON.stringify(sc)); }
+
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));
 
