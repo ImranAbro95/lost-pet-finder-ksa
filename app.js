@@ -972,6 +972,7 @@ function ownerPanel(c) {
   return `<div class="panel stack"><h3>${esc(t("ownerTools"))}</h3><div class="row">
     ${c.status === "open" ? `<button class="btn sm found" data-status="reunited" type="button">${esc(t("markReunited"))}</button>
       <button class="btn sm" data-status="closed" type="button">${esc(t("closePost"))}</button>`
+      : c.status === "hidden" ? `<p class="muted" id="hiddenNote" role="note">${esc(t("hiddenByMod"))}</p>`
       : `<button class="btn sm" data-status="open" type="button">${esc(t("reopen"))}</button>`}
     <a class="btn sm" href="#edit-${esc(c.id)}">${esc(t("editPost"))}</a>
     <button class="btn sm" id="delBtn" type="button">${esc(t("deletePost"))}</button></div></div>`;

@@ -76,6 +76,8 @@ The anon key is meant to be public; the rules in `schema.sql` protect the data. 
 | `ai.js` | AI photo matching (pet face and coat recognition) with self-healing fallback |
 | `data.js` | Talks to Supabase, or to the browser in demo mode |
 | `supabase/schema.sql` | Database tables, privacy rules and photo storage |
+| `supabase/migrations/` | Each database change as its own file, applied once to the live project (`schema.sql` always holds the full current setup) |
+| `tests/qa.js`, `tests/sql/` | Automated checks: the whole site in a test browser, and the database rules on a local PostgreSQL (`bash tests/sql/run.sh supabase/schema.sql <migration>`) |
 | `config.js` | Your Supabase keys and site address |
 | `guard.js` | Spam limits and the phone-number filter for public text |
 | `sw.js`, `manifest.webmanifest`, `icons/` | "Add to home screen" (installable app) and offline start |

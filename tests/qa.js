@@ -138,6 +138,11 @@ R('Edit','edited details saved', (await p.textContent('.facts')).includes('grey 
 await p.click('[data-status="reunited"]'); await p.waitForTimeout(600); R('Owner','"We are reunited" marks the post', (await p.textContent('.case-head')).includes('Reunited'));
 await go(p,'#home',700); R('Owner','reunited counter goes up on home', (await p.textContent('.stat.reunited b'))==='1');
 await go(p,'#case-'+myLost); await p.click('[data-status="open"]'); await p.waitForTimeout(500); R('Owner','post can be reopened', (await p.textContent('.case-head')).includes('Lost'));
+// v1.9 (B20261124142946): a post hidden by a moderator shows a note to its owner instead of "Reopen" (the database refuses an owner un-hide).
+await p.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.find(c=>c.id===id).status='hidden'; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },myLost); await p.reload(); await p.waitForTimeout(900);
+R('Owner','hidden post: owner sees "Hidden by a moderator" and no Reopen button', (await p.isVisible('#hiddenNote')) && (await p.textContent('#hiddenNote')).includes('Hidden by a moderator') && !(await p.$('[data-status="open"]')));
+{ const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; R('Owner','"Hidden by a moderator" note exists in Arabic and English', /moderator/.test(S.en.hiddenByMod||'') && /المشرف/.test(S.ar.hiddenByMod||'')); }
+await p.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.find(c=>c.id===id).status='open'; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },myLost); await p.reload(); await p.waitForTimeout(900);
 
 // ---------- 10. Other people's posts, messages, reports, moderation ----------
 await p.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.push({id:'other1',owner_id:'someone-else',kind:'found',species:'cat',pet_name:null,breed:'Persian',sex:'male',age_group:'adult',colors:'white',eye_color:'blue',markings:'',description:'Found near park',city:'riyadh',district:'Hittin',lat:null,lng:null,event_date:new Date().toISOString().slice(0,10),photos:[],public_whatsapp:'0559998888',reward:null,status:'open',created_at:new Date().toISOString()}); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); }); await p.reload();
@@ -174,6 +179,16 @@ const tgt=await p.$eval('#inbox details.msg-report summary',e=>e.getBoundingClie
 await p.evaluate(()=>localStorage.setItem('lpf-lang','en')); await p.reload(); await p.waitForTimeout(500);
 { const sql=fs.readFileSync(path.join(ROOT,'repo','supabase','schema.sql'),'utf8');
   R('Database','message reports: only the receiver may report, moderators read only reported messages', /add column if not exists message_id uuid references public\.messages\(id\) on delete cascade/.test(sql) && /m\.to_id = auth\.uid\(\) and m\.case_id = flags\.case_id/.test(sql) && /moderators read reported/.test(sql) && /f\.message_id = messages\.id/.test(sql)); }
+// v1.9 (B20261124142946): database hardening. Behaviour is tested on PostgreSQL by tests/sql/run.sh (36 checks); here we check the rules are in both files.
+{ const sql=fs.readFileSync(path.join(ROOT,'repo','supabase','schema.sql'),'utf8'); const md=path.join(ROOT,'repo','supabase','migrations');
+  const mf=fs.readdirSync(md).find(f=>/_v1_9_security_hardening\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):'';
+  const both=re=>re.test(sql)&&re.test(mig);
+  R('Database','v1.9 migration exists, has no DROP and matches schema.sql section 12', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()), mf||'missing');
+  R('Database','server stamps created_at on posts, messages and reports (backdating cannot dodge daily limits)', both(/new\.created_at := now\(\)/) && ['cases_0_stamp','messages_0_stamp','flags_0_stamp'].every(n=>both(new RegExp(n))));
+  R('Database','owners cannot un-hide, hide, backdate or hand over a post', both(/hidden by moderator/) && both(/only moderators hide posts/) && both(/new\.created_at is distinct from old\.created_at/));
+  R('Database','post photos must be in this project\'s pet-photos folder of the poster', both(/bad_photo_url/) && both(/pet-photos\/' \|\| new\.owner_id::text/));
+  R('Database','messages only to the post owner or a reply; check runs in a security-definer function (no policy recursion)', both(/function public\.may_message[\s\S]*?security definer/) && both(/public\.may_message\(case_id, to_id\)/) && !/alter policy "messages: send as yourself"[^;]*from public\.messages/.test(mig));
+  R('Database','blocked users cannot upload; fingerprints only from known models and at most 1024 numbers', both(/photos: upload to own folder"[\s\S]*?public\.can_post\(\)\)/) && both(/photo_vectors_model_known/) && both(/vector_dims\(v\) <= 1024/)); }
 
 // ---------- 11. Alerts badge ----------
 await go(p,'#mine',800); await p.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.push({id:'other2',owner_id:'someone-else',kind:'found',species:'cat',breed:'',sex:'unknown',age_group:'unknown',colors:'white, grey ears',eye_color:'',markings:'',description:'',city:'riyadh',district:'Hittin',lat:null,lng:null,event_date:new Date().toISOString().slice(0,10),photos:[],status:'open',created_at:new Date().toISOString()}); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); }); await go(p,'#home',100); await p.reload();

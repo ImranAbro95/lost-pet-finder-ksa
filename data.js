@@ -326,7 +326,13 @@ class DemoStore {
     this._save();
     return id;
   }
-  async updateCase(id, patch) { if (rowHasPhone(patch)) throw phoneError(); const c = this.db.cases.find(x => x.id === id); if (c) Object.assign(c, patch); this._save(); }
+  async updateCase(id, patch) {
+    if (rowHasPhone(patch)) throw phoneError();
+    const c = this.db.cases.find(x => x.id === id);
+    // Same rule as the database (schema.sql section 12): only a moderator hides a post or shows it again.
+    if (c && "status" in patch && (c.status === "hidden") !== (patch.status === "hidden") && !(this.db.profile && this.db.profile.is_admin)) throw new Error("not_allowed: moderators only");
+    if (c) Object.assign(c, patch); this._save();
+  }
   async deleteCase(id) { this.db.cases = this.db.cases.filter(c => c.id !== id); this._save(); }
   async getMarks(caseId) { return { ...(this.db.marks[caseId] || {}) }; }
   async setMark(caseId, otherId, state) {
