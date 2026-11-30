@@ -143,6 +143,37 @@ await p.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); 
 R('Owner','hidden post: owner sees "Hidden by a moderator" and no Reopen button', (await p.isVisible('#hiddenNote')) && (await p.textContent('#hiddenNote')).includes('Hidden by a moderator') && !(await p.$('[data-status="open"]')));
 { const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; R('Owner','"Hidden by a moderator" note exists in Arabic and English', /moderator/.test(S.en.hiddenByMod||'') && /المشرف/.test(S.ar.hiddenByMod||'')); }
 await p.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.find(c=>c.id===id).status='open'; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },myLost); await p.reload(); await p.waitForTimeout(900);
+// v1.11 (B20261125211823): consent withdrawal. A closed or reunited post shows no WhatsApp number; "Remove my WhatsApp number" in My account.
+{ const DB=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')));
+  await p.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); const base={kind:'lost',species:'cat',pet_name:'Example',breed:'',sex:'unknown',age_group:'unknown',colors:'white',eye_color:'',markings:'',description:'',city:'riyadh',district:'Hittin',lat:null,lng:null,event_date:new Date().toISOString().slice(0,10),photos:[],created_at:new Date().toISOString()};
+    d.cases.push({...base,id:'mywa1',owner_id:'demo-me',status:'open',public_whatsapp:'0557776666'},{...base,id:'mywa2',owner_id:'demo-me',status:'open',public_whatsapp:'0557776666'},
+      {...base,id:'otherwa',owner_id:'someone-else',kind:'found',pet_name:null,status:'closed',public_whatsapp:'0553334444'});
+    d.consents=(d.consents||[]).concat([{purpose:'public_whatsapp',version:'post',given_at:new Date().toISOString(),withdrawn_at:null}]); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); }); await p.reload(); await p.waitForTimeout(700);
+  await go(p,'#case-mywa1',800); await p.click('[data-status="reunited"]'); await p.waitForTimeout(600);
+  R('Consent withdrawal','marking a post reunited removes its WhatsApp number', (await DB()).cases.find(c=>c.id==='mywa1').public_whatsapp===null);
+  await p.click('[data-status="open"]'); await p.waitForTimeout(500);
+  R('Consent withdrawal','reopening does not bring the number back', (await DB()).cases.find(c=>c.id==='mywa1').public_whatsapp===null);
+  await p.click('[data-status="closed"]'); await p.waitForTimeout(500); await go(p,'#edit-mywa1',600);
+  R('Consent withdrawal','editing a closed post offers no WhatsApp field and says why', !(await p.$('#e_public_whatsapp')) && (await p.isVisible('#waClosedNote')));
+  await p.click('button:has-text("Save changes")'); await p.waitForTimeout(500);
+  R('Consent withdrawal','a closed post can still be edited and saved', (await H(p))==='#case-mywa1');
+  await go(p,'#case-otherwa',800);
+  R('Consent withdrawal','a closed post by someone else shows no WhatsApp button (even with an old number stored)', !(await p.$('a[href^="https://wa.me/9"]')) && !!(await p.$('#msgBody')));
+  await go(p,'#account',800);
+  R('Consent withdrawal','My account offers "Remove my WhatsApp number" while a post shows one', await p.isVisible('#removeWa'));
+  await p.click('#removeWa'); R('Consent withdrawal','"Remove my WhatsApp number" asks to confirm', (await p.textContent('#removeWa')).includes('again'));
+  await p.click('#removeWa'); await p.waitForTimeout(800); const d=await DB();
+  R('Consent withdrawal','number removed from all my posts and the consent marked withdrawn', d.cases.filter(c=>c.owner_id==='demo-me').every(c=>!c.public_whatsapp) && d.consents.filter(c=>c.purpose==='public_whatsapp').every(c=>c.withdrawn_at),
+    d.cases.filter(c=>c.owner_id==='demo-me'&&c.public_whatsapp).map(c=>c.id).join());
+  R('Consent withdrawal','consent list shows the withdrawal date; the button goes away', (await p.textContent('.consent-list')).includes('Withdrawn') && !(await p.$('#removeWa')));
+  R('Consent withdrawal','other posts keep their numbers', d.cases.find(c=>c.id==='otherwa').public_whatsapp==='0553334444');
+  const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; const ks=['removeWaTitle','removeWaText','removeWaBtn','removeWaConfirm','removeWaDone','waClosedNote','consentWithdrawn'];
+  R('Consent withdrawal','new texts exist in Arabic and English; Arabic account-deletion text mentions match marks like the English', ks.every(k=>S.en[k]&&S.ar[k]&&/[؀-ۿ]/.test(S.ar[k])) && /match marks/.test(S.en.deleteAccountText) && /علامات المطابقة/.test(S.ar.deleteAccountText) && /WhatsApp/.test(S.en.withdrawHelp) && /واتساب/.test(S.ar.withdrawHelp));
+  const sql=fs.readFileSync(path.join(ROOT,'repo','supabase','schema.sql'),'utf8'); const md=path.join(ROOT,'repo','supabase','migrations');
+  const mf=fs.readdirSync(md).find(f=>/_v1_11_consent_withdrawal\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const both=re=>re.test(sql)&&re.test(mig);
+  R('Database','v1.11 migration exists, has no DROP and matches schema.sql section 13', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()), mf||'missing');
+  R('Database','closed/reunited posts lose the number in the database; withdraw_whatsapp() only for signed-in people', both(/new\.status in \('closed','reunited'\) then new\.public_whatsapp := null/) && both(/cases_whatsapp_closed before insert or update/) && both(/function public\.withdraw_whatsapp\(\)[\s\S]*?security definer/) && both(/revoke execute on function public\.withdraw_whatsapp\(\) from public, anon/));
+  await p.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases=d.cases.filter(c=>!['mywa1','mywa2','otherwa'].includes(c.id)); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); }); await p.reload(); await p.waitForTimeout(700); }
 
 // ---------- 10. Other people's posts, messages, reports, moderation ----------
 await p.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.push({id:'other1',owner_id:'someone-else',kind:'found',species:'cat',pet_name:null,breed:'Persian',sex:'male',age_group:'adult',colors:'white',eye_color:'blue',markings:'',description:'Found near park',city:'riyadh',district:'Hittin',lat:null,lng:null,event_date:new Date().toISOString().slice(0,10),photos:[],public_whatsapp:'0559998888',reward:null,status:'open',created_at:new Date().toISOString()}); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); }); await p.reload();

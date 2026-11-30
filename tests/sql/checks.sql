@@ -86,3 +86,36 @@ select t_no('upload by a blocked user refused', $q$insert into storage.objects (
 reset role; select set_config('request.jwt.claim.sub','',false);
 select t_ok('retention-style service update and dated insert', $q$update public.cases set created_at = now() - interval '130 days' where id='11111111-0000-0000-0000-000000000002'; update public.cases set status = 'closed' where status = 'open' and created_at < now() - interval '120 days'$q$);
 select t_true('service insert keeps its own created_at', $q$select (select created_at from public.cases where id='11111111-0000-0000-0000-000000000002') < now() - interval '100 days'$q$);
+
+-- ===== v1.11 consent withdrawal (B20261125211823): closed/reunited posts keep no WhatsApp number; "Remove my WhatsApp number"
+grant execute on function public.t_no(text,text,text) to anon;
+set role authenticated; select set_config('request.jwt.claim.sub','cccccccc-0000-0000-0000-000000000003',false);
+select t_ok('two posts with a WhatsApp number and its consent', $q$insert into public.cases (id,kind,species,colors,city,event_date,public_whatsapp) values
+  ('33333333-0000-0000-0000-000000000001','lost','dog','black','jeddah',current_date,'0551234567'),
+  ('33333333-0000-0000-0000-000000000002','lost','cat','white','jeddah',current_date,'0551234567');
+  insert into public.consents (user_id,purpose,version) values (auth.uid(),'public_whatsapp','post'),(auth.uid(),'public_post','post')$q$);
+select t_ok('owner marks a post reunited', $q$update public.cases set status='reunited' where id='33333333-0000-0000-0000-000000000001'$q$);
+select t_true('reunited post keeps no WhatsApp number', $q$select public_whatsapp is null from public.cases where id='33333333-0000-0000-0000-000000000001'$q$);
+select t_ok('owner reopens it', $q$update public.cases set status='open' where id='33333333-0000-0000-0000-000000000001'$q$);
+select t_true('reopening does not bring the number back', $q$select public_whatsapp is null from public.cases where id='33333333-0000-0000-0000-000000000001'$q$);
+select t_ok('owner closes it with a number in the same edit', $q$update public.cases set status='closed', public_whatsapp='0551234567' where id='33333333-0000-0000-0000-000000000001'$q$);
+select t_true('closed post keeps no WhatsApp number even if one is sent', $q$select public_whatsapp is null from public.cases where id='33333333-0000-0000-0000-000000000001'$q$);
+select t_true('open post still shows its WhatsApp number', $q$select public_whatsapp = '0551234567' from public.cases where id='33333333-0000-0000-0000-000000000002'$q$);
+select set_config('request.jwt.claim.sub','bbbbbbbb-0000-0000-0000-000000000002',false);
+select t_ok('someone else presses "Remove my WhatsApp number"', $q$select public.withdraw_whatsapp()$q$);
+select set_config('request.jwt.claim.sub','cccccccc-0000-0000-0000-000000000003',false);
+select t_true('another person''s withdrawal does not touch my posts or consents', $q$select (select public_whatsapp from public.cases where id='33333333-0000-0000-0000-000000000002') = '0551234567'
+  and (select bool_and(withdrawn_at is null) from public.consents where user_id = auth.uid())$q$);
+select t_ok('owner presses "Remove my WhatsApp number"', $q$select public.withdraw_whatsapp()$q$);
+select t_true('number removed from all my posts', $q$select count(*) = 0 from public.cases where owner_id = auth.uid() and public_whatsapp is not null$q$);
+select t_true('my WhatsApp consent is marked withdrawn, other consents untouched', $q$select (select count(*) = 1 and bool_and(withdrawn_at is not null) from public.consents where user_id = auth.uid() and purpose = 'public_whatsapp')
+  and (select bool_and(withdrawn_at is null) from public.consents where user_id = auth.uid() and purpose <> 'public_whatsapp')$q$);
+select t_ok('trying to un-withdraw a consent directly', $q$update public.consents set withdrawn_at = null where user_id = auth.uid()$q$);
+select t_true('consents cannot be edited directly (withdrawal stays recorded)', $q$select bool_and(withdrawn_at is not null) from public.consents where user_id = auth.uid() and purpose = 'public_whatsapp'$q$);
+select t_ok('adding the number again later still works', $q$update public.cases set public_whatsapp='0551234567' where id='33333333-0000-0000-0000-000000000002'; insert into public.consents (user_id,purpose,version) values (auth.uid(),'public_whatsapp','post')$q$);
+reset role; set role anon; select set_config('request.jwt.claim.sub','',false);
+select t_no('signed-out visitor cannot call withdraw_whatsapp', $q$select public.withdraw_whatsapp()$q$, 'permission denied|not signed in');
+reset role;
+select t_ok('daily retention closes an old open post with a number', $q$update public.cases set created_at = now() - interval '130 days' where id='33333333-0000-0000-0000-000000000002'; update public.cases set status = 'closed' where status = 'open' and created_at < now() - interval '120 days'$q$);
+select t_true('post closed by the retention job keeps no WhatsApp number', $q$select status = 'closed' and public_whatsapp is null from public.cases where id='33333333-0000-0000-0000-000000000002'$q$);
+select t_true('privacy log records each withdrawal', $q$select count(*) >= 2 from public.privacy_log where action = 'withdraw' and detail = 'public_whatsapp'$q$);

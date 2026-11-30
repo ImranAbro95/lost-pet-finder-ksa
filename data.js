@@ -69,6 +69,11 @@ class SupabaseStore {
     const { error } = await this.sb.from("consents").insert({ user_id: this.uid, purpose, version: "post" });
     if (error) throw error;
   }
+  // Withdraw consent to show a WhatsApp number: removes it from all my posts and records the withdrawal (schema.sql section 13).
+  async withdrawWhatsapp() {
+    const { error } = await this.sb.rpc("withdraw_whatsapp");
+    if (error) throw error;
+  }
   async logPrivacy(action, detail) { try { await this.sb.rpc("log_privacy", { act: action, info: detail || null }); } catch (e) { /* best effort */ } }
 
   // PDPL right to a copy: everything we hold about this person, as one JSON file.
@@ -281,6 +286,12 @@ class DemoStore {
   }
   async myConsents() { return (this.db.consents || []).slice().reverse(); }
   async addConsent(purpose) { this.db.consents = (this.db.consents || []).concat([{ purpose, version: "post", given_at: new Date().toISOString(), withdrawn_at: null }]); this._save(); }
+  async withdrawWhatsapp() {
+    const at = new Date().toISOString();
+    this.db.cases.filter(c => c.owner_id === this.uid).forEach(c => { c.public_whatsapp = null; });
+    (this.db.consents || []).forEach(c => { if (c.purpose === "public_whatsapp" && !c.withdrawn_at) c.withdrawn_at = at; });
+    this._save();
+  }
   async logPrivacy() { /* demo: nothing to log */ }
   async exportMyData() {
     return { exported_at: new Date().toISOString(), account: { id: this.uid, email: this.email }, profile: this.db.profile || null,
@@ -331,7 +342,10 @@ class DemoStore {
     const c = this.db.cases.find(x => x.id === id);
     // Same rule as the database (schema.sql section 12): only a moderator hides a post or shows it again.
     if (c && "status" in patch && (c.status === "hidden") !== (patch.status === "hidden") && !(this.db.profile && this.db.profile.is_admin)) throw new Error("not_allowed: moderators only");
-    if (c) Object.assign(c, patch); this._save();
+    if (c) Object.assign(c, patch);
+    // Same rule as the database (schema.sql section 13): a closed or reunited post keeps no WhatsApp number.
+    if (c && (c.status === "closed" || c.status === "reunited")) c.public_whatsapp = null;
+    this._save();
   }
   async deleteCase(id) { this.db.cases = this.db.cases.filter(c => c.id !== id); this._save(); }
   async getMarks(caseId) { return { ...(this.db.marks[caseId] || {}) }; }

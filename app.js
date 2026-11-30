@@ -160,8 +160,10 @@ function viewLegal(which) {
 
 async function viewAccount() {
   if (!store.uid) { setNext("#account"); location.hash = "#signin"; return; }
-  const [p, consents] = await Promise.all([store.getProfile(), store.myConsents()]);
+  const [p, consents, mineAll] = await Promise.all([store.getProfile(), store.myConsents(), store.myCases()]);
   const purpose = k => t("purpose_" + k) || k;
+  // B20261125211823: "Remove my WhatsApp number" shows while any of my posts carries one or the consent is still active.
+  const waActive = mineAll.some(c => c.public_whatsapp) || consents.some(c => c.purpose === "public_whatsapp" && !c.withdrawn_at);
   app.innerHTML = `<div class="form-wrap stack">
     <h1>${esc(t("accountTitle"))}</h1>
     <div class="panel stack"><div class="row" style="justify-content:space-between"><div><b>${esc(t("signedInAs"))}</b><div class="muted"><bdi>${esc(store.email || "")}</bdi></div></div>
@@ -172,8 +174,10 @@ async function viewAccount() {
       <a class="btn" href="#mine">${icon("paw")}${esc(t("editPosts"))}</a></div></div>
     <div class="panel stack"><h2>${esc(t("consentsTitle"))}</h2>
       ${consents.length ? `<ul class="consent-list">${consents.map(c => `<li>${icon("check")}<div><b>${esc(purpose(c.purpose))}</b>
-        <div class="meta"><span><bdi>${esc((c.given_at || "").slice(0, 10))}</bdi>${c.version && c.version !== "post" ? ` · ${esc(t("consentVersion"))} <bdi>${esc(c.version)}</bdi>` : ""}</span></div></div></li>`).join("")}</ul>` : `<p class="muted">—</p>`}
+        <div class="meta"><span><bdi>${esc((c.given_at || "").slice(0, 10))}</bdi>${c.version && c.version !== "post" ? ` · ${esc(t("consentVersion"))} <bdi>${esc(c.version)}</bdi>` : ""}${c.withdrawn_at ? ` · <span class="withdrawn">${esc(t("consentWithdrawn"))} <bdi>${esc(c.withdrawn_at.slice(0, 10))}</bdi></span>` : ""}</span></div></div></li>`).join("")}</ul>` : `<p class="muted">—</p>`}
       <p class="help">${esc(t("withdrawHelp"))}</p></div>
+    ${waActive ? `<div class="panel stack" id="waPanel"><h2>${esc(t("removeWaTitle"))}</h2><p class="muted">${esc(t("removeWaText"))}</p>
+      <div><button class="btn" id="removeWa" type="button">${icon("whatsapp")}${esc(t("removeWaBtn"))}</button></div></div>` : ""}
     <div class="panel stack danger"><h2>${esc(t("deleteAccountTitle"))}</h2><p class="muted">${esc(t("deleteAccountText"))}</p>
       <div><button class="btn lost" id="delAcc" type="button">${esc(t("deleteAccountBtn"))}</button></div></div>
   </div>`;
@@ -185,6 +189,13 @@ async function viewAccount() {
       a.download = `my-data-${today()}.json`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       toast(t("downloadReady"));
     } catch (e) { console.error(e); toast(t("errSave")); }
+  };
+  const rw = document.getElementById("removeWa");
+  if (rw) rw.onclick = async () => {
+    if (!rw.dataset.armed) { rw.dataset.armed = "1"; rw.textContent = t("removeWaConfirm"); return; }
+    rw.disabled = true; rw.textContent = t("saving");
+    try { await store.withdrawWhatsapp(); toast(t("removeWaDone")); await viewAccount(); }
+    catch (e) { console.error(e); rw.disabled = false; rw.textContent = t("removeWaBtn"); delete rw.dataset.armed; toast(t("errSave")); }
   };
   const del = document.getElementById("delAcc");
   del.onclick = async () => {
@@ -207,8 +218,9 @@ async function viewEdit(id) {
     ${f("markings", "fMarks", c.markings, 'maxlength="300"')}${f("district", "fDistrict", c.district, 'maxlength="80"')}
     <label><span class="lbl">${esc(t("fDesc"))}</span><textarea id="e_description" maxlength="2000">${esc(c.description || "")}</textarea></label>
     ${c.kind === "lost" ? f("reward", "fReward", c.reward, 'maxlength="60"') : ""}
-    ${f("public_whatsapp", "fWhatsapp", c.public_whatsapp, 'type="tel" dir="ltr" maxlength="20"')}
-    <label class="check"><input type="checkbox" id="e_waOk" ${c.public_whatsapp ? "checked" : ""}><span>${esc(t("waConsent"))}</span></label>
+    ${c.status === "open" ? `${f("public_whatsapp", "fWhatsapp", c.public_whatsapp, 'type="tel" dir="ltr" maxlength="20"')}
+    <label class="check"><input type="checkbox" id="e_waOk" ${c.public_whatsapp ? "checked" : ""}><span>${esc(t("waConsent"))}</span></label>`
+      : `<p class="help" id="waClosedNote">${esc(t("waClosedNote"))}</p>`}
     <p class="err" id="eErr" role="alert" hidden></p>
     <div class="row"><button class="btn primary" type="submit">${esc(t("saveChanges"))}</button><a class="btn" href="#case-${esc(c.id)}">${esc(t("cancel"))}</a></div></form></div>`;
   document.getElementById("ef").onsubmit = async ev => {
@@ -216,7 +228,7 @@ async function viewEdit(id) {
     const v = k => { const el = document.getElementById("e_" + k); return el ? el.value.trim() : undefined; };
     const wa = (v("public_whatsapp") || "").replace(/[^\d+]/g, "");
     const err = document.getElementById("eErr");
-    if (wa && !document.getElementById("e_waOk").checked) { err.textContent = t("waConsentNeed"); err.hidden = false; return; }
+    if (wa && !(document.getElementById("e_waOk") || {}).checked) { err.textContent = t("waConsentNeed"); err.hidden = false; return; }
     if (rowHasPhone(Object.fromEntries(["pet_name", "breed", "colors", "eye_color", "markings", "district", "description", "reward"].map(k => [k, v(k)])))) { err.textContent = t("errPhoneText"); err.hidden = false; return; }
     const patch = { breed: v("breed") || null, colors: v("colors") || c.colors, eye_color: v("eye_color") || null, markings: v("markings") || null,
       district: v("district") || null, description: v("description") || null, public_whatsapp: wa || null };
@@ -877,7 +889,7 @@ async function viewCase(id) {
   const mine = !!store.uid && c.owner_id === store.uid;
   const photos = (c.photos || []).map(safeImg).filter(Boolean);
   const fact = (k, val) => val ? `<dt>${esc(t(k))}</dt><dd>${esc(val)}</dd>` : "";
-  const waDigits = (c.public_whatsapp || "").replace(/[^\d]/g, "").replace(/^0/, "966");
+  const waDigits = c.status === "open" ? (c.public_whatsapp || "").replace(/[^\d]/g, "").replace(/^0/, "966") : ""; // B20261125211823
   const link = caseLink(c.id);
   const shareText = `${t(c.kind)}: ${titleOf(c)} – ${placeLine(c)} – ${link}`;
   const sub = `${c.kind === "lost" ? t("lostIn") : t("foundIn")} ${placeLine(c)} · ${ago(c.event_date)}`;
