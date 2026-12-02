@@ -8,7 +8,8 @@ D=$(cd "$(dirname "$0")" && pwd)
 SCHEMA="$1"; SCRIPTS=$(cd "$2" && pwd)
 W=$(mktemp -d /tmp/lpfbak.XXXXXX); chmod 755 "$W"; mkdir -p "$W/out"; chown postgres "$W/out"; chmod 700 "$W/out"
 sed -e 's/^create extension if not exists vector with schema extensions;/-- (vector stubbed)/' \
-    -e 's/^create extension if not exists pg_cron;/-- (pg_cron stubbed)/' "$SCHEMA" > "$W/schema.sql"
+    -e 's/^create extension if not exists pg_cron;/-- (pg_cron stubbed)/' \
+    -e 's/^create extension if not exists pg_net;/-- (pg_net stubbed)/' "$SCHEMA" > "$W/schema.sql"
 cp "$D/stubs.sql" "$D/checks.sql" "$SCRIPTS/db-backup.sh" "$SCRIPTS/db-restore.sh" "$W/"; chmod 644 "$W"/*.sql "$W"/*.sh
 age-keygen -o "$W/key.txt" 2>/dev/null; age-keygen -o "$W/other.txt" 2>/dev/null; chown postgres "$W/key.txt" "$W/other.txt"; chmod 600 "$W/key.txt" "$W/other.txt"
 PUB=$(grep -o 'age1[0-9a-z]*' "$W/key.txt" | head -1)

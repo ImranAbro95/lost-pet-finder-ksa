@@ -470,6 +470,31 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   await tq.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await tq.reload(); await tq.waitForTimeout(500); await go(tq,'#privacy',400); const pt=await tq.textContent('main');
   R('Safety','Terms page shows the live-video rule and the Arabic privacy page shows version 2026-12-02', tt.includes('live video') && pt.includes('2026-12-02') && pt.includes('يبقى حسابك'), ''); await tq.close(); }
 
+// ---------- 13g. Photo files leave with their post (v1.14, B20261125211824) ----------
+// Which files are listed and who may use the list is tested on PostgreSQL by tests/sql/run.sh (22 checks); here we check the
+// migration, the daily job, the docs, and the Edge Function's removal steps with a stand-in Supabase client.
+{ const rd=f=>{ const p=path.join(ROOT,...f); return fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; };
+  const sql=rd(['repo','supabase','schema.sql']); const md=path.join(ROOT,'repo','supabase','migrations');
+  const mf=fs.readdirSync(md).find(f=>/_v1_14_photo_cleanup\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):'';
+  R('Database','v1.14 migration exists, has no DROP and matches schema.sql section 15', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()), mf||'missing');
+  R('Privacy','deleting a post in any way queues its photo files; the list and clean-up are closed to visitors', /create trigger cases_queue_photo_removal after delete or update of photos on public\.cases/.test(mig) && /revoke all on public\.photo_removals from anon, authenticated/.test(mig) && /revoke execute on function public\.photo_cleanup_batch\(integer\), public\.photo_cleanup_done\(text\[\]\) from public, anon, authenticated/.test(mig));
+  R('Privacy','daily clean-up job runs after the retention job and never removes a photo a post still uses', /cron\.schedule\('lpf-photo-cleanup', '47 3 \* \* \*'/.test(mig) && /cron\.schedule\('lpf-retention', '17 3 \* \* \*'/.test(sql) && /delete from public\.photo_removals r\s+where exists \(select 1 from public\.cases c, unnest\(c\.photos\) u where public\.photo_path\(u\) = r\.path\)/.test(mig) && /interval '2 days'/.test(mig));
+  const fi=rd(['repo','supabase','functions','lpf-photo-cleanup','index.ts']);
+  R('Security','clean-up function holds no key and gets the service key from Supabase at run time', !!fi && /Deno\.env\.get\("SUPABASE_SERVICE_ROLE_KEY"\)/.test(fi) && !/eyJ[A-Za-z0-9_-]{10,}|sb_secret_|service_role"/.test(fi) && /import \{ cleanup \} from "\.\/cleanup\.js"/.test(fi));
+  const C=await import('file://'+path.join(ROOT,'repo','supabase','functions','lpf-photo-cleanup','cleanup.js'));
+  const mk=(list,{storageFail=false,tooSoon=false}={})=>{ const log={removed:[],done:[]}; return { log, rpc:async(n,a)=>{ if(n==='photo_cleanup_batch') return tooSoon?{error:{message:'too_soon'}}:{data:list}; if(n==='photo_cleanup_done'){ log.done.push(...a.done); return {data:a.done.length}; } return {error:{message:'unknown'}}; },
+    storage:{ from:b=>({ remove:async ps=>{ if(b!=='pet-photos') return {error:{message:'bucket'}}; if(storageFail) return {error:{message:'503'}}; log.removed.push(...ps); return {data:[]}; } }) } }; };
+  const uid='aaaaaaaa-0000-0000-0000-000000000001', list=Array.from({length:230},(_,i)=>`${uid}/p${i}.jpg`).concat(['../etc/passwd','other-bucket/x.jpg']);
+  const ok=mk(list), r1=await C.cleanup(ok);
+  R('Privacy','clean-up removes every listed photo in batches of 100 and takes them off the list', r1.removed===230 && ok.log.removed.length===230 && ok.log.done.length===230 && r1.failed===0, JSON.stringify(r1));
+  R('Security','clean-up ignores anything that is not "<user id>/<file>" in the photo bucket', !ok.log.removed.some(p=>/\.\.|other-bucket/.test(p)) && r1.listed===230);
+  const bad=mk([`${uid}/a.jpg`],{storageFail:true}), r2=await C.cleanup(bad);
+  R('Privacy','when Storage fails, files stay on the list for the next day', r2.removed===0 && r2.failed===1 && bad.log.done.length===0);
+  const soon=mk([],{tooSoon:true}), r3=await C.cleanup(soon);
+  R('Security','a second call within 10 minutes is skipped without error', !!r3.skipped && r3.removed===0);
+  const ret=rd(['repo','compliance','retention.md']), rm=rd(['repo','README.md']);
+  R('Privacy','retention record and README describe the automatic photo clean-up (no manual monthly step)', /automatic since v1\.14/.test(ret) && !/Monthly clean-up \(operator/.test(ret) && /## Photo clean-up \(automatic, v1\.14\)/.test(rm) && /Verify JWT off/.test(rm)); }
+
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));
 

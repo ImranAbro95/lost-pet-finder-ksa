@@ -137,3 +137,58 @@ select set_config('request.jwt.claim.sub','dddddddd-0000-0000-0000-000000000004'
 select t_true('moderator reads fingerprints of a hidden post', $q$select count(*) >= 1 from public.photo_vectors where case_id='11111111-0000-0000-0000-000000000001'$q$);
 reset role;
 select t_true('only one read rule on fingerprints (no leftover "anyone can read")', $q$select count(*) = 1 and bool_and(policyname = 'vectors: read when the post is visible') from pg_policies where schemaname='public' and tablename='photo_vectors' and cmd = 'SELECT'$q$);
+
+-- ===== v1.14 (B20261125211824): photo files leave with their post
+reset role; select set_config('request.jwt.claim.sub','',false);
+delete from public.photo_removals; delete from public.lpf_settings;
+insert into public.cases (id,owner_id,kind,species,colors,city,event_date,photos,status,created_at) values
+ ('44444444-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-000000000001','lost','cat','grey','riyadh',current_date,
+  array['https://bpgplywscvfwfqdhwgfk.supabase.co/storage/v1/object/public/pet-photos/aaaaaaaa-0000-0000-0000-000000000001/old1.jpg',
+        'https://bpgplywscvfwfqdhwgfk.supabase.co/storage/v1/object/public/pet-photos/aaaaaaaa-0000-0000-0000-000000000001/old2.jpg'],
+  'closed', now() - interval '400 days'),
+ ('44444444-0000-0000-0000-000000000002','aaaaaaaa-0000-0000-0000-000000000001','lost','cat','grey','riyadh',current_date,
+  array['https://bpgplywscvfwfqdhwgfk.supabase.co/storage/v1/object/public/pet-photos/aaaaaaaa-0000-0000-0000-000000000001/keep1.jpg',
+        'https://bpgplywscvfwfqdhwgfk.supabase.co/storage/v1/object/public/pet-photos/aaaaaaaa-0000-0000-0000-000000000001/edit-out.jpg'],
+  'open', now());
+update public.cases set created_at = now() - interval '400 days' where id = '44444444-0000-0000-0000-000000000001';
+insert into storage.objects (bucket_id, name, created_at) values
+ ('pet-photos','aaaaaaaa-0000-0000-0000-000000000001/old1.jpg', now() - interval '400 days'),
+ ('pet-photos','aaaaaaaa-0000-0000-0000-000000000001/old2.jpg', now() - interval '400 days'),
+ ('pet-photos','aaaaaaaa-0000-0000-0000-000000000001/keep1.jpg', now() - interval '5 days'),
+ ('pet-photos','aaaaaaaa-0000-0000-0000-000000000001/edit-out.jpg', now() - interval '5 days'),
+ ('pet-photos','bbbbbbbb-0000-0000-0000-000000000002/never-posted.jpg', now() - interval '3 days'),
+ ('pet-photos','bbbbbbbb-0000-0000-0000-000000000002/uploading-now.jpg', now() - interval '1 hour');
+select t_true('photo_path reads our bucket only', $q$select public.photo_path('https://x.supabase.co/storage/v1/object/public/pet-photos/u/p.jpg') = 'u/p.jpg' and public.photo_path('https://evil.example/a.jpg') is null and public.photo_path(null) is null$q$);
+select t_ok('daily retention job deletes the old closed post', $q$delete from public.cases where status in ('closed','reunited','hidden') and created_at < now() - interval '365 days'$q$);
+select t_true('retention deletion puts both of its photo files on the removal list', $q$select count(*) = 2 from public.photo_removals where path like '%/old_.jpg'$q$);
+set role authenticated; select set_config('request.jwt.claim.sub','aaaaaaaa-0000-0000-0000-000000000001',false);
+select t_ok('owner takes one photo off a post while editing', $q$update public.cases set photos = array['https://bpgplywscvfwfqdhwgfk.supabase.co/storage/v1/object/public/pet-photos/aaaaaaaa-0000-0000-0000-000000000001/keep1.jpg'] where id='44444444-0000-0000-0000-000000000002'$q$);
+select t_no('signed-in person cannot read the removal list', $q$select count(*) from public.photo_removals$q$, 'permission denied');
+select t_no('signed-in person cannot add to the removal list', $q$insert into public.photo_removals (path) values ('bbbbbbbb-0000-0000-0000-000000000002/x.jpg')$q$, 'permission denied');
+select t_no('signed-in person cannot read server settings', $q$select count(*) from public.lpf_settings$q$, 'permission denied');
+select t_no('signed-in person cannot run the clean-up', $q$select public.photo_cleanup_batch(10)$q$, 'permission denied');
+select t_no('signed-in person cannot clear the removal list', $q$select public.photo_cleanup_done(array['aaaaaaaa-0000-0000-0000-000000000001/old1.jpg'])$q$, 'permission denied');
+reset role; set role anon; select set_config('request.jwt.claim.sub','',false);
+select t_no('visitor cannot run the clean-up', $q$select public.photo_cleanup_batch(10)$q$, 'permission denied');
+reset role;
+select t_true('photo taken off while editing is on the list, the kept photo is not', $q$select exists (select 1 from public.photo_removals where path like '%/edit-out.jpg') and not exists (select 1 from public.photo_removals where path like '%/keep1.jpg')$q$);
+create temp table t_batch (path text); grant all on t_batch to service_role;
+set role service_role;
+select t_ok('clean-up function gets its list', $q$insert into t_batch select public.photo_cleanup_batch(1000)$q$);
+select t_true('list = deleted post''s files + edited-out file + unused upload older than 2 days', $q$select array_agg(path order by path) = array['aaaaaaaa-0000-0000-0000-000000000001/edit-out.jpg','aaaaaaaa-0000-0000-0000-000000000001/old1.jpg','aaaaaaaa-0000-0000-0000-000000000001/old2.jpg','bbbbbbbb-0000-0000-0000-000000000002/never-posted.jpg'] from t_batch$q$);
+select t_true('a photo a post still uses and a fresh upload are never listed', $q$select not exists (select 1 from t_batch where path like '%/keep1.jpg' or path like '%/uploading-now.jpg')$q$);
+select t_no('a second run within 10 minutes is refused', $q$select public.photo_cleanup_batch(1000)$q$, 'too_soon');
+select t_true('clean-up takes removed files off the list', $q$select public.photo_cleanup_done(array(select path from t_batch where path like '%/old_.jpg')) = 2$q$);
+select t_true('files not yet removed stay on the list for the next run', $q$select count(*) = 2 and bool_and(tries = 1) from public.photo_removals$q$);
+reset role;
+select t_true('a listed path that a post uses again is dropped, not removed', $q$update public.lpf_settings set value = (now() - interval '1 hour')::text where key = 'photo_cleanup_last';
+  update public.cases set photos = array_append(photos, 'https://bpgplywscvfwfqdhwgfk.supabase.co/storage/v1/object/public/pet-photos/aaaaaaaa-0000-0000-0000-000000000001/edit-out.jpg') where id='44444444-0000-0000-0000-000000000002';
+  set local role service_role; select not exists (select 1 from public.photo_cleanup_batch(1000) p where p like '%/edit-out.jpg')$q$);
+reset role;
+insert into auth.users values ('ffffffff-0000-0000-0000-000000000006','f@example.test');
+insert into public.cases (owner_id,kind,species,colors,city,event_date,photos) values ('ffffffff-0000-0000-0000-000000000006','found','dog','brown','jeddah',current_date,
+  array['https://bpgplywscvfwfqdhwgfk.supabase.co/storage/v1/object/public/pet-photos/ffffffff-0000-0000-0000-000000000006/f1.jpg']);
+select t_true('deleting an account queues the photos of all its posts', $q$delete from public.photo_removals; delete from auth.users where id = 'ffffffff-0000-0000-0000-000000000006'; select exists (select 1 from public.photo_removals where path = 'ffffffff-0000-0000-0000-000000000006/f1.jpg')$q$);
+select t_true('daily photo clean-up job is scheduled after the retention job and calls the function only with a valid project URL', $q$select count(*) = 1 and bool_and(schedule = '47 3 * * *' and command like '%/functions/v1/lpf-photo-cleanup%' and position('supabase\.co$' in command) > 0) from cron.job where jobname = 'lpf-photo-cleanup'$q$);
+select t_true('the job calls nothing while project_url is not set', $q$delete from net.calls; select count(*) = 0 from (select net.http_post(url := s.value || '/functions/v1/lpf-photo-cleanup') from public.lpf_settings s where s.key = 'project_url' and s.value ~ '^https://[a-z0-9]+\.supabase\.co$') x$q$);
+select t_true('with project_url set the job calls the clean-up function once', $q$insert into public.lpf_settings values ('project_url','https://abcdefghijklmnopqrst.supabase.co'); select count(*) = 1 from (select net.http_post(url := s.value || '/functions/v1/lpf-photo-cleanup') from public.lpf_settings s where s.key = 'project_url' and s.value ~ '^https://[a-z0-9]+\.supabase\.co$') x$q$);

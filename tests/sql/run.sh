@@ -1,13 +1,14 @@
 #!/bin/bash
-# Database behaviour checks on a local PostgreSQL 16 with stubbed Supabase auth/storage/pgvector/pg_cron (needs root + a running cluster).
+# Database behaviour checks on a local PostgreSQL 16 with stubbed Supabase auth/storage/pgvector/pg_cron/pg_net (needs root + a running cluster).
 # Example: bash tests/sql/run.sh repo/supabase/schema.sql repo/supabase/migrations/<file>.sql   -> prints CHECK PASS/FAIL lines.
 # Usage: run.sh <schema.sql> <migration.sql>
 set -u
 D=$(cd "$(dirname "$0")" && pwd)
 SCHEMA="$1"; MIG="$2"
 sed -e 's/^create extension if not exists vector with schema extensions;/-- (vector stubbed)/' \
-    -e 's/^create extension if not exists pg_cron;/-- (pg_cron stubbed)/' "$SCHEMA" > /tmp/lpf_schema_local.sql
-cp "$MIG" /tmp/lpf_mig.sql; cp "$D/stubs.sql" "$D/checks.sql" /tmp/
+    -e 's/^create extension if not exists pg_cron;/-- (pg_cron stubbed)/' \
+    -e 's/^create extension if not exists pg_net;/-- (pg_net stubbed)/' "$SCHEMA" > /tmp/lpf_schema_local.sql
+sed -e 's/^create extension if not exists pg_net;/-- (pg_net stubbed)/' "$MIG" > /tmp/lpf_mig.sql; cp "$D/stubs.sql" "$D/checks.sql" /tmp/
 chmod 644 /tmp/lpf_schema_local.sql /tmp/lpf_mig.sql /tmp/stubs.sql /tmp/checks.sql
 su postgres -c "dropdb --if-exists lpftest; createdb lpftest"
 P="psql -X -q -v ON_ERROR_STOP=1 -d lpftest"

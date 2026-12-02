@@ -24,7 +24,7 @@ Version 2026-11-28. These documents show how the site meets Saudi Arabia's Perso
 | Right to correction | Edit post |
 | Right to destruction | Delete post; Delete my account (removes photos, posts, messages, marks, fingerprints, profile) |
 | Data minimisation | Only Google email kept for sign-in, never shown; no names, no tracking or advertising cookies |
-| Retention | Daily database job (`schema.sql` section 8) |
+| Retention | Daily database job (`schema.sql` section 8) and daily photo clean-up (section 15, `supabase/functions/lpf-photo-cleanup`) |
 | Security | Database row-level security, admin-only moderation, blocking, encrypted connections |
 | Accountability | `privacy_log` table (accept, export, delete actions), this pack |
 | Minors | 18+ confirmation; under-18s asked to have a parent post |

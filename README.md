@@ -56,7 +56,7 @@ The anon key is meant to be public; the rules in `schema.sql` protect the data. 
 
 - **Supabase pauses free projects after 7 days without activity.** Normal use keeps it awake; if it pauses, open the project and click **Resume project**.
 - **Reports from visitors** ("Report this post") land in the `flags` table: Supabase → **Table Editor** → `flags`. Delete a bad post in the `cases` table.
-- **Photos**: the free plan holds 1 GB (several thousand photos; they are shrunk before upload).
+- **Photos**: the free plan holds 1 GB (several thousand photos; they are shrunk before upload). Photo files of deleted posts, photos taken off a post and uploads never published are removed automatically once a day (see "Photo clean-up").
 - **PDPL compliance**: read `compliance/launch-checklist.md` before launch. The `compliance` folder holds the records the law expects (processing record, retention, rights requests, breach runbook, transfer assessment).
 - **Spam limits (built in)**: each person can make 5 posts, send 40 messages and file 10 reports per 24 hours, and phone numbers typed into public text are refused (they must go in the WhatsApp field, which needs its own consent tick). The admin account is not limited. Change the numbers in section 10 of `schema.sql` and in `guard.js`.
 - **Spam**: if fake posts still appear, switch on CAPTCHA in Supabase → Authentication → Attack Protection (free with Cloudflare Turnstile).
@@ -71,6 +71,16 @@ Supabase Free keeps **no automatic backups**, so `scripts/db-backup.sh` is the o
 - **Restore:** create an empty Supabase project, run `supabase/schema.sql` there, then `LPF_TARGET_DB_URL=<new project> bash scripts/db-restore.sh <export> <private key file>`. It checks the file and key, refuses any project that already holds data, loads everything in one transaction with the original dates and ids, and compares the row count of every table (`RESTORE OK`). Then point `config.js` at the new project and re-upload photos if you still have them.
 - **Tested:** `bash tests/sql/backup-test.sh supabase/schema.sql scripts` runs a full export and restore on a local PostgreSQL (17 checks).
 - **Not decided yet (owner):** where the weekly export is stored and run, and how many weekly exports are kept (`LPF_BACKUP_KEEP`; until set, nothing is deleted). See backlog B20261127123207.
+
+## Photo clean-up (automatic, v1.14)
+
+Deleting a post (by its owner, a moderator, "Delete my account" or the daily retention job) puts its photo files on a removal list (`photo_removals`, `schema.sql` section 15). Database code cannot delete files in Storage, so a small Supabase Edge Function does it once a day at 03:47, after the retention job:
+
+- **What it removes:** the files on the list, plus files in `pet-photos` that no post uses and that are more than 2 days old (a photo taken off a post, an upload never published). A file a post still uses is never removed. Files it could not remove stay on the list and are tried again the next day.
+- **One-time setup (done by the CTO agent after the release is merged):** deploy `supabase/functions/lpf-photo-cleanup` (Edge Functions → Deploy, **Verify JWT off**: it takes no input and runs at most once every 10 minutes), then tell the database where the function lives: `insert into public.lpf_settings (key, value) values ('project_url', 'https://<project-ref>.supabase.co') on conflict (key) do update set value = excluded.value;`. Until that row exists the daily job does nothing and the list just waits.
+- **The function needs no key in the repository:** Supabase gives it the service key inside the function.
+- **Check:** Table Editor → `photo_removals` is empty or holds only today's entries; Edge Functions → `lpf-photo-cleanup` → Logs shows one run a day with `removed`.
+- **Tested:** `bash tests/sql/run.sh supabase/schema.sql supabase/migrations/20261202193500_v1_14_photo_cleanup.sql` (which files are listed, who may use the list) and `tests/qa.js` (the function's removal steps).
 
 ## What is in this folder
 
@@ -87,6 +97,7 @@ Supabase Free keeps **no automatic backups**, so `scripts/db-backup.sh` is the o
 | `ai.js` | AI photo matching (pet face and coat recognition) with self-healing fallback |
 | `data.js` | Talks to Supabase, or to the browser in demo mode |
 | `supabase/schema.sql` | Database tables, privacy rules and photo storage |
+| `supabase/functions/lpf-photo-cleanup/` | Daily removal of photo files that no post uses any more (Supabase Edge Function, see "Photo clean-up") |
 | `supabase/migrations/` | Each database change as its own file, applied once to the live project (`schema.sql` always holds the full current setup) |
 | `tests/qa.js`, `tests/sql/` | Automated checks: the whole site in a test browser, and the database rules on a local PostgreSQL (`bash tests/sql/run.sh supabase/schema.sql <migration>`) |
 | `scripts/db-backup.sh`, `scripts/db-restore.sh` | Encrypted database export and tested restore (see "Backups") |
