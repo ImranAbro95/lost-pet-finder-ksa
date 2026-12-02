@@ -438,6 +438,19 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const F={species:'cat',kind:'found',event_date:'2026-11-22',city:'riyadh',district:'الياسمين',colors:'وجه وأرجل أغمق',eye_color:'أزرق',sex:'unknown',breed:''};
   const sc=M.scoreMatch(L,F); R('Matching','English lost post vs Arabic found post (no map pins) scores near + colour + eyes', sc && ['near','colour','eyes'].every(r=>sc.reasons.includes(r)), JSON.stringify(sc)); }
 
+// ---------- 13e. Encrypted database export and restore (v1.12, B009) ----------
+// Behaviour (export, wrong key, changed file, restore, equal rows, rules back on, refuse non-empty target) is tested on
+// PostgreSQL by tests/sql/backup-test.sh (17 checks); here we check the safety rules are in the scripts.
+{ const rd=f=>{ const p=path.join(ROOT,...f); return fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; };
+  const bk=rd(['repo','scripts','db-backup.sh']), rs=rd(['repo','scripts','db-restore.sh']), bt=rd(['tests','sql','backup-test.sh']), rm=rd(['repo','README.md']);
+  R('Backups','export script streams pg_dump straight into age encryption (no unencrypted file) with private file permissions', !!bk && /pg_dump[\s\S]*\|\s*gzip -9\s*\|\s*age --encrypt --recipient/.test(bk) && /umask 077/.test(bk) && /set -euo pipefail/.test(bk));
+  R('Backups','export covers every public table and the sign-in accounts, data only', /--data-only/.test(bk) && /--table='public\.\*'/.test(bk) && /--table='auth\.users'/.test(bk));
+  R('Backups','export refuses to run without a valid age public key, and deletes old exports only when LPF_BACKUP_KEEP is set', /LPF_BACKUP_RECIPIENT is not set/.test(bk) && /\^age1\[0-9a-z\]\{58\}\$/.test(bk) && /KEEP="\$\{LPF_BACKUP_KEEP:-\}"/.test(bk) && /if \[ -n "\$KEEP" \]/.test(bk));
+  R('Backups','restore checks the checksum, refuses a non-empty target and loads in one transaction', !!rs && /sha256sum --status -c/.test(rs) && /refusing to overwrite/.test(rs) && /--single-transaction/.test(rs) && /session_replication_role = replica/.test(rs) && /RESTORE OK/.test(rs));
+  R('Backups','no connection string, password or key is written into the scripts', ![bk,rs].some(s=>/postgres(ql)?:\/\/[^\s"'$]*:[^\s"'$]*@|AGE-SECRET-KEY-|service_role|sb_secret_/.test(s)));
+  R('Backups','restore test exists and covers wrong key, changed file, equal rows and non-empty target', /restore refused with the wrong key/.test(bt) && /checksum/.test(bt) && /every public table has the same number of rows/.test(bt) && /already holds data/.test(bt));
+  R('Backups','README explains the export, the restore and that photo files are not included', /## Backups/.test(rm) && /scripts\/db-backup\.sh/.test(rm) && /scripts\/db-restore\.sh/.test(rm) && /photo files/i.test(rm)); }
+
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));
 

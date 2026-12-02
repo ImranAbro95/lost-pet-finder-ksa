@@ -61,6 +61,17 @@ The anon key is meant to be public; the rules in `schema.sql` protect the data. 
 - **Spam limits (built in)**: each person can make 5 posts, send 40 messages and file 10 reports per 24 hours, and phone numbers typed into public text are refused (they must go in the WhatsApp field, which needs its own consent tick). The admin account is not limited. Change the numbers in section 10 of `schema.sql` and in `guard.js`.
 - **Spam**: if fake posts still appear, switch on CAPTCHA in Supabase → Authentication → Attack Protection (free with Cloudflare Turnstile).
 
+## Backups (encrypted database export)
+
+Supabase Free keeps **no automatic backups**, so `scripts/db-backup.sh` is the only backup until a paid plan.
+
+- **What it saves:** every row of every table in `public` (posts, messages, reports, consents, privacy log, profiles, marks, fingerprints) and the sign-in accounts (`auth.users`, `auth.identities`). It does **not** save the photo files in Storage: if the Supabase project itself were lost, posts would come back without their photos.
+- **How it is protected:** the dump goes straight into [age](https://age-encryption.org) encryption for one public key; no unencrypted copy is ever written, and the file is readable only by its owner. The private key is kept offline, never on the machine that makes the export, never in this repository (it is public) and never in the Ops Room.
+- **Run it:** `LPF_DB_URL=<connection string> LPF_BACKUP_RECIPIENT=<age1… public key> bash scripts/db-backup.sh` writes `backups/lpf-db-<time>.sql.gz.age` and a `.sha256`. Needs `pg_dump`/`psql` of the database's PostgreSQL version or newer, `gzip` and `age`. The connection string holds the database password: keep it in a secret store.
+- **Restore:** create an empty Supabase project, run `supabase/schema.sql` there, then `LPF_TARGET_DB_URL=<new project> bash scripts/db-restore.sh <export> <private key file>`. It checks the file and key, refuses any project that already holds data, loads everything in one transaction with the original dates and ids, and compares the row count of every table (`RESTORE OK`). Then point `config.js` at the new project and re-upload photos if you still have them.
+- **Tested:** `bash tests/sql/backup-test.sh supabase/schema.sql scripts` runs a full export and restore on a local PostgreSQL (17 checks).
+- **Not decided yet (owner):** where the weekly export is stored and run, and how many weekly exports are kept (`LPF_BACKUP_KEEP`; until set, nothing is deleted). See backlog B20261127123207.
+
 ## What is in this folder
 
 | File | What it does |
@@ -78,6 +89,7 @@ The anon key is meant to be public; the rules in `schema.sql` protect the data. 
 | `supabase/schema.sql` | Database tables, privacy rules and photo storage |
 | `supabase/migrations/` | Each database change as its own file, applied once to the live project (`schema.sql` always holds the full current setup) |
 | `tests/qa.js`, `tests/sql/` | Automated checks: the whole site in a test browser, and the database rules on a local PostgreSQL (`bash tests/sql/run.sh supabase/schema.sql <migration>`) |
+| `scripts/db-backup.sh`, `scripts/db-restore.sh` | Encrypted database export and tested restore (see "Backups") |
 | `config.js` | Your Supabase keys and site address |
 | `guard.js` | Spam limits and the phone-number filter for public text |
 | `sw.js`, `manifest.webmanifest`, `icons/` | "Add to home screen" (installable app) and offline start |
