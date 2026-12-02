@@ -119,3 +119,21 @@ reset role;
 select t_ok('daily retention closes an old open post with a number', $q$update public.cases set created_at = now() - interval '130 days' where id='33333333-0000-0000-0000-000000000002'; update public.cases set status = 'closed' where status = 'open' and created_at < now() - interval '120 days'$q$);
 select t_true('post closed by the retention job keeps no WhatsApp number', $q$select status = 'closed' and public_whatsapp is null from public.cases where id='33333333-0000-0000-0000-000000000002'$q$);
 select t_true('privacy log records each withdrawal', $q$select count(*) >= 2 from public.privacy_log where action = 'withdraw' and detail = 'public_whatsapp'$q$);
+
+-- ===== v1.13 (B20261125211700): fingerprints follow their post's visibility
+reset role;
+insert into public.photo_vectors (case_id,kind,species,photo_index,crop,model,v)
+  select id,kind,species,0,'full','basic-colour-v1','{0.1,0.2,0.3}' from public.cases where id in ('11111111-0000-0000-0000-000000000001','11111111-0000-0000-0000-000000000002') on conflict do nothing;
+update public.cases set status = 'hidden' where id = '11111111-0000-0000-0000-000000000001';
+update public.cases set status = 'open' where id = '11111111-0000-0000-0000-000000000002';
+set role anon; select set_config('request.jwt.claim.sub','',false);
+select t_true('visitor reads fingerprints of a visible post', $q$select count(*) = 1 from public.photo_vectors where case_id='11111111-0000-0000-0000-000000000002'$q$);
+select t_true('visitor cannot read fingerprints of a hidden post', $q$select count(*) = 0 from public.photo_vectors where case_id='11111111-0000-0000-0000-000000000001'$q$);
+reset role; set role authenticated; select set_config('request.jwt.claim.sub','cccccccc-0000-0000-0000-000000000003',false);
+select t_true('signed-in stranger cannot read fingerprints of a hidden post', $q$select count(*) = 0 from public.photo_vectors where case_id='11111111-0000-0000-0000-000000000001'$q$);
+select set_config('request.jwt.claim.sub','aaaaaaaa-0000-0000-0000-000000000001',false);
+select t_true('owner still reads fingerprints of own hidden post', $q$select count(*) >= 1 from public.photo_vectors where case_id='11111111-0000-0000-0000-000000000001'$q$);
+select set_config('request.jwt.claim.sub','dddddddd-0000-0000-0000-000000000004',false);
+select t_true('moderator reads fingerprints of a hidden post', $q$select count(*) >= 1 from public.photo_vectors where case_id='11111111-0000-0000-0000-000000000001'$q$);
+reset role;
+select t_true('only one read rule on fingerprints (no leftover "anyone can read")', $q$select count(*) = 1 and bool_and(policyname = 'vectors: read when the post is visible') from pg_policies where schemaname='public' and tablename='photo_vectors' and cmd = 'SELECT'$q$);

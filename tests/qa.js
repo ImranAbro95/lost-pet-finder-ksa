@@ -451,6 +451,25 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('Backups','restore test exists and covers wrong key, changed file, equal rows and non-empty target', /restore refused with the wrong key/.test(bt) && /checksum/.test(bt) && /every public table has the same number of rows/.test(bt) && /already holds data/.test(bt));
   R('Backups','README explains the export, the restore and that photo files are not included', /## Backups/.test(rm) && /scripts\/db-backup\.sh/.test(rm) && /scripts\/db-restore\.sh/.test(rm) && /photo files/i.test(rm)); }
 
+// ---------- 13f. Fingerprint visibility, retention wording and 'live video' safety rule (v1.13, B20261125211700 + B20261124143047) ----------
+// Database behaviour (visitor/stranger cannot read a hidden post's fingerprints; owner and moderator can) is tested by tests/sql/run.sh.
+{ const sql=fs.readFileSync(path.join(ROOT,'repo','supabase','schema.sql'),'utf8'); const md=path.join(ROOT,'repo','supabase','migrations');
+  const mf=fs.readdirSync(md).find(f=>/_v1_13_fingerprint_visibility\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):'';
+  R('Database','v1.13 migration exists, has no DROP and matches schema.sql section 14', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()), mf||'missing');
+  R('Database','fingerprints are no longer readable by anyone: only with a post the reader can see', !/create policy "vectors: anyone can read"[^;]*using \(true\)/.test(sql) && /using \(exists \(select 1 from public\.cases c where c\.id = photo_vectors\.case_id\)\)/.test(mig));
+  const L=await import('file://'+path.join(ROOT,'legal.js')); const cfg={};
+  R('Privacy','notice version bumped so signed-in people accept the new wording', L.NOTICE_VERSION==='2026-12-02');
+  const pe=L.privacyHtml('en',cfg), pa=L.privacyHtml('ar',cfg);
+  R('Privacy','retention wording names hidden posts, counts 365 days from posting and says accounts stay until deleted (EN)', /moderator-hidden posts are deleted 365 days after they were posted/.test(pe) && /Your account is kept until you delete it/.test(pe));
+  R('Privacy','retention wording in step in Arabic', /التي أخفاها المشرفون بعد 365 يوماً من تاريخ نشرها/.test(pa) && /يبقى حسابك حتى تحذفه أنت/.test(pa));
+  const te=L.termsHtml('en'), ta=L.termsHtml('ar');
+  R('Safety','Terms say never pay before seeing the pet on a live video (EN + AR)', /never pay anyone before you have seen the pet on a live video/.test(te) && /مكالمة فيديو مباشرة/.test(ta));
+  const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS;
+  R('Safety','finder to-do list says hand the pet over in a public place (EN + AR, same number of steps)', /Hand the pet over in a public place\./.test(S.en.todoFound) && /سلّم الحيوان في مكان عام\./.test(S.ar.todoFound) && S.en.todoFound.split('|').length===S.ar.todoFound.split('|').length);
+  const tq=await newPage(); await fresh(tq); await go(tq,'#terms',400); const tt=await tq.textContent('main');
+  await tq.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await tq.reload(); await tq.waitForTimeout(500); await go(tq,'#privacy',400); const pt=await tq.textContent('main');
+  R('Safety','Terms page shows the live-video rule and the Arabic privacy page shows version 2026-12-02', tt.includes('live video') && pt.includes('2026-12-02') && pt.includes('يبقى حسابك'), ''); await tq.close(); }
+
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));
 
