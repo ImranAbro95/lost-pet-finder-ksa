@@ -163,8 +163,8 @@ create policy "flags: anyone signed in can report" on public.flags for insert to
 drop policy if exists "flags: admin reads and clears" on public.flags;
 create policy "flags: admin reads and clears" on public.flags for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
--- 5. External leads: posts found on Haraj, Telegram, Facebook etc. by the hourly search, attached to a case.
---    Only the case owner can read them. They are written by the search job with the service key (never from the site).
+-- 5. External leads. NOT IN USE (owner decision 2026-11-27, backlog B20261125211822): no job fills this table and the
+--    site no longer reads it. Kept empty so older set-ups re-run without errors; only the case owner could read it.
 create table if not exists public.external_leads (
   id uuid primary key default gen_random_uuid(),
   case_id uuid not null references public.cases(id) on delete cascade,
@@ -212,8 +212,8 @@ create table if not exists public.photo_vectors (
 );
 create index if not exists photo_vectors_lookup_idx on public.photo_vectors (kind, species, model);
 alter table public.photo_vectors enable row level security;
+-- Who may read fingerprints: see section 14 (only fingerprints of posts the reader may see).
 drop policy if exists "vectors: anyone can read" on public.photo_vectors;
-create policy "vectors: anyone can read" on public.photo_vectors for select using (true);
 drop policy if exists "vectors: case owner writes" on public.photo_vectors;
 create policy "vectors: case owner writes" on public.photo_vectors for all to authenticated
   using (exists (select 1 from public.cases c where c.id = photo_vectors.case_id and c.owner_id = auth.uid()))
@@ -240,6 +240,7 @@ grant execute on function public.match_photos(extensions.vector, text, text, tex
 -- 8. Retention (PDPL: keep data only as long as needed). Runs daily at 03:17 server time.
 --    Open posts close after 120 days; closed, reunited and hidden posts are deleted after 365 days;
 --    messages and reports after 365 days; the privacy log after 5 years.
+--    Their photo files are removed by the daily photo clean-up (section 15).
 create extension if not exists pg_cron;
 select cron.unschedule(jobid) from cron.job where jobname = 'lpf-retention';
 select cron.schedule('lpf-retention', '17 3 * * *', $job$
@@ -348,4 +349,246 @@ do $$ begin
     create policy "messages: moderators read reported" on public.messages for select to authenticated
       using (public.is_admin() and exists (select 1 from public.flags f where f.message_id = messages.id));
   end if;
+end $$;
+
+-- 12. Security hardening (backlog B20261124142946). No DROP; safe to re-run.
+-- a) The server sets created_at on every insert made by a signed-in person (a client-sent date would dodge the daily limits).
+create or replace function public.stamp_created_at() returns trigger language plpgsql set search_path = public as $$
+begin
+  if auth.uid() is not null then new.created_at := now(); end if;
+  return new;
+end $$;
+-- b) Owner edits cannot undo moderation, change who owns a post, or reset its age.
+create or replace function public.guard_case_owner_edit() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or public.is_admin() then return new; end if; -- service jobs (retention) and moderators
+  if not public.can_post() then raise exception 'not_allowed: blocked'; end if;
+  if new.owner_id is distinct from old.owner_id or new.created_at is distinct from old.created_at or new.id is distinct from old.id then
+    raise exception 'not_allowed: fixed fields';
+  end if;
+  if old.status = 'hidden' and new.status is distinct from 'hidden' then raise exception 'not_allowed: hidden by moderator'; end if;
+  if new.status = 'hidden' and old.status is distinct from 'hidden' then raise exception 'not_allowed: only moderators hide posts'; end if;
+  return new;
+end $$;
+-- c) Photos must be files in this project's own bucket, in the poster's folder.
+create or replace function public.guard_case_photos() returns trigger language plpgsql set search_path = public as $$
+declare p text;
+begin
+  foreach p in array coalesce(new.photos, '{}') loop
+    if p !~ ('^https://[a-z0-9]{20}\.supabase\.co/storage/v1/object/public/pet-photos/' || new.owner_id::text || '/[A-Za-z0-9._-]+$') then
+      raise exception 'bad_photo_url';
+    end if;
+  end loop;
+  return new;
+end $$;
+do $$ begin
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.cases'::regclass and tgname = 'cases_0_stamp') then
+    create trigger cases_0_stamp before insert on public.cases for each row execute function public.stamp_created_at(); end if;
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.messages'::regclass and tgname = 'messages_0_stamp') then
+    create trigger messages_0_stamp before insert on public.messages for each row execute function public.stamp_created_at(); end if;
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.flags'::regclass and tgname = 'flags_0_stamp') then
+    create trigger flags_0_stamp before insert on public.flags for each row execute function public.stamp_created_at(); end if;
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.cases'::regclass and tgname = 'cases_owner_edit_guard') then
+    create trigger cases_owner_edit_guard before update on public.cases for each row execute function public.guard_case_owner_edit(); end if;
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.cases'::regclass and tgname = 'cases_photos_guard') then
+    create trigger cases_photos_guard before insert or update of photos on public.cases for each row execute function public.guard_case_photos(); end if;
+end $$;
+-- d) Messages: only to the post owner (post not hidden), or the post owner replying to someone who wrote about that post.
+--    The "who may I write to" test is a security-definer function: a policy on messages that reads messages directly
+--    fails with "infinite recursion detected in policy" (tested on PostgreSQL 16).
+create or replace function public.may_message(p_case uuid, p_to uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.cases c where c.id = p_case and c.owner_id = p_to and c.status <> 'hidden')
+      or exists (select 1 from public.cases c join public.messages m on m.case_id = c.id
+                 where c.id = p_case and c.owner_id = auth.uid() and m.from_id = p_to and m.to_id = auth.uid()) $$;
+revoke execute on function public.may_message(uuid, uuid) from public, anon;
+grant execute on function public.may_message(uuid, uuid) to authenticated;
+alter policy "messages: send as yourself" on public.messages with check (
+  from_id = auth.uid() and from_id <> to_id and public.can_post() and public.may_message(case_id, to_id));
+-- e) Storage: only people allowed to post may upload.
+alter policy "photos: upload to own folder" on storage.objects
+  with check (bucket_id = 'pet-photos' and (storage.foldername(name))[1] = auth.uid()::text and public.can_post());
+-- f) Fingerprints: known models only, sane size (not valid = existing rows are not re-checked).
+do $$ begin
+  if not exists (select 1 from pg_constraint where conrelid = 'public.photo_vectors'::regclass and conname = 'photo_vectors_model_known') then
+    alter table public.photo_vectors add constraint photo_vectors_model_known
+      check (model in ('basic-colour-v1','Xenova/dinov2-small','Xenova/clip-vit-base-patch32')) not valid; end if;
+  if not exists (select 1 from pg_constraint where conrelid = 'public.photo_vectors'::regclass and conname = 'photo_vectors_dims') then
+    alter table public.photo_vectors add constraint photo_vectors_dims check (extensions.vector_dims(v) <= 1024) not valid; end if;
+end $$;
+
+-- 13. Consent withdrawal (backlog B20261125211823). No DROP; safe to re-run.
+-- a) A closed or reunited post never keeps a WhatsApp number (also when the daily retention job closes it).
+--    Reopening does not bring it back: the owner adds it again by editing the post, which records a new consent.
+create or replace function public.clear_whatsapp_when_closed() returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.status in ('closed','reunited') then new.public_whatsapp := null; end if;
+  return new;
+end $$;
+do $$ begin
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.cases'::regclass and tgname = 'cases_whatsapp_closed') then
+    create trigger cases_whatsapp_closed before insert or update on public.cases for each row execute function public.clear_whatsapp_when_closed(); end if;
+end $$;
+update public.cases set public_whatsapp = null where status in ('closed','reunited') and public_whatsapp is not null;
+-- b) "Remove my WhatsApp number" (My account): clears it from all my posts, marks my WhatsApp consents withdrawn, logs it.
+create or replace function public.withdraw_whatsapp() returns integer
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); n integer;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  update public.cases set public_whatsapp = null where owner_id = me and public_whatsapp is not null;
+  get diagnostics n = row_count;
+  update public.consents set withdrawn_at = now() where user_id = me and purpose = 'public_whatsapp' and withdrawn_at is null;
+  insert into public.privacy_log (user_id, action, detail) values (me, 'withdraw', 'public_whatsapp');
+  return n;
+end $$;
+revoke execute on function public.withdraw_whatsapp() from public, anon;
+grant execute on function public.withdraw_whatsapp() to authenticated;
+
+-- 14. Fingerprint visibility (backlog B20261125211700). No DROP; safe to re-run.
+-- Fingerprints follow their post: a hidden post's fingerprints are readable only by its owner and moderators, the same
+-- people who can read the post itself (the check runs through the "cases: anyone can read" rule).
+do $$ begin
+  if exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'photo_vectors' and policyname = 'vectors: anyone can read') then
+    alter policy "vectors: anyone can read" on public.photo_vectors rename to "vectors: read when the post is visible";
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'photo_vectors' and policyname = 'vectors: read when the post is visible') then
+    create policy "vectors: read when the post is visible" on public.photo_vectors for select using (false);
+  end if;
+end $$;
+alter policy "vectors: read when the post is visible" on public.photo_vectors
+  using (exists (select 1 from public.cases c where c.id = photo_vectors.case_id));
+
+-- 15. Photo files leave with their post (backlog B20261125211824). No DROP; safe to re-run.
+-- Photo files leave with their post. Deleting a post in any way (the owner, a moderator, "Delete my account" or the daily
+-- retention job) puts its photo files on a removal list; so does taking a photo off a post while editing. Database code
+-- cannot delete storage files itself, so the Edge Function "lpf-photo-cleanup" (supabase/functions/lpf-photo-cleanup)
+-- removes them through the Storage API every day at 03:47, after the retention job. It also removes files that no post
+-- uses (e.g. an upload that was never published) once they are 2 days old. A file a post still uses is never removed.
+create table if not exists public.photo_removals (
+  path text primary key,
+  queued_at timestamptz not null default now(),
+  tries integer not null default 0
+);
+alter table public.photo_removals enable row level security; -- no rules on purpose: only the clean-up function can use it
+revoke all on public.photo_removals from anon, authenticated;
+-- Settings only the server uses (no rules: nobody can read them through the site).
+create table if not exists public.lpf_settings (key text primary key, value text not null);
+alter table public.lpf_settings enable row level security;
+revoke all on public.lpf_settings from anon, authenticated;
+
+-- 'https://x.supabase.co/storage/v1/object/public/pet-photos/<user>/<file>' -> '<user>/<file>' (null for anything else)
+create or replace function public.photo_path(url text) returns text language sql immutable set search_path = public as $$
+  select nullif(split_part(coalesce(url, ''), '/storage/v1/object/public/pet-photos/', 2), '') $$;
+
+create or replace function public.queue_photo_removal() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'DELETE' then
+    insert into public.photo_removals (path)
+      select distinct public.photo_path(u) from unnest(old.photos) u where public.photo_path(u) is not null
+      on conflict (path) do nothing;
+  else
+    insert into public.photo_removals (path)
+      select distinct public.photo_path(u) from unnest(old.photos) u
+      where public.photo_path(u) is not null and not (u = any(coalesce(new.photos, '{}')))
+      on conflict (path) do nothing;
+  end if;
+  return null;
+end $$;
+do $$ begin
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.cases'::regclass and tgname = 'cases_queue_photo_removal') then
+    create trigger cases_queue_photo_removal after delete or update of photos on public.cases
+      for each row execute function public.queue_photo_removal(); end if;
+end $$;
+
+-- Called only by the clean-up function (service role): adds unused files older than 2 days, drops any path a post still
+-- uses, and returns up to max_rows paths to remove. Runs at most once every 10 minutes.
+create or replace function public.photo_cleanup_batch(max_rows integer default 1000) returns setof text
+language plpgsql security definer set search_path = public as $$
+declare last_run timestamptz;
+begin
+  select value::timestamptz into last_run from public.lpf_settings where key = 'photo_cleanup_last';
+  if last_run is not null and last_run > now() - interval '10 minutes' then raise exception 'too_soon'; end if;
+  insert into public.lpf_settings (key, value) values ('photo_cleanup_last', now()::text)
+    on conflict (key) do update set value = excluded.value;
+  insert into public.photo_removals (path)
+    select o.name from storage.objects o
+    where o.bucket_id = 'pet-photos' and o.created_at < now() - interval '2 days'
+      and not exists (select 1 from public.cases c, unnest(c.photos) u where public.photo_path(u) = o.name)
+    on conflict (path) do nothing;
+  delete from public.photo_removals r
+    where exists (select 1 from public.cases c, unnest(c.photos) u where public.photo_path(u) = r.path);
+  return query
+    update public.photo_removals r set tries = r.tries + 1
+    where r.path in (select q.path from public.photo_removals q order by q.queued_at, q.path limit least(greatest(max_rows, 1), 1000))
+    returning r.path;
+end $$;
+-- Called after the files are gone: takes them off the list.
+create or replace function public.photo_cleanup_done(done text[]) returns integer
+language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  delete from public.photo_removals where path = any(done);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke execute on function public.photo_cleanup_batch(integer), public.photo_cleanup_done(text[]) from public, anon, authenticated;
+grant execute on function public.photo_cleanup_batch(integer), public.photo_cleanup_done(text[]) to service_role;
+
+-- Daily call of the clean-up function. It runs only once 'project_url' is set (one time, after deploying the function):
+-- insert into public.lpf_settings (key, value) values ('project_url', 'https://<project-ref>.supabase.co') on conflict (key) do update set value = excluded.value;
+create extension if not exists pg_net;
+select cron.unschedule(jobid) from cron.job where jobname = 'lpf-photo-cleanup';
+select cron.schedule('lpf-photo-cleanup', '47 3 * * *', $job$
+  select net.http_post(url := s.value || '/functions/v1/lpf-photo-cleanup', body := '{}'::jsonb, timeout_milliseconds := 60000)
+  from public.lpf_settings s where s.key = 'project_url' and s.value ~ '^https://[a-z0-9]+\.supabase\.co$';
+$job$);
+
+-- 16. Removal log (backlog B004, owner decision 2026-11-27). No DROP; safe to re-run.
+-- Every time a moderator hides a post or shows it again, the database writes one line: when, which post, what, and why
+-- (the reasons people gave in their reports, or "moderator decision"). No person's id or email is kept. Only moderators
+-- read it (Moderation page); nobody can add, change or delete lines through the site. Lines are removed after 365 days.
+create table if not exists public.moderation_log (
+  id bigserial primary key,
+  at timestamptz not null default now(),
+  case_id uuid not null,
+  action text not null check (action in ('hidden','restored')),
+  reason text not null check (char_length(reason) <= 300)
+);
+alter table public.moderation_log enable row level security;
+revoke all on public.moderation_log from anon, authenticated;
+grant select on public.moderation_log to authenticated;
+do $$ begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'moderation_log' and policyname = 'removal log: moderators read') then
+    create policy "removal log: moderators read" on public.moderation_log for select to authenticated using (public.is_admin()); end if;
+end $$;
+create or replace function public.log_moderation() returns trigger language plpgsql security definer set search_path = public as $$
+declare why text;
+begin
+  if (old.status = 'hidden') = (new.status = 'hidden') then return new; end if;
+  if new.status = 'hidden' then
+    select string_agg(r, '; ') into why from (select distinct left(f.reason, 120) as r from public.flags f where f.case_id = new.id order by 1 limit 3) x;
+    insert into public.moderation_log (case_id, action, reason) values (new.id, 'hidden', left(coalesce(nullif(why, ''), 'moderator decision'), 300));
+  else
+    insert into public.moderation_log (case_id, action, reason) values (new.id, 'restored', 'shown again by a moderator');
+  end if;
+  return new;
+end $$;
+revoke execute on function public.log_moderation() from public, anon, authenticated;
+do $$ begin
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.cases'::regclass and tgname = 'cases_log_moderation') then
+    create trigger cases_log_moderation after update of status on public.cases for each row execute function public.log_moderation(); end if;
+end $$;
+select cron.unschedule(jobid) from cron.job where jobname = 'lpf-removal-log-retention';
+select cron.schedule('lpf-removal-log-retention', '27 3 * * *', $job$
+  delete from public.moderation_log where at < now() - interval '365 days';
+$job$);
+
+-- 17. "Download my data" includes your own reports (backlog B20261125211825). No DROP; safe to re-run.
+-- A signed-in person can read the reports they sent themselves (reason, time, which post or message), so the export
+-- can include them. Other people's reports stay readable only by moderators.
+do $$ begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'flags' and policyname = 'flags: reporter reads own') then
+    create policy "flags: reporter reads own" on public.flags for select to authenticated using (reporter_id = auth.uid()); end if;
 end $$;

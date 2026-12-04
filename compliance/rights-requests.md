@@ -9,7 +9,7 @@ Deadline: reply within **30 days** of the request. It can be extended once, by u
 | Access and copy | My account → Download my data |
 | Correction | Opens their post → Edit post |
 | Destruction | Deletes a post, or My account → Delete my account |
-| Withdraw consent | Deletes or closes a post; deletes the account to withdraw all consent |
+| Withdraw consent | Deletes or closes a post (closing or "reunited" also removes its WhatsApp number); "Remove my WhatsApp number" in My account removes it from all posts and records the withdrawal; deletes the account to withdraw all consent |
 
 Exports and deletions are logged automatically in `privacy_log`.
 

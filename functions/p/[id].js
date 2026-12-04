@@ -51,5 +51,5 @@ export async function onRequestGet({ params, request, env }) {
 <link rel="canonical" href="${esc(target)}"><meta http-equiv="refresh" content="0; url=${esc(target)}">
 </head><body style="font-family:sans-serif;padding:24px"><p><a href="${esc(target)}">Open the post · افتح المنشور</a></p>
 <script>location.replace(${JSON.stringify(target)});</script></body></html>`;
-  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" } });
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", "x-robots-tag": "noindex, nofollow" } });
 }

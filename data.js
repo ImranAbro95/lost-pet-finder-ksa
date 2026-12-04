@@ -69,16 +69,26 @@ class SupabaseStore {
     const { error } = await this.sb.from("consents").insert({ user_id: this.uid, purpose, version: "post" });
     if (error) throw error;
   }
+  // Withdraw consent to show a WhatsApp number: removes it from all my posts and records the withdrawal (schema.sql section 13).
+  async withdrawWhatsapp() {
+    const { error } = await this.sb.rpc("withdraw_whatsapp");
+    if (error) throw error;
+  }
   async logPrivacy(action, detail) { try { await this.sb.rpc("log_privacy", { act: action, info: detail || null }); } catch (e) { /* best effort */ } }
 
   // PDPL right to a copy: everything we hold about this person, as one JSON file.
   async exportMyData() {
     const q = (tbl, sel = "*") => this.sb.from(tbl).select(sel);
-    const [profile, consents, cases, messages, marks] = await Promise.all([
-      q("profiles").eq("user_id", this.uid).maybeSingle(), q("consents"), q("cases").eq("owner_id", this.uid), q("messages"), q("marks")]);
+    const [profile, consents, cases, messages, marks, reports] = await Promise.all([
+      q("profiles").eq("user_id", this.uid).maybeSingle(), q("consents"), q("cases").eq("owner_id", this.uid), q("messages"), q("marks"),
+      q("flags", "case_id, message_id, reason, created_at").eq("reporter_id", this.uid)]);
+    // Photo fingerprints of my own posts (schema.sql section 7); reports I sent (section 17).
+    const ids = (cases.data || []).map(c => c.id);
+    const vectors = ids.length ? await q("photo_vectors", "case_id, photo_index, crop, model, v, created_at").in("case_id", ids) : { data: [] };
     await this.logPrivacy("export");
     return { exported_at: new Date().toISOString(), account: { id: this.uid, email: this.email },
-      profile: profile.data, consents: consents.data, posts: cases.data, messages: messages.data, match_marks: marks.data };
+      profile: profile.data, consents: consents.data, posts: cases.data, messages: messages.data, match_marks: marks.data,
+      reports_sent: reports.data || [], photo_fingerprints: vectors.data || [] };
   }
   async _removeMyPhotos(urls) {
     const marker = "/pet-photos/";
@@ -105,6 +115,12 @@ class SupabaseStore {
   async clearFlag(id) { await this.sb.from("flags").delete().eq("id", id); }
   async listHidden() {
     const { data } = await this.sb.from("cases").select("*").eq("status", "hidden").order("created_at", { ascending: false }).limit(200);
+    return data || [];
+  }
+  // Removal log (schema.sql section 16): the database writes a line whenever a moderator hides a post or shows it again.
+  async listRemovalLog() {
+    const { data, error } = await this.sb.from("moderation_log").select("at, case_id, action, reason").order("at", { ascending: false }).limit(200);
+    if (error) throw error;
     return data || [];
   }
   async setBlocked(userId, blocked) {
@@ -199,13 +215,6 @@ class SupabaseStore {
     if (error) throw error;
   }
 
-  async externalLeads(caseId) {
-    if (!this.uid) return [];
-    const { data, error } = await this.sb.from("external_leads").select("*").eq("case_id", caseId).order("created_at", { ascending: false });
-    if (error) return [];
-    return data || [];
-  }
-
   async sendMessage(caseId, toId, body) {
     await this.ensureUser();
     const { error } = await this.sb.from("messages").insert({ case_id: caseId, to_id: toId, body });
@@ -288,14 +297,24 @@ class DemoStore {
   }
   async myConsents() { return (this.db.consents || []).slice().reverse(); }
   async addConsent(purpose) { this.db.consents = (this.db.consents || []).concat([{ purpose, version: "post", given_at: new Date().toISOString(), withdrawn_at: null }]); this._save(); }
+  async withdrawWhatsapp() {
+    const at = new Date().toISOString();
+    this.db.cases.filter(c => c.owner_id === this.uid).forEach(c => { c.public_whatsapp = null; });
+    (this.db.consents || []).forEach(c => { if (c.purpose === "public_whatsapp" && !c.withdrawn_at) c.withdrawn_at = at; });
+    this._save();
+  }
   async logPrivacy() { /* demo: nothing to log */ }
   async exportMyData() {
+    const posts = this.db.cases.filter(c => c.owner_id === this.uid);
     return { exported_at: new Date().toISOString(), account: { id: this.uid, email: this.email }, profile: this.db.profile || null,
-      consents: this.db.consents || [], posts: this.db.cases.filter(c => c.owner_id === this.uid), messages: this.db.messages, match_marks: this.db.marks };
+      consents: this.db.consents || [], posts, messages: this.db.messages, match_marks: this.db.marks,
+      reports_sent: (this.db.flags || []).filter(f => f.reporter_id === this.uid).map(({ case_id, message_id, reason, created_at }) => ({ case_id, message_id: message_id || null, reason, created_at })),
+      photo_fingerprints: posts.flatMap(c => ((this.db.vectors || {})[c.id] || []).map(v => ({ case_id: c.id, ...v }))) };
   }
   async deleteMyAccount() {
     this.db.cases = this.db.cases.filter(c => c.owner_id !== this.uid);
     this.db.messages = []; this.db.marks = {}; this.db.profile = null; this.db.consents = []; this.db.vectors = {};
+    this.db.flags = (this.db.flags || []).filter(f => f.reporter_id !== this.uid); // same as delete_my_account() in schema.sql
     this._save(); await this.signOut();
   }
   async listFlags() {
@@ -306,6 +325,7 @@ class DemoStore {
   }
   async clearFlag(id) { this.db.flags.splice(id, 1); this._save(); }
   async listHidden() { return this.db.cases.filter(c => c.status === "hidden"); }
+  async listRemovalLog() { return [...(this.db.modlog || [])].reverse(); }
   async setBlocked() { /* demo: nothing to block */ }
 
   async listCases({ kind, species, city, limit = 300 } = {}) {
@@ -333,7 +353,22 @@ class DemoStore {
     this._save();
     return id;
   }
-  async updateCase(id, patch) { if (rowHasPhone(patch)) throw phoneError(); const c = this.db.cases.find(x => x.id === id); if (c) Object.assign(c, patch); this._save(); }
+  async updateCase(id, patch) {
+    if (rowHasPhone(patch)) throw phoneError();
+    const c = this.db.cases.find(x => x.id === id);
+    // Same rule as the database (schema.sql section 12): only a moderator hides a post or shows it again.
+    if (c && "status" in patch && (c.status === "hidden") !== (patch.status === "hidden") && !(this.db.profile && this.db.profile.is_admin)) throw new Error("not_allowed: moderators only");
+    // Same rule as the database (schema.sql section 16): hiding a post or showing it again writes a removal log line.
+    if (c && "status" in patch && (c.status === "hidden") !== (patch.status === "hidden")) {
+      const why = [...new Set((this.db.flags || []).filter(f => f.case_id === id).map(f => String(f.reason).slice(0, 120)))].sort().slice(0, 3).join("; ");
+      (this.db.modlog = this.db.modlog || []).push({ at: new Date().toISOString(), case_id: id, action: patch.status === "hidden" ? "hidden" : "restored",
+        reason: patch.status === "hidden" ? (why || "moderator decision").slice(0, 300) : "shown again by a moderator" });
+    }
+    if (c) Object.assign(c, patch);
+    // Same rule as the database (schema.sql section 13): a closed or reunited post keeps no WhatsApp number.
+    if (c && (c.status === "closed" || c.status === "reunited")) c.public_whatsapp = null;
+    this._save();
+  }
   async deleteCase(id) { this.db.cases = this.db.cases.filter(c => c.id !== id); this._save(); }
   async getMarks(caseId) { return { ...(this.db.marks[caseId] || {}) }; }
   async setMark(caseId, otherId, state) {
@@ -342,7 +377,6 @@ class DemoStore {
     if (state) m[otherId] = state; else delete m[otherId];
     this._save();
   }
-  async externalLeads() { return []; }
   async sendMessage(caseId, toId, body) {
     await this.ensureUser();
     const since = new Date(Date.now() - 864e5).toISOString();

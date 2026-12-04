@@ -358,6 +358,8 @@ body { overflow-x: clip; }
 table.legal { width: 100%; border-collapse: collapse; font-size: .92rem; display: block; overflow-x: auto; }
 table.legal th, table.legal td { text-align: start; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.legal th { background: var(--surface-2); }
+#modLog a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+.report-time { color: var(--muted); }
 .danger { border-color: color-mix(in srgb, var(--lost) 40%, var(--line)); }
 .badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--lost); color: #fff;
   font-size: .72rem; font-weight: 700; margin-inline-start: 6px; line-height: 1; }
@@ -433,3 +435,6 @@ table.legal th { background: var(--surface-2); }
 #addrMsg:empty { display: none; }
 .addr small, .other-sites small { line-height: 1.4; }
 .other-sites h3 { display: flex; gap: 6px; align-items: center; }
+
+/* private testing notice (real site only) */
+.test-bar { background: var(--brand-soft); color: var(--brand-strong); text-align: center; font-size: .88rem; font-weight: 500; padding: 8px 16px; line-height: 1.4; }

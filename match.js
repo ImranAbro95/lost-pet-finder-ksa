@@ -1,16 +1,17 @@
 // Matching: scores how likely a found report is the same animal as a lost report (0-100).
 // Simple, explainable rules; photos are always checked by people.
+import { RIYADH_DISTRICTS } from "./i18n.js";
 
 const COLOR_WORDS = {
-  cream: ["cream", "creamy", "beige", "ivory", "كريمي", "كريم", "بيج", "عاجي"],
+  cream: ["cream", "creamy", "beige", "ivory", "off-white", "كريمي", "كريم", "بيج", "عاجي", "سكري"],
   white: ["white", "ابيض", "أبيض", "بيضاء", "بيضا"],
-  black: ["black", "اسود", "أسود", "سوداء", "سودا"],
-  grey: ["grey", "gray", "silver", "blue-grey", "رمادي", "رماديه", "رمادية", "فضي"],
-  brown: ["brown", "chocolate", "بني", "بنية", "شوكولاتة"],
-  orange: ["orange", "ginger", "red", "برتقالي", "اشقر", "أشقر", "احمر", "أحمر"],
+  black: ["black", "اسود", "أسود", "سوداء", "سودا", "فحمي"],
+  grey: ["grey", "gray", "silver", "blue-grey", "blue", "رمادي", "رماديه", "رمادية", "فضي", "رصاصي"],
+  brown: ["brown", "chocolate", "tan", "fawn", "caramel", "بني", "بنية", "شوكولاتة", "كراميل"],
+  orange: ["orange", "ginger", "red", "apricot", "برتقالي", "اشقر", "أشقر", "احمر", "أحمر", "عسلي", "مشمشي"],
   tabby: ["tabby", "striped", "stripes", "lynx", "مخطط", "خطوط", "تابي", "نمر"],
-  point: ["point", "colourpoint", "colorpoint", "seal", "himalayan", "siamese", "هملايا", "همالايا", "سيامي"],
-  calico: ["calico", "tortie", "tortoiseshell", "three colours", "ثلاثي", "ثلاث الوان"],
+  point: ["point", "colourpoint", "colorpoint", "seal", "himalayan", "siamese", "darker face", "dark face", "هملايا", "همالايا", "سيامي", "وجه وأرجل أغمق", "وجه غامق", "أغمق"],
+  calico: ["calico", "tortie", "tortoiseshell", "three colours", "three colors", "ثلاثي", "ثلاث الوان", "ثلاثة ألوان", "سلحفائي"],
   golden: ["golden", "gold", "ذهبي"]
 };
 const EYE_WORDS = {
@@ -18,7 +19,7 @@ const EYE_WORDS = {
   green: ["green", "اخضر", "أخضر", "خضراء"],
   yellow: ["yellow", "amber", "gold", "copper", "orange", "اصفر", "أصفر", "عسلي", "ذهبي", "نحاسي"],
   brown: ["brown", "بني"],
-  odd: ["odd", "two colours", "different", "مختلفة"]
+  odd: ["odd", "two colours", "two colors", "different", "مختلفة", "مختلفان", "مختلفتان", "لونين"]
 };
 const BREED_GROUPS = [
   ["persian", "himalayan", "shirazi", "exotic", "peke", "شيرازي", "هملايا", "همالايا", "فارسي"],
@@ -27,21 +28,44 @@ const BREED_GROUPS = [
   ["siamese", "سيامي"],
   ["ragdoll", "راغدول", "رادغول"],
   ["maine", "coon", "ماين كون"],
-  ["husky", "هاسكي"], ["german shepherd", "جيرمن", "شيبرد"], ["golden retriever", "retriever", "جولدن"], ["pomeranian", "بومرينيان"], ["shih", "شيتزو"]
+  ["bengal", "بنغالي"], ["sphynx", "سفنكس"],
+  ["husky", "هاسكي"], ["german shepherd", "جيرمن", "شيبرد"], ["golden retriever", "retriever", "جولدن"], ["pomeranian", "بومرينيان"], ["shih", "شيتزو"],
+  ["saluki", "سلوقي"], ["labrador", "لابرادور"], ["poodle", "بودل"], ["maltese", "مالتيز"], ["chihuahua", "شيواوا"]
 ];
 
 const norm = s => String(s || "").toLowerCase().replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
 
+// Latin words must match as whole words ("injured" is not "red", "pointy" is not "point"); Arabic words match inside
+// longer words, because Arabic joins prefixes and suffixes to the word.
+const wordTests = new Map();
+function hasWord(t, w) {
+  let f = wordTests.get(w);
+  if (!f) {
+    const n = norm(w);
+    if (/[a-z]/.test(n)) { const q = n.replace(/[.*+?^$()|[\]{}\\-]/g, "\\$&"); const re = new RegExp("(^|[^a-z])" + q + "([^a-z]|$)"); f = t2 => re.test(t2); }
+    else f = t2 => t2.includes(n);
+    wordTests.set(w, f);
+  }
+  return f(t);
+}
 function tags(text, dict) {
   const t = norm(text), out = new Set();
-  for (const [k, words] of Object.entries(dict)) if (words.some(w => t.includes(norm(w)))) out.add(k);
+  for (const [k, words] of Object.entries(dict)) if (words.some(w => hasWord(t, w))) out.add(k);
   return out;
 }
-function breedGroup(text) {
+export const colourTags = text => [...tags(text, COLOR_WORDS)].sort();
+export const eyeTags = text => [...tags(text, EYE_WORDS)].sort();
+export function breedGroup(text) {
   const t = norm(text);
-  for (let i = 0; i < BREED_GROUPS.length; i++) if (BREED_GROUPS.at(i).some(w => t.includes(norm(w)))) return i;
+  for (let i = 0; i < BREED_GROUPS.length; i++) if (BREED_GROUPS.at(i).some(w => hasWord(t, w))) return i;
   return -1;
 }
+
+// One key per Riyadh district, whatever language or spelling the post used ("Al Yasmin", "Yasmin", "الياسمين", "حي الياسمين").
+const dkey = s => norm(s).trim().replace(/^حي\s+/, "").replace(/^(al|an|as|ar|at|ad|ash|az)[\s-]+/, "").replace(/^ال/, "").replace(/[\s-]+/g, "");
+const DISTRICT_KEYS = new Map();
+for (const [en, ar] of RIYADH_DISTRICTS) { DISTRICT_KEYS.set(dkey(en), dkey(en)); DISTRICT_KEYS.set(dkey(ar), dkey(en)); }
+export function districtId(s) { const k = dkey(s); return k ? (DISTRICT_KEYS.get(k) || k) : ""; }
 
 export function distanceKm(a, b) {
   if (a.lat == null || b.lat == null || a.lng == null || b.lng == null) return null;
@@ -67,7 +91,7 @@ export function scoreMatch(lost, found) {
 
   // Place.
   const km = distanceKm(lost, found);
-  const sameDistrict = lost.district && found.district && norm(lost.district) === norm(found.district);
+  const sameDistrict = lost.district && found.district && districtId(lost.district) === districtId(found.district);
   if (km != null) {
     const p = km < 2 ? 30 : km < 5 ? 25 : km < 10 ? 18 : km < 25 ? 10 : km < 60 ? 4 : 0;
     s += p; if (p >= 18) reasons.push("near");

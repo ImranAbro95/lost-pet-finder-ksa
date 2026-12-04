@@ -138,6 +138,42 @@ R('Edit','edited details saved', (await p.textContent('.facts')).includes('grey 
 await p.click('[data-status="reunited"]'); await p.waitForTimeout(600); R('Owner','"We are reunited" marks the post', (await p.textContent('.case-head')).includes('Reunited'));
 await go(p,'#home',700); R('Owner','reunited counter goes up on home', (await p.textContent('.stat.reunited b'))==='1');
 await go(p,'#case-'+myLost); await p.click('[data-status="open"]'); await p.waitForTimeout(500); R('Owner','post can be reopened', (await p.textContent('.case-head')).includes('Lost'));
+// v1.9 (B20261124142946): a post hidden by a moderator shows a note to its owner instead of "Reopen" (the database refuses an owner un-hide).
+await p.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.find(c=>c.id===id).status='hidden'; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },myLost); await p.reload(); await p.waitForTimeout(900);
+R('Owner','hidden post: owner sees "Hidden by a moderator" and no Reopen button', (await p.isVisible('#hiddenNote')) && (await p.textContent('#hiddenNote')).includes('Hidden by a moderator') && !(await p.$('[data-status="open"]')));
+{ const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; R('Owner','"Hidden by a moderator" note exists in Arabic and English', /moderator/.test(S.en.hiddenByMod||'') && /المشرف/.test(S.ar.hiddenByMod||'')); }
+await p.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.find(c=>c.id===id).status='open'; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },myLost); await p.reload(); await p.waitForTimeout(900);
+// v1.11 (B20261125211823): consent withdrawal. A closed or reunited post shows no WhatsApp number; "Remove my WhatsApp number" in My account.
+{ const DB=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')));
+  await p.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); const base={kind:'lost',species:'cat',pet_name:'Example',breed:'',sex:'unknown',age_group:'unknown',colors:'white',eye_color:'',markings:'',description:'',city:'riyadh',district:'Hittin',lat:null,lng:null,event_date:new Date().toISOString().slice(0,10),photos:[],created_at:new Date().toISOString()};
+    d.cases.push({...base,id:'mywa1',owner_id:'demo-me',status:'open',public_whatsapp:'0557776666'},{...base,id:'mywa2',owner_id:'demo-me',status:'open',public_whatsapp:'0557776666'},
+      {...base,id:'otherwa',owner_id:'someone-else',kind:'found',pet_name:null,status:'closed',public_whatsapp:'0553334444'});
+    d.consents=(d.consents||[]).concat([{purpose:'public_whatsapp',version:'post',given_at:new Date().toISOString(),withdrawn_at:null}]); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); }); await p.reload(); await p.waitForTimeout(700);
+  await go(p,'#case-mywa1',800); await p.click('[data-status="reunited"]'); await p.waitForTimeout(600);
+  R('Consent withdrawal','marking a post reunited removes its WhatsApp number', (await DB()).cases.find(c=>c.id==='mywa1').public_whatsapp===null);
+  await p.click('[data-status="open"]'); await p.waitForTimeout(500);
+  R('Consent withdrawal','reopening does not bring the number back', (await DB()).cases.find(c=>c.id==='mywa1').public_whatsapp===null);
+  await p.click('[data-status="closed"]'); await p.waitForTimeout(500); await go(p,'#edit-mywa1',600);
+  R('Consent withdrawal','editing a closed post offers no WhatsApp field and says why', !(await p.$('#e_public_whatsapp')) && (await p.isVisible('#waClosedNote')));
+  await p.click('button:has-text("Save changes")'); await p.waitForTimeout(500);
+  R('Consent withdrawal','a closed post can still be edited and saved', (await H(p))==='#case-mywa1');
+  await go(p,'#case-otherwa',800);
+  R('Consent withdrawal','a closed post by someone else shows no WhatsApp button (even with an old number stored)', !(await p.$('a[href^="https://wa.me/9"]')) && !!(await p.$('#msgBody')));
+  await go(p,'#account',800);
+  R('Consent withdrawal','My account offers "Remove my WhatsApp number" while a post shows one', await p.isVisible('#removeWa'));
+  await p.click('#removeWa'); R('Consent withdrawal','"Remove my WhatsApp number" asks to confirm', (await p.textContent('#removeWa')).includes('again'));
+  await p.click('#removeWa'); await p.waitForTimeout(800); const d=await DB();
+  R('Consent withdrawal','number removed from all my posts and the consent marked withdrawn', d.cases.filter(c=>c.owner_id==='demo-me').every(c=>!c.public_whatsapp) && d.consents.filter(c=>c.purpose==='public_whatsapp').every(c=>c.withdrawn_at),
+    d.cases.filter(c=>c.owner_id==='demo-me'&&c.public_whatsapp).map(c=>c.id).join());
+  R('Consent withdrawal','consent list shows the withdrawal date; the button goes away', (await p.textContent('.consent-list')).includes('Withdrawn') && !(await p.$('#removeWa')));
+  R('Consent withdrawal','other posts keep their numbers', d.cases.find(c=>c.id==='otherwa').public_whatsapp==='0553334444');
+  const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; const ks=['removeWaTitle','removeWaText','removeWaBtn','removeWaConfirm','removeWaDone','waClosedNote','consentWithdrawn'];
+  R('Consent withdrawal','new texts exist in Arabic and English; Arabic account-deletion text mentions match marks like the English', ks.every(k=>S.en[k]&&S.ar[k]&&/[؀-ۿ]/.test(S.ar[k])) && /match marks/.test(S.en.deleteAccountText) && /علامات المطابقة/.test(S.ar.deleteAccountText) && /WhatsApp/.test(S.en.withdrawHelp) && /واتساب/.test(S.ar.withdrawHelp));
+  const sql=fs.readFileSync(path.join(ROOT,'repo','supabase','schema.sql'),'utf8'); const md=path.join(ROOT,'repo','supabase','migrations');
+  const mf=fs.readdirSync(md).find(f=>/_v1_11_consent_withdrawal\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const both=re=>re.test(sql)&&re.test(mig);
+  R('Database','v1.11 migration exists, has no DROP and matches schema.sql section 13', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()), mf||'missing');
+  R('Database','closed/reunited posts lose the number in the database; withdraw_whatsapp() only for signed-in people', both(/new\.status in \('closed','reunited'\) then new\.public_whatsapp := null/) && both(/cases_whatsapp_closed before insert or update/) && both(/function public\.withdraw_whatsapp\(\)[\s\S]*?security definer/) && both(/revoke execute on function public\.withdraw_whatsapp\(\) from public, anon/));
+  await p.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases=d.cases.filter(c=>!['mywa1','mywa2','otherwa'].includes(c.id)); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); }); await p.reload(); await p.waitForTimeout(700); }
 
 // ---------- 10. Other people's posts, messages, reports, moderation ----------
 await p.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.push({id:'other1',owner_id:'someone-else',kind:'found',species:'cat',pet_name:null,breed:'Persian',sex:'male',age_group:'adult',colors:'white',eye_color:'blue',markings:'',description:'Found near park',city:'riyadh',district:'Hittin',lat:null,lng:null,event_date:new Date().toISOString().slice(0,10),photos:[],public_whatsapp:'0559998888',reward:null,status:'open',created_at:new Date().toISOString()}); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); }); await p.reload();
@@ -145,9 +181,28 @@ await go(p,'#case-other1'); R('Contact','other people\'s posts show a private me
 R('Contact','public WhatsApp button converts 05… to 9665…', ((await p.$$eval('a[href*="wa.me/"]',a=>a.map(x=>x.href).join(' ')))).includes('wa.me/966559998888'));
 await p.fill('#msgBody','Hello, is this cat still with you?'); await p.click('#msgBtn'); await p.waitForTimeout(300);
 await go(p,'#mine',900); R('Contact','sent message appears in My posts inbox', (await p.textContent('#inbox')).includes('still with you'));
-await go(p,'#case-other1'); await p.click('summary:has-text("Report")'); await p.fill('#flagBody','Asking for money'); await p.click('#flagBtn'); await p.waitForTimeout(300);
+await go(p,'#case-other1'); await p.click('summary:has-text("Report")');
+R('Reports','"We review reports within 48 hours" shows next to Report this post (EN)', (await p.textContent('#reportTime')||'').includes('within 48 hours') && await p.isVisible('#reportTime'));
+await p.fill('#flagBody','Asking for money'); await p.click('#flagBtn'); await p.waitForTimeout(300);
 await go(p,'#admin',700); R('Moderation','report appears on Moderation page', (await p.textContent('main')).includes('Asking for money'));
-await p.click('[data-hide]'); await p.waitForTimeout(700); await go(p,'#browse-found'); R('Moderation','hidden post disappears from public lists', !(await p.textContent('#results')).includes('Found near park') );
+R('Moderation','removal log section is on the Moderation page', !!(await p.$('#modLogTitle')) && (await p.textContent('#modLogTitle')).includes('Removal log'));
+const logBefore=await p.evaluate(()=>(JSON.parse(localStorage.getItem('lpf-demo-v1')).modlog||[]).length);
+await p.click('[data-hide]'); await p.waitForTimeout(700);
+{ await go(p,'#admin',700); const rows=await p.$$eval('#modLog tbody tr',tr=>tr.map(r=>[...r.cells].map(c=>c.textContent.trim())));
+  const st=await p.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')).modlog||[]);
+  R('Moderation','hiding a post adds a removal log line: date, post, action and the report reason', st.length===logBefore+1 && st[st.length-1].case_id==='other1' && st[st.length-1].action==='hidden' && rows.length>=1 && /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(rows[0][0]) && rows[0][2]==='Hidden' && rows[0][3].includes('Asking for money') && !!(await p.$('#modLog a[href="#case-other1"]')), JSON.stringify(rows[0]));
+  const lk=await p.$eval('#modLog a',a=>{const r=a.getBoundingClientRect(); return Math.min(r.width,r.height);}); R('Accessibility','removal log post links are at least 44 px', lk>=44, lk);
+  R('Moderation','removal log keeps no person id (date, post, action, reason only)', st.every(l=>Object.keys(l).sort().join()==='action,at,case_id,reason'));
+  await p.click('[data-unhide="other1"]'); await p.waitForTimeout(700); await go(p,'#admin',700);
+  const r2=await p.$$eval('#modLog tbody tr',tr=>tr.map(r=>r.cells[2].textContent.trim()));
+  R('Moderation','showing a post again adds a "Shown again" line (newest first)', r2[0]==='Shown again' && r2[1]==='Hidden', JSON.stringify(r2));
+  await p.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await p.reload(); await p.waitForTimeout(700);
+  const ar=await p.textContent('main'); R('Moderation','removal log in Arabic (title, columns, actions)', ar.includes('سجل الإزالة') && ar.includes('أُخفي') && ar.includes('أُعيد إظهاره') && ar.includes('السبب'));
+  await go(p,'#case-other1'); await p.click('details:has(#flagBody) summary');
+  R('Reports','"We review reports within 48 hours" next to Report in Arabic', (await p.textContent('#reportTime')).includes('خلال 48 ساعة'));
+  await p.evaluate(()=>localStorage.setItem('lpf-lang','en')); await p.reload(); await p.waitForTimeout(500);
+  await go(p,'#admin',700); await p.click('[data-hide="other1"]'); await p.waitForTimeout(700); }
+await go(p,'#browse-found'); R('Moderation','hidden post disappears from public lists', !(await p.textContent('#results')).includes('Found near park') );
 
 // ---------- 10b. Report private messages + inbox safety (v1.6, B20261124143044) ----------
 await p.evaluate(cid=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); const now=new Date().toISOString();
@@ -163,7 +218,8 @@ R('Messages','own sent messages have no report button', (await p.$$('#inbox .msg
 R('Messages','money warning on a payment message (EN)', !!(await (await msgBox('scam1')).$('.money-warn')));
 R('Messages','money warning on a payment message (AR)', !!(await (await msgBox('scam2')).$('.money-warn')));
 R('Messages','no money warning on a normal message', !(await (await msgBox('kind1')).$('.money-warn')));
-await (await msgBox('scam1')).$eval('details.msg-report',d=>d.open=true); await p.fill('[data-flagtext="scam1"]','Asks for money before returning'); await p.click('[data-flagmsg="scam1"]'); await p.waitForTimeout(400);
+await (await msgBox('scam1')).$eval('details.msg-report',d=>d.open=true);
+R('Reports','"We review reports within 48 hours" shows next to Report this message', ((await (await msgBox('scam1')).$eval('.report-time',e=>e.textContent))||'').includes('within 48 hours')); await p.fill('[data-flagtext="scam1"]','Asks for money before returning'); await p.click('[data-flagmsg="scam1"]'); await p.waitForTimeout(400);
 const fl=await p.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')).flags.filter(f=>f.message_id==='scam1'));
 R('Messages','reporting a message adds a report with the message id', fl.length===1 && fl[0].case_id===myLost && fl[0].reason.includes('money'), JSON.stringify(fl));
 await go(p,'#admin',700); const adm=await p.textContent('main');
@@ -174,6 +230,16 @@ const tgt=await p.$eval('#inbox details.msg-report summary',e=>e.getBoundingClie
 await p.evaluate(()=>localStorage.setItem('lpf-lang','en')); await p.reload(); await p.waitForTimeout(500);
 { const sql=fs.readFileSync(path.join(ROOT,'repo','supabase','schema.sql'),'utf8');
   R('Database','message reports: only the receiver may report, moderators read only reported messages', /add column if not exists message_id uuid references public\.messages\(id\) on delete cascade/.test(sql) && /m\.to_id = auth\.uid\(\) and m\.case_id = flags\.case_id/.test(sql) && /moderators read reported/.test(sql) && /f\.message_id = messages\.id/.test(sql)); }
+// v1.9 (B20261124142946): database hardening. Behaviour is tested on PostgreSQL by tests/sql/run.sh (36 checks); here we check the rules are in both files.
+{ const sql=fs.readFileSync(path.join(ROOT,'repo','supabase','schema.sql'),'utf8'); const md=path.join(ROOT,'repo','supabase','migrations');
+  const mf=fs.readdirSync(md).find(f=>/_v1_9_security_hardening\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):'';
+  const both=re=>re.test(sql)&&re.test(mig);
+  R('Database','v1.9 migration exists, has no DROP and matches schema.sql section 12', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()), mf||'missing');
+  R('Database','server stamps created_at on posts, messages and reports (backdating cannot dodge daily limits)', both(/new\.created_at := now\(\)/) && ['cases_0_stamp','messages_0_stamp','flags_0_stamp'].every(n=>both(new RegExp(n))));
+  R('Database','owners cannot un-hide, hide, backdate or hand over a post', both(/hidden by moderator/) && both(/only moderators hide posts/) && both(/new\.created_at is distinct from old\.created_at/));
+  R('Database','post photos must be in this project\'s pet-photos folder of the poster', both(/bad_photo_url/) && both(/pet-photos\/' \|\| new\.owner_id::text/));
+  R('Database','messages only to the post owner or a reply; check runs in a security-definer function (no policy recursion)', both(/function public\.may_message[\s\S]*?security definer/) && both(/public\.may_message\(case_id, to_id\)/) && !/alter policy "messages: send as yourself"[^;]*from public\.messages/.test(mig));
+  R('Database','blocked users cannot upload; fingerprints only from known models and at most 1024 numbers', both(/photos: upload to own folder"[\s\S]*?public\.can_post\(\)\)/) && both(/photo_vectors_model_known/) && both(/vector_dims\(v\) <= 1024/)); }
 
 // ---------- 11. Alerts badge ----------
 await go(p,'#mine',800); await p.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.push({id:'other2',owner_id:'someone-else',kind:'found',species:'cat',breed:'',sex:'unknown',age_group:'unknown',colors:'white, grey ears',eye_color:'',markings:'',description:'',city:'riyadh',district:'Hittin',lat:null,lng:null,event_date:new Date().toISOString().slice(0,10),photos:[],status:'open',created_at:new Date().toISOString()}); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); }); await go(p,'#home',100); await p.reload();
@@ -185,12 +251,17 @@ await go(p,'#home',900); R('Alerts','badge clears after visiting My posts', !(aw
 await go(p,'#account',700); R('PDPL','consents listed with dates', (await p.$$('.consent-list li')).length>=4);
 const [dl]=await Promise.all([p.waitForEvent('download'), p.click('#dlBtn')]); await dl.saveAs('qa_export.json'); const ex=JSON.parse(fs.readFileSync('qa_export.json','utf8'));
 R('PDPL','"Download my data" includes posts, messages, consents', ex.posts.length>=2 && ex.messages.length>=1 && ex.consents.length>=4, `posts=${ex.posts.length} msgs=${ex.messages.length} consents=${ex.consents.length}`);
+{ const mine=new Set(ex.posts.map(c=>c.id)); const rs=ex.reports_sent||[], fp=ex.photo_fingerprints||[];
+  R('PDPL','"Download my data" includes the reports I sent (post and message reports, no reporter id needed)', rs.some(r=>r.reason==='Asking for money' && r.case_id==='other1' && !r.message_id) && rs.some(r=>r.message_id==='scam1') && rs.every(r=>r.created_at && !('reporter_id' in r)), JSON.stringify(rs).slice(0,200));
+  const allV=await p.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')).vectors||{}); const expect=Object.keys(allV).filter(k=>mine.has(k)).reduce((n,k)=>n+allV[k].length,0);
+  R('PDPL','"Download my data" includes the photo fingerprints of my own posts only', Array.isArray(ex.photo_fingerprints) && fp.length===expect && fp.every(v=>mine.has(v.case_id) && Array.isArray(v.v)), `fp=${fp.length} expected=${expect}`); }
 await go(p,'#privacy'); const priv=await p.textContent('main');
 R('PDPL','privacy notice covers purposes, basis, transfers, retention, rights, 30 days, SDAIA, 72h, age', ['Legal basis','outside the Kingdom','120 days','30 days','SDAIA','72 hours','18'].every(s=>priv.includes(s)));
 await go(p,'#account'); await p.click('#delAcc'); R('PDPL','delete account asks to confirm', (await p.textContent('#delAcc')).includes('again'));
 await p.click('#delAcc'); await p.waitForTimeout(800);
 const left=await p.evaluate(()=>{const d=JSON.parse(localStorage.getItem('lpf-demo-v1'));return d.cases.filter(c=>c.owner_id==='demo-me').length+'/'+(d.profile?'profile':'none')});
 R('PDPL','delete account removes posts and profile, signs out', left==='0/none' && (await p.getAttribute('#acctBtn','href'))==='#signin', left);
+R('PDPL','delete account also removes the reports I sent (same as delete_my_account in the database)', await p.evaluate(()=>(JSON.parse(localStorage.getItem('lpf-demo-v1')).flags||[]).every(f=>f.reporter_id!=='demo-me')));
 
 // ---------- 13. Accessibility checks ----------
 await fresh(p); await signin(p);
@@ -342,6 +413,11 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('Other sites','lost post offers Haraj, Instagram, X, Facebook, TikTok, Expatriates and Google', ['haraj','instagram','x','facebook','tiktok','expatriates','google'].every(k=>by[k]), Object.keys(by).join());
   R('Other sites','a lost post searches for FOUND pets in its city', by.haraj==='https://haraj.com.sa/search/قطة معثور عليها الرياض' && by.instagram.includes('/explore/tags/قطة_معثور_عليها/') && by.x.includes('found cat Riyadh'), by.haraj+' '+by.instagram);
   R('Other sites','Expatriates search is limited to expatriates.com and the last month', by.expatriates.includes('site:expatriates.com') && by.expatriates.includes('tbs=qdr:m'));
+  R('Other sites','own post shows no "Posts found on other sites" section (switched off, B20261125211822)', !(await q.$('#leads')) && !(await q.textContent('#app')).includes('Posts found on other sites') && links.length>0);
+  { const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS;
+    R('Other sites','the site never reads the external_leads table', !/external_leads|externalLeads|drawLeads/.test(src('data.js')+src('app.js').replace(/^\/\/.*$/mg,'')) && !S.en.leadsTitle && !S.ar.leadsTitle);
+    const ropa=src('repo/compliance/ropa.md'), ta=src('repo/compliance/transfer-assessment.md');
+    R('Compliance pack','ROPA and transfer assessment cover address search (Nominatim), device location, message reports and the unused leads table', /Nominatim/.test(ropa) && /Use my location/.test(ropa) && /reported private message/.test(ropa) && /external_leads/.test(ropa) && /Nominatim/.test(ta) && /Use my location/.test(ta)); }
   R('Other sites','links open in a new tab and send nothing back', links.every(l=>l.t==='_blank' && l.r.includes('noopener') && l.r.includes('noreferrer')) && links.every(l=>!l.h.includes(cid)));
   await go(q,'#case-ex2',700); const fh=await q.$eval('#otherSites a[data-site="haraj"]',a=>decodeURIComponent(a.href)).catch(()=>'');
   R('Other sites','a found post searches for LOST pets', fh.includes('مفقود'), fh);
@@ -363,6 +439,105 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('Security headers','home-page function adds the same headers as _headers', need.every(k=>mw[k]===SEC[k]), need.filter(k=>mw[k]!==SEC[k]).join());
   const r=await (await newPage()).goto(BASE); R('Security headers','test server really sends the CSP', (r.headers()['content-security-policy']||'')===csp);
   R('Security headers','no page was blocked by the CSP during the whole test run', cspErrs.length===0, cspErrs.slice(0,2).join(' | ')); }
+// ---------- 13c. Private testing (owner decision 2026-11-28) ----------
+{ R('Private testing','_headers and the home-page function tell search engines not to index', /noindex/.test(SEC['X-Robots-Tag']||'') && /noindex/.test((await import('file://'+path.join(ROOT,'repo','functions','_middleware.js'))).SECURITY_HEADERS['X-Robots-Tag']||''));
+  const pf=fs.readFileSync(path.join(ROOT,'repo','functions','p','[id].js'),'utf8'); R('Private testing','pet preview pages are not indexed either', /x-robots-tag":\s*"noindex/.test(pf));
+  const rb=fs.existsSync(path.join(ROOT,'repo','robots.txt'))?fs.readFileSync(path.join(ROOT,'repo','robots.txt'),'utf8'):'';
+  R('Private testing','robots.txt blocks search engines but lets WhatsApp/Telegram/X/Facebook previews through', /User-agent: \*\s*\nDisallow: \//.test(rb) && ['facebookexternalhit','WhatsApp','TelegramBot','Twitterbot'].every(b=>rb.includes('User-agent: '+b)));
+  const pi=fs.readFileSync(path.join(ROOT,'repo','index.html'),'utf8'); R('Private testing','home page carries a noindex robots tag', /<meta name="robots" content="noindex, nofollow">/.test(pi));
+  const tq=await newPage(); await fresh(tq); R('Private testing','test-version notice stays hidden in demo mode', !(await tq.isVisible('#testBar')));
+  const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; R('Private testing','notice text exists in Arabic and English', /Test version/.test(S.en.testBanner||'') && /نسخة تجريبية/.test(S.ar.testBanner||''));
+  const appSrc=fs.readFileSync(path.join(ROOT,'app.js'),'utf8'); R('Private testing','notice is switched on whenever the real database is connected', /tb\.hidden = !store \|\| !!store\.demo/.test(appSrc) && /id="testBar"/.test(pi));
+  tq.close(); }
+
+// ---------- 13d. Matching words in both languages (v1.10, B20261125211657) ----------
+{ const M=await import('file://'+path.join(ROOT,'match.js')); const same=(f,a,b)=>{ const x=f(a), y=f(b); return x.some(v=>y.includes(v)); };
+  const col=[['darker face and paws','وجه وأرجل أغمق'],['three colours','ثلاثة ألوان'],['calico','ثلاثة ألوان'],['blue','grey'],['رصاصي','رمادي'],['سكري','cream'],['عسلي','ginger'],['tan','brown'],['فحمي','black'],['apricot','orange']];
+  const cm=col.filter(([a,b])=>!same(M.colourTags,a,b)); R('Matching','colour chips and common colour words agree across Arabic and English (10 probes)', !cm.length, cm.map(x=>x.join('/')).join(', '));
+  const eye=[['لونان مختلفان','two different colours'],['مختلفتان','odd'],['لونين','odd eyes']]; const em=eye.filter(([a,b])=>!same(M.eyeTags,a,b));
+  R('Matching','"two different colours" eyes agree in Arabic and English (3 probes)', !em.length, em.map(x=>x.join('/')).join(', '));
+  R('Matching','district names agree across languages and "Al" spellings', M.districtId('Al Yasmin')===M.districtId('الياسمين') && M.districtId('Yasmin')===M.districtId('Al Yasmin') && M.districtId('حي الياسمين')===M.districtId('Al Yasmin') && M.districtId('Hittin')!==M.districtId('Al Yasmin'));
+  R('Matching','breed "سلوقي" is the same family as "Saluki"', M.breedGroup('سلوقي')>=0 && M.breedGroup('سلوقي')===M.breedGroup('Saluki'));
+  const fp=['injured leg','covered','scared','pointy ears'].filter(t=>M.colourTags(t).length); R('Matching','no colour found inside other words (injured, covered, scared, pointy)', !fp.length, fp.join(', '));
+  const L={species:'cat',kind:'lost',event_date:'2026-11-20',city:'riyadh',district:'Al Yasmin',colors:'darker face and paws',eye_color:'blue',sex:'unknown',breed:''};
+  const F={species:'cat',kind:'found',event_date:'2026-11-22',city:'riyadh',district:'الياسمين',colors:'وجه وأرجل أغمق',eye_color:'أزرق',sex:'unknown',breed:''};
+  const sc=M.scoreMatch(L,F); R('Matching','English lost post vs Arabic found post (no map pins) scores near + colour + eyes', sc && ['near','colour','eyes'].every(r=>sc.reasons.includes(r)), JSON.stringify(sc)); }
+
+// ---------- 13e. Encrypted database export and restore (v1.12, B009) ----------
+// Behaviour (export, wrong key, changed file, restore, equal rows, rules back on, refuse non-empty target) is tested on
+// PostgreSQL by tests/sql/backup-test.sh (17 checks); here we check the safety rules are in the scripts.
+{ const rd=f=>{ const p=path.join(ROOT,...f); return fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; };
+  const bk=rd(['repo','scripts','db-backup.sh']), rs=rd(['repo','scripts','db-restore.sh']), bt=rd(['tests','sql','backup-test.sh']), rm=rd(['repo','README.md']);
+  R('Backups','export script streams pg_dump straight into age encryption (no unencrypted file) with private file permissions', !!bk && /pg_dump[\s\S]*\|\s*gzip -9\s*\|\s*age --encrypt --recipient/.test(bk) && /umask 077/.test(bk) && /set -euo pipefail/.test(bk));
+  R('Backups','export covers every public table and the sign-in accounts, data only', /--data-only/.test(bk) && /--table='public\.\*'/.test(bk) && /--table='auth\.users'/.test(bk));
+  R('Backups','export refuses to run without a valid age public key, and deletes old exports only when LPF_BACKUP_KEEP is set', /LPF_BACKUP_RECIPIENT is not set/.test(bk) && /\^age1\[0-9a-z\]\{58\}\$/.test(bk) && /KEEP="\$\{LPF_BACKUP_KEEP:-\}"/.test(bk) && /if \[ -n "\$KEEP" \]/.test(bk));
+  R('Backups','restore checks the checksum, refuses a non-empty target and loads in one transaction', !!rs && /sha256sum --status -c/.test(rs) && /refusing to overwrite/.test(rs) && /--single-transaction/.test(rs) && /session_replication_role = replica/.test(rs) && /RESTORE OK/.test(rs));
+  R('Backups','no connection string, password or key is written into the scripts', ![bk,rs].some(s=>/postgres(ql)?:\/\/[^\s"'$]*:[^\s"'$]*@|AGE-SECRET-KEY-|service_role|sb_secret_/.test(s)));
+  R('Backups','restore test exists and covers wrong key, changed file, equal rows and non-empty target', /restore refused with the wrong key/.test(bt) && /checksum/.test(bt) && /every public table has the same number of rows/.test(bt) && /already holds data/.test(bt));
+  R('Backups','README explains the export, the restore and that photo files are not included', /## Backups/.test(rm) && /scripts\/db-backup\.sh/.test(rm) && /scripts\/db-restore\.sh/.test(rm) && /photo files/i.test(rm)); }
+
+// ---------- 13f. Fingerprint visibility, retention wording and 'live video' safety rule (v1.13, B20261125211700 + B20261124143047) ----------
+// Database behaviour (visitor/stranger cannot read a hidden post's fingerprints; owner and moderator can) is tested by tests/sql/run.sh.
+{ const sql=fs.readFileSync(path.join(ROOT,'repo','supabase','schema.sql'),'utf8'); const md=path.join(ROOT,'repo','supabase','migrations');
+  const mf=fs.readdirSync(md).find(f=>/_v1_13_fingerprint_visibility\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):'';
+  R('Database','v1.13 migration exists, has no DROP and matches schema.sql section 14', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()), mf||'missing');
+  R('Database','fingerprints are no longer readable by anyone: only with a post the reader can see', !/create policy "vectors: anyone can read"[^;]*using \(true\)/.test(sql) && /using \(exists \(select 1 from public\.cases c where c\.id = photo_vectors\.case_id\)\)/.test(mig));
+  const L=await import('file://'+path.join(ROOT,'legal.js')); const cfg={};
+  R('Privacy','notice version bumped so signed-in people accept the new wording', L.NOTICE_VERSION==='2026-12-04');
+  const pe=L.privacyHtml('en',cfg), pa=L.privacyHtml('ar',cfg);
+  R('Privacy','retention wording names hidden posts, counts 365 days from posting and says accounts stay until deleted (EN)', /moderator-hidden posts are deleted 365 days after they were posted/.test(pe) && /Your account is kept until you delete it/.test(pe));
+  R('Privacy','retention wording in step in Arabic', /التي أخفاها المشرفون بعد 365 يوماً من تاريخ نشرها/.test(pa) && /يبقى حسابك حتى تحذفه أنت/.test(pa));
+  const te=L.termsHtml('en'), ta=L.termsHtml('ar');
+  R('Safety','Terms say never pay before seeing the pet on a live video (EN + AR)', /never pay anyone before you have seen the pet on a live video/.test(te) && /مكالمة فيديو مباشرة/.test(ta));
+  const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS;
+  R('Safety','finder to-do list says hand the pet over in a public place (EN + AR, same number of steps)', /Hand the pet over in a public place\./.test(S.en.todoFound) && /سلّم الحيوان في مكان عام\./.test(S.ar.todoFound) && S.en.todoFound.split('|').length===S.ar.todoFound.split('|').length);
+  const tq=await newPage(); await fresh(tq); await go(tq,'#terms',400); const tt=await tq.textContent('main');
+  await tq.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await tq.reload(); await tq.waitForTimeout(500); await go(tq,'#privacy',400); const pt=await tq.textContent('main');
+  R('Safety','Terms page shows the live-video rule and the Arabic privacy page shows version 2026-12-04', tt.includes('live video') && pt.includes('2026-12-04') && pt.includes('يبقى حسابك'), ''); await tq.close(); }
+
+// ---------- 13g. Photo files leave with their post (v1.14, B20261125211824) ----------
+// Which files are listed and who may use the list is tested on PostgreSQL by tests/sql/run.sh (22 checks); here we check the
+// migration, the daily job, the docs, and the Edge Function's removal steps with a stand-in Supabase client.
+{ const rd=f=>{ const p=path.join(ROOT,...f); return fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; };
+  const sql=rd(['repo','supabase','schema.sql']); const md=path.join(ROOT,'repo','supabase','migrations');
+  const mf=fs.readdirSync(md).find(f=>/_v1_14_photo_cleanup\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):'';
+  R('Database','v1.14 migration exists, has no DROP and matches schema.sql section 15', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()), mf||'missing');
+  R('Privacy','deleting a post in any way queues its photo files; the list and clean-up are closed to visitors', /create trigger cases_queue_photo_removal after delete or update of photos on public\.cases/.test(mig) && /revoke all on public\.photo_removals from anon, authenticated/.test(mig) && /revoke execute on function public\.photo_cleanup_batch\(integer\), public\.photo_cleanup_done\(text\[\]\) from public, anon, authenticated/.test(mig));
+  R('Privacy','daily clean-up job runs after the retention job and never removes a photo a post still uses', /cron\.schedule\('lpf-photo-cleanup', '47 3 \* \* \*'/.test(mig) && /cron\.schedule\('lpf-retention', '17 3 \* \* \*'/.test(sql) && /delete from public\.photo_removals r\s+where exists \(select 1 from public\.cases c, unnest\(c\.photos\) u where public\.photo_path\(u\) = r\.path\)/.test(mig) && /interval '2 days'/.test(mig));
+  const fi=rd(['repo','supabase','functions','lpf-photo-cleanup','index.ts']);
+  R('Security','clean-up function holds no key and gets the service key from Supabase at run time', !!fi && /Deno\.env\.get\("SUPABASE_SERVICE_ROLE_KEY"\)/.test(fi) && !/eyJ[A-Za-z0-9_-]{10,}|sb_secret_|service_role"/.test(fi) && /import \{ cleanup \} from "\.\/cleanup\.js"/.test(fi));
+  const C=await import('file://'+path.join(ROOT,'repo','supabase','functions','lpf-photo-cleanup','cleanup.js'));
+  const mk=(list,{storageFail=false,tooSoon=false}={})=>{ const log={removed:[],done:[]}; return { log, rpc:async(n,a)=>{ if(n==='photo_cleanup_batch') return tooSoon?{error:{message:'too_soon'}}:{data:list}; if(n==='photo_cleanup_done'){ log.done.push(...a.done); return {data:a.done.length}; } return {error:{message:'unknown'}}; },
+    storage:{ from:b=>({ remove:async ps=>{ if(b!=='pet-photos') return {error:{message:'bucket'}}; if(storageFail) return {error:{message:'503'}}; log.removed.push(...ps); return {data:[]}; } }) } }; };
+  const uid='aaaaaaaa-0000-0000-0000-000000000001', list=Array.from({length:230},(_,i)=>`${uid}/p${i}.jpg`).concat(['../etc/passwd','other-bucket/x.jpg']);
+  const ok=mk(list), r1=await C.cleanup(ok);
+  R('Privacy','clean-up removes every listed photo in batches of 100 and takes them off the list', r1.removed===230 && ok.log.removed.length===230 && ok.log.done.length===230 && r1.failed===0, JSON.stringify(r1));
+  R('Security','clean-up ignores anything that is not "<user id>/<file>" in the photo bucket', !ok.log.removed.some(p=>/\.\.|other-bucket/.test(p)) && r1.listed===230);
+  const bad=mk([`${uid}/a.jpg`],{storageFail:true}), r2=await C.cleanup(bad);
+  R('Privacy','when Storage fails, files stay on the list for the next day', r2.removed===0 && r2.failed===1 && bad.log.done.length===0);
+  const soon=mk([],{tooSoon:true}), r3=await C.cleanup(soon);
+  R('Security','a second call within 10 minutes is skipped without error', !!r3.skipped && r3.removed===0);
+  const ret=rd(['repo','compliance','retention.md']), rm=rd(['repo','README.md']);
+  R('Privacy','retention record and README describe the automatic photo clean-up (no manual monthly step)', /automatic since v1\.14/.test(ret) && !/Monthly clean-up \(operator/.test(ret) && /## Photo clean-up \(automatic, v1\.14\)/.test(rm) && /Verify JWT off/.test(rm)); }
+
+// ---------- 13h. Report handling: 48-hour review line, removal log, Terms (v1.15, B004) ----------
+// Who may read or write the log and the log lines themselves are tested on PostgreSQL by tests/sql/run.sh (16 checks).
+{ const sql=fs.readFileSync(path.join(ROOT,'repo','supabase','schema.sql'),'utf8'); const md=path.join(ROOT,'repo','supabase','migrations');
+  const mf=fs.readdirSync(md).find(f=>/_v1_15_removal_log\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):'';
+  R('Database','v1.15 migration exists, has no DROP and matches schema.sql section 16', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()), mf||'missing');
+  R('Database','removal log: written only by the database, read only by moderators, removed after 365 days', /create trigger cases_log_moderation after update of status on public\.cases/.test(mig) && /revoke all on public\.moderation_log from anon, authenticated/.test(mig) && /using \(public\.is_admin\(\)\)/.test(mig) && /cron\.schedule\('lpf-removal-log-retention'[\s\S]*interval '365 days'/.test(mig) && !/owner_id|reporter_id|user_id/.test(mig.split('create or replace function')[0]));
+  const L=await import('file://'+path.join(ROOT,'legal.js')+'?v15');
+  R('Terms','Terms say reports are reviewed within 48 hours and hidden posts are logged (EN + AR)', /We review reports within 48 hours/.test(L.termsHtml('en')) && /log of the posts we hide \(date, post and reason\)/.test(L.termsHtml('en')) && /نراجع البلاغات خلال 48 ساعة/.test(L.termsHtml('ar')) && /سجل للمنشورات التي نخفيها/.test(L.termsHtml('ar')));
+  R('Privacy','notice retention lists the removal log in both languages', /log of posts hidden by moderators after 365 days/.test(L.privacyHtml('en',{})) && /سجل المنشورات التي أخفاها المشرفون بعد 365 يوماً/.test(L.privacyHtml('ar',{})));
+  const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; const K=['reportTime','adminLog','adminLogHelp','adminLogEmpty','logDate','logPost','logAction','logReason','logHidden','logRestored','logModDecision','logShownAgain'];
+  const lc=fs.readFileSync(path.join(ROOT,'repo','compliance','launch-checklist.md'),'utf8');
+  R('Compliance','lawyer list holds the 9 new questions (B20261125211826) and the 48-hour review promise', /^14\. Does SDAIA's foreign-controller registration need a commercial registration/m.test(lc) && /PECA 2025/.test(lc) && /MOFA authentication/.test(lc) && /within 48 hours/.test(lc) && lc.match(/^\d+\. /gm).length===14);
+  R('Privacy','notice data table lists the reports you send and the export names reports and fingerprints (EN + AR)', /<td>Reports you send<\/td>/.test(L.privacyHtml('en',{})) && /<td>البلاغات التي ترسلها<\/td>/.test(L.privacyHtml('ar',{})) && /consents, reports and photo fingerprints\)/.test(L.privacyHtml('en',{})) && /وبلاغاتك وبصمات صورك\)/.test(L.privacyHtml('ar',{})));
+  { const md=path.join(ROOT,'repo','supabase','migrations'); const mf=fs.readdirSync(md).find(f=>/_v1_16_export_reports\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):'';
+    R('Database','v1.16 migration exists, has no DROP, matches schema.sql section 17: a reporter reads only their own reports', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()) && /for select to authenticated using \(reporter_id = auth\.uid\(\)\)/.test(mig), mf||'missing'); }
+  const rd=fs.readFileSync(path.join(ROOT,'repo','README.md'),'utf8');
+  R('Reliability','README records the owner decision on the Supabase 1-week pause (stay on Free, upgrade trigger, keep-alive only once allowed)', /B20261125181512/.test(rd) && /stay on the Free plan/.test(rd) && /Resume project/.test(rd) && /terms are confirmed to allow it/.test(rd));
+  R('i18n','report-handling texts exist in English and Arabic', K.every(k=>S.en[k]&&S.ar[k]&&S.en[k]!==S.ar[k]), K.filter(k=>!(S.en[k]&&S.ar[k])).join()); }
 
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));
