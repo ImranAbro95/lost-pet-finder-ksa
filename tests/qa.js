@@ -751,9 +751,28 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const tabs=await q.$$eval('.tabbar a',a=>a.map(x=>({nav:x.dataset.nav,h:Math.round(x.getBoundingClientRect().height)})));
   R('v1.18 Navigation','phone tab bar: Home, Lost, Found, My posts stay first and More is the 5th tab, all at least 44 px', tabs.map(x=>x.nav).join()==='home,browse-lost,browse-found,mine,more' && tabs.every(x=>x.h>=44), JSON.stringify(tabs));
   await q.click('.tabbar a[data-nav="more"]'); await q.waitForTimeout(500);
-  R('v1.18 Navigation','"More" opens Pet care, Adopt, Vets & health and Help, with the emergency button', (await H(q))==='#more' && !!(await q.$('#moreCare[href="#care"]')) && !!(await q.$('#moreAdopt[href="#adopt"]')) && !!(await q.$('#moreVets[href="#vets"]')) && !!(await q.$('#moreHelp[href="#help"]')) && !!(await q.$('#moreEmergency[href="#emergency"]')) && await q.$eval('.tabbar a[data-nav="more"]',a=>a.classList.contains('on')));
+  R('v1.18 Navigation','"Services" (was "More") opens Pet care, Adopt, Vets & health and Help, with the emergency button', (await H(q))==='#more' && !!(await q.$('#moreCare[href="#care"]')) && !!(await q.$('#moreAdopt[href="#adopt"]')) && !!(await q.$('#moreVets[href="#vets"]')) && !!(await q.$('#moreHelp[href="#help"]')) && !!(await q.$('#moreEmergency[href="#emergency"]')) && await q.$eval('.tabbar a[data-nav="more"]',a=>a.classList.contains('on')));
   await q.setViewportSize({width:1280,height:900}); await go(q,'#care',500);
   R('v1.18 Navigation','desktop header has a "More" link, highlighted on the More pages', await q.isVisible('.top .nav a[data-nav="more"]') && await q.$eval('.top .nav a[data-nav="more"]',a=>a.classList.contains('on')));
+  // ---- v1.19: Care, adoption and vets on the home page; "More" renamed "Services"
+  await q.setViewportSize({width:390,height:844}); await go(q,'#home',600);
+  { const hm=await q.evaluate(()=>{ const sec=document.querySelector('.home-more'); const grid=document.querySelector('main .grid');
+      const cards=[...document.querySelectorAll('.home-more .more-card')].map(a=>({id:a.id,h:a.getAttribute('href'),ht:Math.round(a.getBoundingClientRect().height)}));
+      const em=document.getElementById('homeEmergency');
+      return {sec:!!sec, before: !!(sec&&grid&&(sec.compareDocumentPosition(grid)&Node.DOCUMENT_POSITION_FOLLOWING)), cards, em: em?em.getAttribute('href'):null, emH: em?Math.round(em.getBoundingClientRect().height):0,
+        title:(document.getElementById('homeMoreTitle')||{}).textContent||''}; });
+    R('v1.19 Home','home page shows Pet care, Adopt, Vets & health and Help cards plus the emergency button, above the recent posts, all at least 44 px',
+      hm.sec && hm.before && hm.cards.map(c=>c.id+'>'+c.h).join()==='homeCare>#care,homeAdopt>#adopt,homeVets>#vets,homeHelp>#help' && hm.cards.every(c=>c.ht>=44) && hm.em==='#emergency' && hm.emH>=44 && hm.title==='Care, adoption and vets', JSON.stringify(hm)); }
+  await q.click('#homeCare'); await q.waitForTimeout(500);
+  R('v1.19 Home','tapping Pet care on the home page opens the Pet care page', (await H(q))==='#care');
+  R('v1.19 Navigation','the 5th tab is now called "Services" (was "More")', (await q.$eval('.tabbar a[data-nav="more"]',a=>a.textContent.trim()))==='Services' && (await q.$eval('.top .nav a[data-nav="more"]',a=>a.textContent.trim()))==='Services');
+  await q.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await reload(q,'#home',600);
+  { const ar=await q.evaluate(()=>({tab:document.querySelector('.tabbar a[data-nav="more"]').textContent.trim(), title:(document.getElementById('homeMoreTitle')||{}).textContent||'',
+      cards:[...document.querySelectorAll('.home-more .more-card b')].map(b=>b.textContent), dir:document.documentElement.dir}));
+    R('v1.19 Language','Arabic: "الخدمات" tab, home section title and the four cards in Arabic, right-to-left', ar.tab==='الخدمات' && ar.title==='الرعاية والتبني والأطباء' && ar.cards.length===4 && ar.cards.every(x=>/[؀-ۿ]/.test(x)) && ar.dir==='rtl', JSON.stringify(ar)); }
+  await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); await q.setViewportSize({width:360,height:800}); await reload(q,'#home',600);
+  R('v1.19 Layout','360 px: the home page with the new section never scrolls sideways', !(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)));
+  { const iss=await a11y('#home'); R('v1.19 Accessibility','#home with the new section: alt text, labels, names, contrast, tap size', !iss.length, iss.join(' | ')); }
   await q.setViewportSize({width:360,height:800}); let wide=[];
   for(const r of ['#more','#care','#adopt','#vets','#emergency','#tips','#help']){ await go(q,r,400); if(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)) wide.push(r); }
   R('v1.18 Layout','360 px: the new pages never scroll sideways', !wide.length, wide.join()); await q.setViewportSize({width:390,height:844});

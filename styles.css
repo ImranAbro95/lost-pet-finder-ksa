@@ -530,3 +530,15 @@ body.in-wizard .help-fab, body.help-open .help-fab { display: none; }
   .foot { padding-bottom: 80px; }
 }
 @media print { .help-fab, .help-panel { display: none !important; } }
+
+/* v1.19: Care, adoption and vets on the home page */
+.home-more { margin: 8px 0 4px; }
+.home-more .more-grid { margin-top: 4px; }
+.home-more .emergency-btn { display: flex; justify-content: center; }
+@media (max-width: 640px) {
+  .home-more .more-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .home-more .more-card { flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; min-height: 0; }
+  .home-more .more-card > .ic:last-child { display: none; }
+  .home-more .more-card b { font-size: 1rem; }
+  .home-more .more-card span { font-size: .82rem; line-height: 1.35; }
+}

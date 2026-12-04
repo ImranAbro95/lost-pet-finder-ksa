@@ -412,6 +412,12 @@ async function viewHome() {
     <div class="stat found" role="listitem">${icon("heart")}<div><b>${allFound.length}</b><span>${esc(t("statFound"))}</span></div></div>
     <div class="stat reunited" role="listitem">${icon("sparkle")}<div><b>${reunited}</b><span>${esc(t("statReunited"))}</span></div></div>
   </div>
+  <section class="home-more" aria-labelledby="homeMoreTitle">
+    <div class="section-head"><div><h2 id="homeMoreTitle">${esc(t("homeMoreTitle"))}</h2><p>${esc(t("homeMoreSub"))}</p></div></div>
+    <div class="more-grid">${[["#care", "heart", "care", "homeCare"], ["#adopt", "home", "adopt", "homeAdopt"], ["#vets", "vet", "vets", "homeVets"], ["#help", "help", "help", "homeHelp"]]
+      .map(([href, ic, k, id]) => `<a class="more-card" id="${id}" href="${href}">${icon(ic)}<div><b>${esc(t(k + "Title"))}</b><span>${esc(t(k + "Sub"))}</span></div>${icon("arrow", "ic flip")}</a>`).join("")}</div>
+    <a class="btn lost emergency-btn" href="#emergency" id="homeEmergency">${icon("alert")}${esc(t("emergencyBtn"))}</a>
+  </section>
   <div class="section-head"><div><h2>${esc(t("recentFound"))}</h2><p>${esc(t("recentFoundSub"))}</p></div><a class="link-arrow" href="#browse-found">${esc(t("seeAll"))} ${icon("arrow", "ic flip")}</a></div>
   <div class="grid">${found.map(cardHtml).join("") || emptyHtml(t("emptyFound"), "#report-found", t("iFound"), "found")}</div>
   <div class="section-head"><div><h2>${esc(t("recentLost"))}</h2><p>${esc(t("recentLostSub"))}</p></div><a class="link-arrow" href="#browse-lost">${esc(t("seeAll"))} ${icon("arrow", "ic flip")}</a></div>
