@@ -192,3 +192,32 @@ select t_true('deleting an account queues the photos of all its posts', $q$delet
 select t_true('daily photo clean-up job is scheduled after the retention job and calls the function only with a valid project URL', $q$select count(*) = 1 and bool_and(schedule = '47 3 * * *' and command like '%/functions/v1/lpf-photo-cleanup%' and position('supabase\.co$' in command) > 0) from cron.job where jobname = 'lpf-photo-cleanup'$q$);
 select t_true('the job calls nothing while project_url is not set', $q$delete from net.calls; select count(*) = 0 from (select net.http_post(url := s.value || '/functions/v1/lpf-photo-cleanup') from public.lpf_settings s where s.key = 'project_url' and s.value ~ '^https://[a-z0-9]+\.supabase\.co$') x$q$);
 select t_true('with project_url set the job calls the clean-up function once', $q$insert into public.lpf_settings values ('project_url','https://abcdefghijklmnopqrst.supabase.co'); select count(*) = 1 from (select net.http_post(url := s.value || '/functions/v1/lpf-photo-cleanup') from public.lpf_settings s where s.key = 'project_url' and s.value ~ '^https://[a-z0-9]+\.supabase\.co$') x$q$);
+
+-- ===== Removal log (v1.15, B004, schema.sql section 16)
+reset role;
+insert into public.cases (id,owner_id,kind,species,colors,city,event_date) values
+  ('55555555-0000-0000-0000-000000000001','bbbbbbbb-0000-0000-0000-000000000002','found','cat','grey','riyadh',current_date),
+  ('55555555-0000-0000-0000-000000000002','bbbbbbbb-0000-0000-0000-000000000002','lost','dog','black','riyadh',current_date);
+insert into public.flags (case_id, reporter_id, reason) values ('55555555-0000-0000-0000-000000000001','cccccccc-0000-0000-0000-000000000003','Asking for money to return the cat');
+delete from public.moderation_log;
+set role authenticated; select set_config('request.jwt.claim.sub','bbbbbbbb-0000-0000-0000-000000000002',false);
+select t_ok('owner closes and reopens own post (no log line)', $q$update public.cases set status='closed' where id='55555555-0000-0000-0000-000000000001'; update public.cases set status='open' where id='55555555-0000-0000-0000-000000000001'$q$);
+select t_no('signed-in person cannot add a removal log line', $q$insert into public.moderation_log (case_id, action, reason) values ('55555555-0000-0000-0000-000000000001','restored','x')$q$, 'permission denied');
+select set_config('request.jwt.claim.sub','dddddddd-0000-0000-0000-000000000004',false);
+select t_ok('moderator hides a reported post', $q$update public.cases set status='hidden' where id='55555555-0000-0000-0000-000000000001'$q$);
+select t_true('hiding writes one log line with the report reason and no person id', $q$select count(*) = 1 and bool_and(action = 'hidden' and reason = 'Asking for money to return the cat') from public.moderation_log where case_id = '55555555-0000-0000-0000-000000000001'$q$);
+select t_true('moderator reads the removal log', $q$select count(*) >= 1 from public.moderation_log$q$);
+select t_no('moderator cannot change a log line', $q$update public.moderation_log set reason = 'edited'$q$, 'permission denied');
+select t_no('moderator cannot delete a log line', $q$delete from public.moderation_log$q$, 'permission denied');
+select t_ok('moderator shows the post again', $q$update public.cases set status='open' where id='55555555-0000-0000-0000-000000000001'$q$);
+select t_true('showing it again writes a restored line', $q$select array_agg(action order by id) = array['hidden','restored'] from public.moderation_log where case_id = '55555555-0000-0000-0000-000000000001'$q$);
+select t_ok('moderator hides a post nobody reported', $q$update public.cases set status='hidden' where id='55555555-0000-0000-0000-000000000002'$q$);
+select t_true('a hide without reports is logged as moderator decision', $q$select reason = 'moderator decision' from public.moderation_log where case_id = '55555555-0000-0000-0000-000000000002' and action = 'hidden' order by id desc limit 1$q$);
+select t_ok('moderator un-hides it again', $q$update public.cases set status='open' where id='55555555-0000-0000-0000-000000000002'$q$);
+select set_config('request.jwt.claim.sub','aaaaaaaa-0000-0000-0000-000000000001',false);
+select t_true('non-moderator sees no removal log lines', $q$select count(*) = 0 from public.moderation_log$q$);
+reset role; set role anon; select set_config('request.jwt.claim.sub','',false);
+select t_no('visitor cannot read the removal log', $q$select count(*) from public.moderation_log$q$, 'permission denied');
+reset role;
+select t_true('removal log lines are removed after 365 days by a daily job', $q$select count(*) = 1 and bool_and(schedule = '27 3 * * *' and command like '%delete from public.moderation_log where at < now() - interval ''365 days''%') from cron.job where jobname = 'lpf-removal-log-retention'$q$);
+select t_true('log line survives when the post is deleted', $q$delete from public.cases where id='55555555-0000-0000-0000-000000000001'; select count(*) = 2 from public.moderation_log where case_id = '55555555-0000-0000-0000-000000000001'$q$);

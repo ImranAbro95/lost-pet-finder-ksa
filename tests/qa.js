@@ -181,9 +181,28 @@ await go(p,'#case-other1'); R('Contact','other people\'s posts show a private me
 R('Contact','public WhatsApp button converts 05… to 9665…', ((await p.$$eval('a[href*="wa.me/"]',a=>a.map(x=>x.href).join(' ')))).includes('wa.me/966559998888'));
 await p.fill('#msgBody','Hello, is this cat still with you?'); await p.click('#msgBtn'); await p.waitForTimeout(300);
 await go(p,'#mine',900); R('Contact','sent message appears in My posts inbox', (await p.textContent('#inbox')).includes('still with you'));
-await go(p,'#case-other1'); await p.click('summary:has-text("Report")'); await p.fill('#flagBody','Asking for money'); await p.click('#flagBtn'); await p.waitForTimeout(300);
+await go(p,'#case-other1'); await p.click('summary:has-text("Report")');
+R('Reports','"We review reports within 48 hours" shows next to Report this post (EN)', (await p.textContent('#reportTime')||'').includes('within 48 hours') && await p.isVisible('#reportTime'));
+await p.fill('#flagBody','Asking for money'); await p.click('#flagBtn'); await p.waitForTimeout(300);
 await go(p,'#admin',700); R('Moderation','report appears on Moderation page', (await p.textContent('main')).includes('Asking for money'));
-await p.click('[data-hide]'); await p.waitForTimeout(700); await go(p,'#browse-found'); R('Moderation','hidden post disappears from public lists', !(await p.textContent('#results')).includes('Found near park') );
+R('Moderation','removal log section is on the Moderation page', !!(await p.$('#modLogTitle')) && (await p.textContent('#modLogTitle')).includes('Removal log'));
+const logBefore=await p.evaluate(()=>(JSON.parse(localStorage.getItem('lpf-demo-v1')).modlog||[]).length);
+await p.click('[data-hide]'); await p.waitForTimeout(700);
+{ await go(p,'#admin',700); const rows=await p.$$eval('#modLog tbody tr',tr=>tr.map(r=>[...r.cells].map(c=>c.textContent.trim())));
+  const st=await p.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')).modlog||[]);
+  R('Moderation','hiding a post adds a removal log line: date, post, action and the report reason', st.length===logBefore+1 && st[st.length-1].case_id==='other1' && st[st.length-1].action==='hidden' && rows.length>=1 && /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(rows[0][0]) && rows[0][2]==='Hidden' && rows[0][3].includes('Asking for money') && !!(await p.$('#modLog a[href="#case-other1"]')), JSON.stringify(rows[0]));
+  const lk=await p.$eval('#modLog a',a=>{const r=a.getBoundingClientRect(); return Math.min(r.width,r.height);}); R('Accessibility','removal log post links are at least 44 px', lk>=44, lk);
+  R('Moderation','removal log keeps no person id (date, post, action, reason only)', st.every(l=>Object.keys(l).sort().join()==='action,at,case_id,reason'));
+  await p.click('[data-unhide="other1"]'); await p.waitForTimeout(700); await go(p,'#admin',700);
+  const r2=await p.$$eval('#modLog tbody tr',tr=>tr.map(r=>r.cells[2].textContent.trim()));
+  R('Moderation','showing a post again adds a "Shown again" line (newest first)', r2[0]==='Shown again' && r2[1]==='Hidden', JSON.stringify(r2));
+  await p.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await p.reload(); await p.waitForTimeout(700);
+  const ar=await p.textContent('main'); R('Moderation','removal log in Arabic (title, columns, actions)', ar.includes('سجل الإزالة') && ar.includes('أُخفي') && ar.includes('أُعيد إظهاره') && ar.includes('السبب'));
+  await go(p,'#case-other1'); await p.click('details:has(#flagBody) summary');
+  R('Reports','"We review reports within 48 hours" next to Report in Arabic', (await p.textContent('#reportTime')).includes('خلال 48 ساعة'));
+  await p.evaluate(()=>localStorage.setItem('lpf-lang','en')); await p.reload(); await p.waitForTimeout(500);
+  await go(p,'#admin',700); await p.click('[data-hide="other1"]'); await p.waitForTimeout(700); }
+await go(p,'#browse-found'); R('Moderation','hidden post disappears from public lists', !(await p.textContent('#results')).includes('Found near park') );
 
 // ---------- 10b. Report private messages + inbox safety (v1.6, B20261124143044) ----------
 await p.evaluate(cid=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); const now=new Date().toISOString();
@@ -199,7 +218,8 @@ R('Messages','own sent messages have no report button', (await p.$$('#inbox .msg
 R('Messages','money warning on a payment message (EN)', !!(await (await msgBox('scam1')).$('.money-warn')));
 R('Messages','money warning on a payment message (AR)', !!(await (await msgBox('scam2')).$('.money-warn')));
 R('Messages','no money warning on a normal message', !(await (await msgBox('kind1')).$('.money-warn')));
-await (await msgBox('scam1')).$eval('details.msg-report',d=>d.open=true); await p.fill('[data-flagtext="scam1"]','Asks for money before returning'); await p.click('[data-flagmsg="scam1"]'); await p.waitForTimeout(400);
+await (await msgBox('scam1')).$eval('details.msg-report',d=>d.open=true);
+R('Reports','"We review reports within 48 hours" shows next to Report this message', ((await (await msgBox('scam1')).$eval('.report-time',e=>e.textContent))||'').includes('within 48 hours')); await p.fill('[data-flagtext="scam1"]','Asks for money before returning'); await p.click('[data-flagmsg="scam1"]'); await p.waitForTimeout(400);
 const fl=await p.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')).flags.filter(f=>f.message_id==='scam1'));
 R('Messages','reporting a message adds a report with the message id', fl.length===1 && fl[0].case_id===myLost && fl[0].reason.includes('money'), JSON.stringify(fl));
 await go(p,'#admin',700); const adm=await p.textContent('main');
@@ -458,7 +478,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('Database','v1.13 migration exists, has no DROP and matches schema.sql section 14', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()), mf||'missing');
   R('Database','fingerprints are no longer readable by anyone: only with a post the reader can see', !/create policy "vectors: anyone can read"[^;]*using \(true\)/.test(sql) && /using \(exists \(select 1 from public\.cases c where c\.id = photo_vectors\.case_id\)\)/.test(mig));
   const L=await import('file://'+path.join(ROOT,'legal.js')); const cfg={};
-  R('Privacy','notice version bumped so signed-in people accept the new wording', L.NOTICE_VERSION==='2026-12-02');
+  R('Privacy','notice version bumped so signed-in people accept the new wording', L.NOTICE_VERSION==='2026-12-04');
   const pe=L.privacyHtml('en',cfg), pa=L.privacyHtml('ar',cfg);
   R('Privacy','retention wording names hidden posts, counts 365 days from posting and says accounts stay until deleted (EN)', /moderator-hidden posts are deleted 365 days after they were posted/.test(pe) && /Your account is kept until you delete it/.test(pe));
   R('Privacy','retention wording in step in Arabic', /التي أخفاها المشرفون بعد 365 يوماً من تاريخ نشرها/.test(pa) && /يبقى حسابك حتى تحذفه أنت/.test(pa));
@@ -468,7 +488,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('Safety','finder to-do list says hand the pet over in a public place (EN + AR, same number of steps)', /Hand the pet over in a public place\./.test(S.en.todoFound) && /سلّم الحيوان في مكان عام\./.test(S.ar.todoFound) && S.en.todoFound.split('|').length===S.ar.todoFound.split('|').length);
   const tq=await newPage(); await fresh(tq); await go(tq,'#terms',400); const tt=await tq.textContent('main');
   await tq.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await tq.reload(); await tq.waitForTimeout(500); await go(tq,'#privacy',400); const pt=await tq.textContent('main');
-  R('Safety','Terms page shows the live-video rule and the Arabic privacy page shows version 2026-12-02', tt.includes('live video') && pt.includes('2026-12-02') && pt.includes('يبقى حسابك'), ''); await tq.close(); }
+  R('Safety','Terms page shows the live-video rule and the Arabic privacy page shows version 2026-12-04', tt.includes('live video') && pt.includes('2026-12-04') && pt.includes('يبقى حسابك'), ''); await tq.close(); }
 
 // ---------- 13g. Photo files leave with their post (v1.14, B20261125211824) ----------
 // Which files are listed and who may use the list is tested on PostgreSQL by tests/sql/run.sh (22 checks); here we check the
@@ -494,6 +514,20 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('Security','a second call within 10 minutes is skipped without error', !!r3.skipped && r3.removed===0);
   const ret=rd(['repo','compliance','retention.md']), rm=rd(['repo','README.md']);
   R('Privacy','retention record and README describe the automatic photo clean-up (no manual monthly step)', /automatic since v1\.14/.test(ret) && !/Monthly clean-up \(operator/.test(ret) && /## Photo clean-up \(automatic, v1\.14\)/.test(rm) && /Verify JWT off/.test(rm)); }
+
+// ---------- 13h. Report handling: 48-hour review line, removal log, Terms (v1.15, B004) ----------
+// Who may read or write the log and the log lines themselves are tested on PostgreSQL by tests/sql/run.sh (16 checks).
+{ const sql=fs.readFileSync(path.join(ROOT,'repo','supabase','schema.sql'),'utf8'); const md=path.join(ROOT,'repo','supabase','migrations');
+  const mf=fs.readdirSync(md).find(f=>/_v1_15_removal_log\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):'';
+  R('Database','v1.15 migration exists, has no DROP and matches schema.sql section 16', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()), mf||'missing');
+  R('Database','removal log: written only by the database, read only by moderators, removed after 365 days', /create trigger cases_log_moderation after update of status on public\.cases/.test(mig) && /revoke all on public\.moderation_log from anon, authenticated/.test(mig) && /using \(public\.is_admin\(\)\)/.test(mig) && /cron\.schedule\('lpf-removal-log-retention'[\s\S]*interval '365 days'/.test(mig) && !/owner_id|reporter_id|user_id/.test(mig.split('create or replace function')[0]));
+  const L=await import('file://'+path.join(ROOT,'legal.js')+'?v15');
+  R('Terms','Terms say reports are reviewed within 48 hours and hidden posts are logged (EN + AR)', /We review reports within 48 hours/.test(L.termsHtml('en')) && /log of the posts we hide \(date, post and reason\)/.test(L.termsHtml('en')) && /نراجع البلاغات خلال 48 ساعة/.test(L.termsHtml('ar')) && /سجل للمنشورات التي نخفيها/.test(L.termsHtml('ar')));
+  R('Privacy','notice retention lists the removal log in both languages', /log of posts hidden by moderators after 365 days/.test(L.privacyHtml('en',{})) && /سجل المنشورات التي أخفاها المشرفون بعد 365 يوماً/.test(L.privacyHtml('ar',{})));
+  const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; const K=['reportTime','adminLog','adminLogHelp','adminLogEmpty','logDate','logPost','logAction','logReason','logHidden','logRestored','logModDecision','logShownAgain'];
+  const lc=fs.readFileSync(path.join(ROOT,'repo','compliance','launch-checklist.md'),'utf8');
+  R('Compliance','lawyer list holds the 9 new questions (B20261125211826) and the 48-hour review promise', /^14\. Does SDAIA's foreign-controller registration need a commercial registration/m.test(lc) && /PECA 2025/.test(lc) && /MOFA authentication/.test(lc) && /within 48 hours/.test(lc) && lc.match(/^\d+\. /gm).length===14);
+  R('i18n','report-handling texts exist in English and Arabic', K.every(k=>S.en[k]&&S.ar[k]&&S.en[k]!==S.ar[k]), K.filter(k=>!(S.en[k]&&S.ar[k])).join()); }
 
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));

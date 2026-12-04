@@ -242,7 +242,7 @@ async function viewAdmin() {
   if (!(await requireAccount("#admin"))) return;
   const p = await store.getProfile();
   if (!p || !p.is_admin) { app.innerHTML = emptyHtml(t("adminOnly")); return; }
-  const [flags, hidden] = await Promise.all([store.listFlags(), store.listHidden()]);
+  const [flags, hidden, modlog] = await Promise.all([store.listFlags(), store.listHidden(), store.listRemovalLog().catch(e => { console.error(e); return []; })]);
   const cases = {};
   for (const id of [...new Set(flags.map(f => f.case_id))].slice(0, 50)) { try { cases[id] = await store.getCase(id); } catch (e) { /* gone */ } }
   app.innerHTML = `<h1>${esc(t("adminTitle"))}</h1>
@@ -256,7 +256,11 @@ async function viewAdmin() {
       <button class="btn sm" data-clear="${esc(f.id)}" type="button">${esc(t("adminClear"))}</button></div></div>`; }).join("") : emptyHtml(t("adminNoReports"))}</div>
     <div class="section-head"><div><h2>${esc(t("adminHidden"))}</h2></div></div>
     <div class="list">${hidden.length ? hidden.map(c => `<div class="msg"><a href="#case-${esc(c.id)}">${esc(titleOf(c))}</a>
-      <div class="row" style="margin-top:8px"><button class="btn sm" data-unhide="${esc(c.id)}" type="button">${esc(t("adminUnhide"))}</button></div></div>`).join("") : `<p class="muted">—</p>`}</div>`;
+      <div class="row" style="margin-top:8px"><button class="btn sm" data-unhide="${esc(c.id)}" type="button">${esc(t("adminUnhide"))}</button></div></div>`).join("") : `<p class="muted">—</p>`}</div>
+    <div class="section-head"><div><h2 id="modLogTitle">${esc(t("adminLog"))}</h2><p>${esc(t("adminLogHelp"))}</p></div></div>
+    ${modlog.length ? `<table class="legal" id="modLog" aria-labelledby="modLogTitle"><thead><tr><th scope="col">${esc(t("logDate"))}</th><th scope="col">${esc(t("logPost"))}</th><th scope="col">${esc(t("logAction"))}</th><th scope="col">${esc(t("logReason"))}</th></tr></thead><tbody>
+      ${modlog.map(l => `<tr><td><bdi>${esc((l.at || "").slice(0, 16).replace("T", " "))}</bdi></td><td><a href="#case-${esc(l.case_id)}"><bdi>${esc(shortId(l.case_id))}</bdi></a></td>
+      <td>${esc(t(l.action === "hidden" ? "logHidden" : "logRestored"))}</td><td dir="auto">${esc(l.reason === "moderator decision" ? t("logModDecision") : l.reason === "shown again by a moderator" ? t("logShownAgain") : l.reason)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted" id="modLogEmpty">${esc(t("adminLogEmpty"))}</p>`}`;
   const act = (sel, fn) => app.querySelectorAll(sel).forEach(b => b.onclick = async () => { try { await fn(b); toast(t("saved2")); route(); } catch (e) { console.error(e); toast(t("errSave")); } });
   act("[data-hide]", b => store.updateCase(b.dataset.hide, { status: "hidden" }));
   act("[data-unhide]", b => store.updateCase(b.dataset.unhide, { status: "open" }));
@@ -1004,7 +1008,7 @@ function contactPanel(c, waDigits) {
     <textarea id="msgBody" maxlength="1000" placeholder="${esc(t("msgPh"))}"></textarea>
     <div class="row"><button class="btn sm primary" id="msgBtn" type="button">${esc(t("sendMsg"))}</button>
     ${waDigits ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/${esc(waDigits)}">${esc(t("whatsappDirect"))}</a>` : ""}</div>
-    <details><summary>${esc(t("report"))}</summary><div class="stack"><textarea id="flagBody" maxlength="300" placeholder="${esc(t("reportPh"))}"></textarea>
+    <details><summary>${esc(t("report"))}</summary><div class="stack"><p class="small muted report-time" id="reportTime">${esc(t("reportTime"))}</p><textarea id="flagBody" maxlength="300" placeholder="${esc(t("reportPh"))}" aria-label="${esc(t("reportPh"))}"></textarea>
     <button class="btn sm" id="flagBtn" type="button">${esc(t("report"))}</button></div></details></div>`;
 }
 function wireContact(c) {
@@ -1183,7 +1187,7 @@ async function viewMine() {
       <p dir="auto" style="margin:.3em 0; white-space:pre-wrap">${esc(m.body)}</p>
       ${!fromMe ? `<details><summary>${esc(t("reply"))}</summary><div class="stack"><textarea data-reply="${esc(m.id)}" maxlength="1000" aria-label="${esc(t("reply"))}"></textarea>
       <button class="btn sm primary" type="button" data-send="${esc(m.id)}" data-case="${esc(m.case_id)}" data-to="${esc(otherParty)}">${esc(t("sendMsg"))}</button></div></details>
-      <details class="msg-report"><summary>${esc(t("reportMsg"))}</summary><div class="stack"><textarea data-flagtext="${esc(m.id)}" maxlength="300" placeholder="${esc(t("reportMsgPh"))}" aria-label="${esc(t("reportMsgPh"))}"></textarea>
+      <details class="msg-report"><summary>${esc(t("reportMsg"))}</summary><div class="stack"><p class="small muted report-time">${esc(t("reportTime"))}</p><textarea data-flagtext="${esc(m.id)}" maxlength="300" placeholder="${esc(t("reportMsgPh"))}" aria-label="${esc(t("reportMsgPh"))}"></textarea>
       <button class="btn sm" type="button" data-flagmsg="${esc(m.id)}" data-case="${esc(m.case_id)}">${esc(t("reportMsg"))}</button></div></details>` : ""}</div>`;
   }).join("") : `<p class="muted">${esc(t("inboxEmpty"))}</p>`}</div>`;
 

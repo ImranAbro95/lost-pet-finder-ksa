@@ -6,6 +6,7 @@
 | Closed, reunited or hidden post (with fingerprints and marks) | Deleted 365 days after it was created | Daily database job; its photo files go with it (see below) |
 | Private messages | 365 days | Daily database job |
 | Reports (flags) | 365 days | Daily database job |
+| Removal log (posts hidden or shown again by a moderator: date, post id, action, report reasons; no person ids) | 365 days | Daily database job (`lpf-removal-log-retention`, 03:27, since v1.15) |
 | Account, profile, consents | Until the user deletes the account | "Delete my account" removes everything linked to it, photo files first |
 | Privacy action log | 5 years | Daily database job |
 | Post photos (files) | With the post | Daily photo clean-up (`lpf-photo-cleanup`, 03:47, since v1.14): removes the files of every deleted post (by the user, a moderator, account deletion or the daily job), photos taken off a post while editing, and uploads no post uses after 2 days. A file a post still uses is never removed. |

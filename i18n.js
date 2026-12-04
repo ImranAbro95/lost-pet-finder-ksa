@@ -47,7 +47,7 @@ export const STRINGS = {
     poster: "Make a poster", posterNote: "Printable poster or social image in Arabic and English, with a QR code to this page.",
     contactTitle: "Contact the person who posted", sendMsg: "Send private message", msgPh: "Write a message. Do not send money to anyone before seeing the pet.",
     msgSent: "Message sent. Check “My posts” for replies.", whatsappDirect: "WhatsApp",
-    report: "Report this post", reportPh: "What is wrong with this post?", reported: "Thank you. We will review it.",
+    report: "Report this post", reportPh: "What is wrong with this post?", reported: "Thank you. We review reports within 48 hours.", reportTime: "We review reports within 48 hours.",
     ownerTools: "Your post", markReunited: "We are reunited!", closePost: "Close post", reopen: "Reopen", hiddenByMod: "Hidden by a moderator. It can only be shown again by a moderator.",
     matchesTitle: "Possible matches", matchesNone: "No likely matches yet. New posts are compared automatically.",
     matchesHelp: "Ranked by animal, area, date, colours, eyes and sex. Look at the photos yourself.",
@@ -138,6 +138,8 @@ export const STRINGS = {
     saveChanges: "Save changes", cancel: "Cancel", saved2: "Saved",
     adminTitle: "Moderation", adminOnly: "Only moderators can open this page.", adminReports: "Reported posts", adminReportsHelp: "Check each report, then hide the post, block the person, or clear the report.",
     adminHide: "Hide post", adminBlock: "Block poster", adminClear: "Clear report", adminNoReports: "No reports right now.", adminHidden: "Hidden posts", adminUnhide: "Show post again",
+    adminLog: "Removal log", adminLogHelp: "A line is added every time a post is hidden or shown again. Kept for 365 days.", adminLogEmpty: "Nothing has been removed yet.",
+    logDate: "Date", logPost: "Post", logAction: "Action", logReason: "Reason", logHidden: "Hidden", logRestored: "Shown again", logModDecision: "Moderator decision", logShownAgain: "Shown again by a moderator",
     accountShort: "Account", signinShort: "Sign in / Sign up", newItems: "{n} new", newsLine: "Since your last visit: {m} new messages and {p} new posts that may match yours."
   },
   ar: {
@@ -187,7 +189,7 @@ export const STRINGS = {
     poster: "اصنع إعلاناً", posterNote: "إعلان للطباعة أو صورة للمشاركة بالعربية والإنجليزية مع رمز QR لهذه الصفحة.",
     contactTitle: "تواصل مع صاحب المنشور", sendMsg: "إرسال رسالة خاصة", msgPh: "اكتب رسالتك. لا ترسل أي مبلغ قبل رؤية الحيوان.",
     msgSent: "تم إرسال الرسالة. تابع الردود في «منشوراتي».", whatsappDirect: "واتساب",
-    report: "الإبلاغ عن المنشور", reportPh: "ما المشكلة في هذا المنشور؟", reported: "شكراً لك. سنراجعه.",
+    report: "الإبلاغ عن المنشور", reportPh: "ما المشكلة في هذا المنشور؟", reported: "شكراً لك. نراجع البلاغات خلال 48 ساعة.", reportTime: "نراجع البلاغات خلال 48 ساعة.",
     ownerTools: "منشورك", markReunited: "عاد إلينا!", closePost: "إغلاق المنشور", reopen: "إعادة فتح", hiddenByMod: "أخفاه المشرف. لا يمكن إظهاره مرة أخرى إلا عن طريق المشرف.",
     matchesTitle: "تطابقات محتملة", matchesNone: "لا توجد تطابقات قوية حتى الآن. تتم مقارنة المنشورات الجديدة تلقائياً.",
     matchesHelp: "مرتبة حسب النوع والمنطقة والتاريخ والألوان والعيون والجنس. تحقق من الصور بنفسك.",
@@ -278,6 +280,8 @@ export const STRINGS = {
     saveChanges: "حفظ التغييرات", cancel: "إلغاء", saved2: "تم الحفظ",
     adminTitle: "الإشراف", adminOnly: "هذه الصفحة للمشرفين فقط.", adminReports: "المنشورات المبلّغ عنها", adminReportsHelp: "راجع كل بلاغ، ثم أخفِ المنشور أو أوقف الحساب أو أغلق البلاغ.",
     adminHide: "إخفاء المنشور", adminBlock: "إيقاف الناشر", adminClear: "إغلاق البلاغ", adminNoReports: "لا توجد بلاغات حالياً.", adminHidden: "منشورات مخفية", adminUnhide: "إظهار المنشور",
+    adminLog: "سجل الإزالة", adminLogHelp: "يُضاف سطر في كل مرة يُخفى فيها منشور أو يُعاد إظهاره. يُحفظ السجل 365 يوماً.", adminLogEmpty: "لم يُزل أي منشور بعد.",
+    logDate: "التاريخ", logPost: "المنشور", logAction: "الإجراء", logReason: "السبب", logHidden: "أُخفي", logRestored: "أُعيد إظهاره", logModDecision: "قرار المشرف", logShownAgain: "أعاد المشرف إظهاره",
     accountShort: "حسابي", signinShort: "دخول / تسجيل", newItems: "{n} جديد", newsLine: "منذ زيارتك الأخيرة: {m} رسائل جديدة و{p} منشورات جديدة قد تطابق منشورك."
   }
 };

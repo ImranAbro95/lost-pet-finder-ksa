@@ -112,6 +112,12 @@ class SupabaseStore {
     const { data } = await this.sb.from("cases").select("*").eq("status", "hidden").order("created_at", { ascending: false }).limit(200);
     return data || [];
   }
+  // Removal log (schema.sql section 16): the database writes a line whenever a moderator hides a post or shows it again.
+  async listRemovalLog() {
+    const { data, error } = await this.sb.from("moderation_log").select("at, case_id, action, reason").order("at", { ascending: false }).limit(200);
+    if (error) throw error;
+    return data || [];
+  }
   async setBlocked(userId, blocked) {
     const { error } = await this.sb.from("profiles").update({ blocked }).eq("user_id", userId);
     if (error) throw error;
@@ -310,6 +316,7 @@ class DemoStore {
   }
   async clearFlag(id) { this.db.flags.splice(id, 1); this._save(); }
   async listHidden() { return this.db.cases.filter(c => c.status === "hidden"); }
+  async listRemovalLog() { return [...(this.db.modlog || [])].reverse(); }
   async setBlocked() { /* demo: nothing to block */ }
 
   async listCases({ kind, species, city, limit = 300 } = {}) {
@@ -342,6 +349,12 @@ class DemoStore {
     const c = this.db.cases.find(x => x.id === id);
     // Same rule as the database (schema.sql section 12): only a moderator hides a post or shows it again.
     if (c && "status" in patch && (c.status === "hidden") !== (patch.status === "hidden") && !(this.db.profile && this.db.profile.is_admin)) throw new Error("not_allowed: moderators only");
+    // Same rule as the database (schema.sql section 16): hiding a post or showing it again writes a removal log line.
+    if (c && "status" in patch && (c.status === "hidden") !== (patch.status === "hidden")) {
+      const why = [...new Set((this.db.flags || []).filter(f => f.case_id === id).map(f => String(f.reason).slice(0, 120)))].sort().slice(0, 3).join("; ");
+      (this.db.modlog = this.db.modlog || []).push({ at: new Date().toISOString(), case_id: id, action: patch.status === "hidden" ? "hidden" : "restored",
+        reason: patch.status === "hidden" ? (why || "moderator decision").slice(0, 300) : "shown again by a moderator" });
+    }
     if (c) Object.assign(c, patch);
     // Same rule as the database (schema.sql section 13): a closed or reunited post keeps no WhatsApp number.
     if (c && (c.status === "closed" || c.status === "reunited")) c.public_whatsapp = null;
