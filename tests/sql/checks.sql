@@ -522,3 +522,18 @@ select t_true('visitors cannot call account actions; signed-in people still can'
   and has_function_privilege('authenticated','public.delete_my_account()','execute') and has_function_privilege('authenticated','public.accept_privacy(text,boolean)','execute')$q$);
 select t_true('row-rule helpers stay callable for visitors', $q$select has_function_privilege('anon','public.is_admin()','execute') and has_function_privilege('anon','public.can_post()','execute')
   and has_function_privilege('anon','public.care_helper(uuid)','execute') and has_function_privilege('anon','public.adopt_applied(uuid)','execute')$q$);
+-- v1.22: administrator dashboard
+reset role; select set_config('request.jwt.claim.sub','',false);
+insert into auth.users (id, email, last_sign_in_at) values ('ad000000-0000-0000-0000-00000000000a','admin@example.invalid', now()), ('ad000000-0000-0000-0000-00000000000b','plain@example.invalid', now() - interval '2 days') on conflict do nothing;
+insert into public.profiles (user_id, accepted_at, is_adult, is_admin, privacy_version) values ('ad000000-0000-0000-0000-00000000000a', now(), true, true, 'x'), ('ad000000-0000-0000-0000-00000000000b', now(), true, false, 'x') on conflict (user_id) do update set is_admin = excluded.is_admin;
+set role authenticated; select set_config('request.jwt.claim.sub','ad000000-0000-0000-0000-00000000000a',false);
+select t_true('admin dashboard: an administrator gets totals, a 30-day chart and every account', $q$select (public.admin_overview()->>'users')::int >= 2 and jsonb_array_length(public.admin_overview()->'days') = 30
+  and exists (select 1 from public.admin_users() where email = 'plain@example.invalid' and last_sign_in is not null)$q$);
+select t_true('admin dashboard: one account''s activity has its sign-up and sign-in, and never message text', $q$select exists (select 1 from public.admin_activity('ad000000-0000-0000-0000-00000000000b'::uuid, 50) where kind = 'signup')
+  and exists (select 1 from public.admin_activity('ad000000-0000-0000-0000-00000000000b'::uuid, 50) where kind = 'signin')
+  and not exists (select 1 from public.admin_activity(null, 1000) a join public.messages m on a.kind = 'message' and a.detail = m.body)$q$);
+select set_config('request.jwt.claim.sub','ad000000-0000-0000-0000-00000000000b',false);
+select t_no('admin dashboard: a normal signed-in person is refused', $q$select public.admin_users()$q$, 'not_allowed');
+select t_no('admin dashboard: a normal signed-in person cannot read anyone''s activity', $q$select public.admin_activity(null, 10)$q$, 'not_allowed');
+reset role; select set_config('request.jwt.claim.sub','',false);
+select t_true('admin dashboard: visitors cannot call it at all', $q$select not has_function_privilege('anon','public.admin_users()','execute') and not has_function_privilege('anon','public.admin_overview()','execute') and not has_function_privilege('anon','public.admin_activity(uuid,integer)','execute')$q$);

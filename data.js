@@ -135,6 +135,10 @@ class SupabaseStore {
     const { error } = await this.sb.from("profiles").update({ blocked }).eq("user_id", userId);
     if (error) throw error;
   }
+  // v1.22 administrator dashboard (schema.sql section 21: each function refuses non-administrators; no message text).
+  async adminOverview() { const { data, error } = await this.sb.rpc("admin_overview"); if (error) throw error; return data || {}; }
+  async adminUsers() { return this._rows(this.sb.rpc("admin_users")); }
+  async adminActivity(userId, max = 200) { return this._rows(this.sb.rpc("admin_activity", { p_user: userId || null, max_rows: max })); }
 
   async listCases({ kind, species, city, limit = 300 } = {}) {
     let q = this.sb.from("cases").select("*").eq("status", "open").is("held_for", null).order("created_at", { ascending: false }).limit(limit);
@@ -476,7 +480,66 @@ class DemoStore {
   async listHidden() { return this.db.cases.filter(c => c.status === "hidden"); }
   async listHeld() { return this.db.cases.filter(c => c.held_for && c.status !== "hidden"); }
   async listRemovalLog() { return [...(this.db.modlog || [])].reverse(); }
-  async setBlocked() { /* demo: nothing to block */ }
+  async setBlocked(userId, blocked) { if (!this._admin()) throw new Error("not_allowed"); this.db.blocked = { ...(this.db.blocked || {}), [userId]: !!blocked }; this._save(); }
+
+  // v1.22 administrator dashboard, built from this browser's demo data (same shape as schema.sql section 21).
+  _adminEvents() {
+    const db = this._more(), ev = [], add = (at, uid, kind, detail, ref) => { if (at && uid) ev.push({ at, user_id: uid, kind, detail: detail || null, ref: ref || null }); };
+    const first = {};
+    const seen = (uid, at) => { if (uid && at && (!first[uid] || at < first[uid])) first[uid] = at; };
+    this.db.cases.forEach(c => { const at = c.created_at || new Date().toISOString(); seen(c.owner_id, at);
+      add(at, c.owner_id, "post_" + c.kind, [c.species, c.city, c.district, c.status].filter(Boolean).join(" · ") + (c.held_for ? " · held: " + c.held_for : ""), c.id); });
+    (this.db.messages || []).forEach(m => { seen(m.from_id, m.created_at); add(m.created_at, m.from_id, "message", "to " + String(m.to_id).slice(0, 8), m.case_id); });
+    db.chat.forEach(m => { seen(m.from_id, m.created_at); add(m.created_at, m.from_id, "chat", "to " + String(m.to_id).slice(0, 8), m.care_id || m.adoption_id); });
+    (this.db.sightings || []).forEach(x => { seen(x.reporter_id, x.created_at); add(x.created_at, x.reporter_id, "sighting", x.area, x.case_id); });
+    (this.db.flags || []).forEach(f => { seen(f.reporter_id, f.created_at); add(f.created_at, f.reporter_id, "report", String(f.reason || "").slice(0, 120), f.case_id); });
+    db.itemReports.forEach(r => { seen(r.reporter_id, r.created_at); add(r.created_at, r.reporter_id, "report_" + r.item_kind, String(r.reason || "").slice(0, 120), r.item_id); });
+    db.care.forEach(r => { seen(r.owner_id, r.created_at); add(r.created_at, r.owner_id, "care_request", [r.species, r.city, r.district, r.status].join(" · "), r.id); });
+    db.careOffers.forEach(o => { seen(o.helper_id, o.created_at); add(o.created_at, o.helper_id, "care_offer", o.status, o.request_id); });
+    db.adopt.forEach(x => { seen(x.owner_id, x.created_at); add(x.created_at, x.owner_id, "adoption_listing", [x.species, x.city, x.status].join(" · "), x.id); });
+    db.adoptApps.forEach(a => { seen(a.applicant_id, a.created_at); add(a.created_at, a.applicant_id, "adoption_application", a.status, a.listing_id); });
+    db.vetRatings.forEach(r => { seen(r.user_id, r.updated_at); add(r.updated_at, r.user_id, "rating", r.stars + "★" + (r.held_for ? " · held: " + r.held_for : ""), r.place_id); });
+    if (this.uid && this.db.profile) { seen(this.uid, this.db.profile.accepted_at); add(this.db.profile.accepted_at, this.uid, "privacy_accept", this.db.profile.privacy_version); }
+    Object.entries(first).forEach(([uid, at]) => add(at, uid, "signup", "google"));
+    if (this.uid) add(new Date().toISOString(), this.uid, "signin");
+    const email = uid => uid === this.uid ? this.email : uid === "example" ? "examples@example.invalid" : "person-" + String(uid).slice(0, 6) + "@example.invalid";
+    return { ev: ev.map(e => ({ ...e, email: email(e.user_id) })).sort((a, b) => (a.at < b.at ? 1 : -1)), first, email };
+  }
+  async adminOverview() {
+    if (!this._admin()) throw new Error("not_allowed");
+    const db = this._more(), { ev, first } = this._adminEvents(), now = Date.now(), within = (at, d) => at && now - Date.parse(at) < d * 864e5;
+    const users = Object.keys(first), cases = this.db.cases, day = d => new Date(now - d * 864e5).toISOString().slice(0, 10);
+    const count = (kind, d) => ev.filter(e => (Array.isArray(kind) ? kind.includes(e.kind) : e.kind === kind) && e.at.slice(0, 10) === d).length;
+    return { users: users.length, users_7d: users.filter(u => within(first[u], 7)).length, active_7d: this.uid ? 1 : 0, active_30d: this.uid ? 1 : 0,
+      blocked: Object.values(this.db.blocked || {}).filter(Boolean).length, admins: 1,
+      lost_open: cases.filter(c => c.kind === "lost" && c.status === "open").length, found_open: cases.filter(c => c.kind === "found" && c.status === "open").length,
+      reunited: cases.filter(c => c.status === "reunited").length, posts: cases.length, posts_7d: cases.filter(c => within(c.created_at, 7)).length,
+      messages: (this.db.messages || []).length + db.chat.length, messages_7d: ev.filter(e => (e.kind === "message" || e.kind === "chat") && within(e.at, 7)).length,
+      sightings: (this.db.sightings || []).length, care_open: db.care.filter(r => ["open", "matched"].includes(r.status)).length,
+      adopt_open: db.adopt.filter(x => ["open", "matched"].includes(x.status)).length, adopted: db.adopt.filter(x => x.status === "adopted").length,
+      ratings: db.vetRatings.length, reports_open: (this.db.flags || []).length + db.itemReports.length,
+      held: cases.filter(c => c.held_for && c.status !== "hidden").length + [db.care, db.careOffers, db.adopt, db.adoptApps].flat().filter(x => x.held_for && x.status !== "hidden").length + db.vetRatings.filter(r => r.held_for).length,
+      places_pending: db.vetPlaces.filter(p => p.status === "pending").length,
+      days: Array.from({ length: 30 }, (_, i) => { const d = day(29 - i); return { day: d, signups: count("signup", d), signins: count("signin", d), posts: count(["post_lost", "post_found"], d), messages: count(["message", "chat"], d) }; }) };
+  }
+  async adminUsers() {
+    if (!this._admin()) throw new Error("not_allowed");
+    const db = this._more(), { ev, first, email } = this._adminEvents(), n = (uid, kinds) => ev.filter(e => e.user_id === uid && kinds.includes(e.kind)).length;
+    const blocked = this.db.blocked || {};
+    return Object.keys(first).sort((a, b) => (first[a] < first[b] ? 1 : -1)).map(uid => ({
+      user_id: uid, email: email(uid), provider: "google", signed_up: first[uid], last_sign_in: uid === this.uid ? new Date().toISOString() : null,
+      accepted_at: uid === this.uid && this.db.profile ? this.db.profile.accepted_at : null, privacy_version: uid === this.uid && this.db.profile ? this.db.profile.privacy_version : null,
+      is_adult: uid === this.uid, is_admin: uid === this.uid, blocked: !!blocked[uid],
+      posts: n(uid, ["post_lost", "post_found"]), posts_open: this.db.cases.filter(c => c.owner_id === uid && c.status === "open").length,
+      messages_sent: n(uid, ["message", "chat"]), messages_received: (this.db.messages || []).concat(db.chat).filter(m => m.to_id === uid).length,
+      sightings: n(uid, ["sighting"]), reports_made: ev.filter(e => e.user_id === uid && e.kind.startsWith("report")).length,
+      reports_against: (this.db.flags || []).filter(f => (this.db.cases.find(c => c.id === f.case_id) || {}).owner_id === uid).length,
+      care: n(uid, ["care_request"]), offers: n(uid, ["care_offer"]), listings: n(uid, ["adoption_listing"]), applications: n(uid, ["adoption_application"]), ratings: n(uid, ["rating"]) }));
+  }
+  async adminActivity(userId, max = 200) {
+    if (!this._admin()) throw new Error("not_allowed");
+    return this._adminEvents().ev.filter(e => !userId || e.user_id === userId).slice(0, max);
+  }
 
   async listCases({ kind, species, city, limit = 300 } = {}) {
     return this.db.cases

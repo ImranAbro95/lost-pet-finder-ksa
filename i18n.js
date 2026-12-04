@@ -570,3 +570,55 @@ Object.assign(STRINGS.ar, {
   modPhotoOk: "الصورة سليمة", modRemove: "احذف التقييم",
   rk_care: "طلب رعاية", rk_offer: "عرض رعاية", rk_adoption: "إعلان تبنٍّ", rk_application: "طلب تبنٍّ", rk_chat: "رسالة محادثة", rk_rating: "تقييم", rk_vet_place: "مكان"
 });
+
+// v1.22: administrator dashboard (#dashboard). Same keys in both languages.
+Object.assign(STRINGS.en, {
+  dashTitle: "Dashboard", dashSub: "Only administrators see this page. It shows what happens on the site and what each account has done. Message text is never shown here.",
+  dashOnly: "Only administrators can open this page.", dashLoadErr: "The dashboard could not load. Try again in a moment.",
+  dashAccounts: "Accounts", dashNew7: "this week", dashActive7: "Signed in this week", dashActive30: "in 30 days",
+  dashLostOpen: "Open lost posts", dashFoundOpen: "Open found posts", dashReunited: "Reunited", dashMessages: "Messages", dashSightings: "Sightings",
+  dashCare: "Open pet-care requests", dashAdopt: "Open adoptions", dashAdopted: "adopted", dashRatings: "Vet ratings",
+  dashWaiting: "Waiting for you", dashWaitingSub: "reports, held items and suggested places", dashOpenMod: "open Moderation",
+  dashChartTitle: "Last 30 days", dashSignups: "New accounts", dashSignins: "Sign-ins (latest per account)", dashPosts: "Posts",
+  dashTable: "Show the numbers as a table", dashDay: "Day",
+  dashUsers: "Accounts", dashSearch: "Search by email", dashEmail: "Email", dashJoined: "Joined", dashLastIn: "Last sign-in", dashDid: "Activity",
+  dashStatus: "Status", dashAdmin: "Administrator", dashBlocked: "Blocked", dashActiveSt: "Active", dashNoConsent: "Has not accepted the notice",
+  dashRecent: "Recent activity", dashMsgNote: "Messages show who sent them and when, never what they say.",
+  dashUserTitle: "Account details", dashBack: "Back to the dashboard", dashProvider: "Signs in with", dashNotice: "Privacy notice accepted",
+  dashBlock: "Block this account", dashUnblock: "Unblock this account", dashNoActivity: "No activity yet.",
+  dashWhen: "When", dashWho: "Who", dashWhat: "What", dashDetail: "Details", dashOpen: "Open", dashDeleted: "(deleted account)",
+  dashC_posts: "Posts", dashC_messages_sent: "Messages sent", dashC_messages_received: "Messages received", dashC_sightings: "Sightings",
+  dashC_reports_made: "Reports sent", dashC_reports_against: "Reports on their posts", dashC_care: "Care requests", dashC_offers: "Care offers",
+  dashC_listings: "Adoption listings", dashC_applications: "Adoption applications", dashC_ratings: "Vet ratings",
+  act_signup: "Created the account", act_signin: "Signed in (latest)", act_post_lost: "Posted a lost pet", act_post_found: "Posted a found pet",
+  act_message: "Sent a message", act_chat: "Sent a chat message", act_sighting: "Added a sighting", act_report: "Reported a post", act_report_item: "Reported an item",
+  act_care_request: "Asked for pet care", act_care_offer: "Offered pet care", act_adoption_listing: "Listed a pet for adoption",
+  act_adoption_application: "Applied to adopt", act_rating: "Rated a vet", act_place_suggested: "Suggested a place",
+  act_privacy_accept: "Accepted the privacy notice", act_privacy_export: "Downloaded their data", act_privacy_delete_post: "Deleted a post",
+  act_privacy_delete_account: "Deleted the account", act_privacy_withdraw: "Withdrew a consent"
+});
+Object.assign(STRINGS.ar, {
+  dashTitle: "لوحة التحكم", dashSub: "لا يرى هذه الصفحة إلا المسؤولون. تعرض ما يحدث في الموقع وما فعله كل حساب. ولا تظهر هنا نصوص الرسائل أبداً.",
+  dashOnly: "هذه الصفحة للمسؤولين فقط.", dashLoadErr: "تعذّر تحميل لوحة التحكم. حاول مرة أخرى بعد قليل.",
+  dashAccounts: "الحسابات", dashNew7: "هذا الأسبوع", dashActive7: "سجّلوا الدخول هذا الأسبوع", dashActive30: "خلال 30 يوماً",
+  dashLostOpen: "منشورات فقدان مفتوحة", dashFoundOpen: "منشورات عثور مفتوحة", dashReunited: "عادت لأصحابها", dashMessages: "الرسائل", dashSightings: "المشاهدات",
+  dashCare: "طلبات رعاية مفتوحة", dashAdopt: "تبنٍّ مفتوح", dashAdopted: "تم تبنيها", dashRatings: "تقييمات الأطباء",
+  dashWaiting: "بانتظارك", dashWaitingSub: "بلاغات وعناصر موقوفة وأماكن مقترحة", dashOpenMod: "افتح الإشراف",
+  dashChartTitle: "آخر 30 يوماً", dashSignups: "حسابات جديدة", dashSignins: "تسجيلات الدخول (آخر مرة لكل حساب)", dashPosts: "المنشورات",
+  dashTable: "اعرض الأرقام في جدول", dashDay: "اليوم",
+  dashUsers: "الحسابات", dashSearch: "ابحث بالبريد الإلكتروني", dashEmail: "البريد الإلكتروني", dashJoined: "تاريخ الانضمام", dashLastIn: "آخر تسجيل دخول", dashDid: "النشاط",
+  dashStatus: "الحالة", dashAdmin: "مسؤول", dashBlocked: "موقوف", dashActiveSt: "نشط", dashNoConsent: "لم يوافق على سياسة الخصوصية",
+  dashRecent: "آخر النشاطات", dashMsgNote: "تظهر الرسائل بمن أرسلها ومتى فقط، ولا يظهر نصها أبداً.",
+  dashUserTitle: "تفاصيل الحساب", dashBack: "العودة إلى لوحة التحكم", dashProvider: "يسجّل الدخول عبر", dashNotice: "الموافقة على سياسة الخصوصية",
+  dashBlock: "أوقف هذا الحساب", dashUnblock: "ألغِ إيقاف هذا الحساب", dashNoActivity: "لا يوجد نشاط بعد.",
+  dashWhen: "متى", dashWho: "من", dashWhat: "ماذا", dashDetail: "التفاصيل", dashOpen: "افتح", dashDeleted: "(حساب محذوف)",
+  dashC_posts: "المنشورات", dashC_messages_sent: "رسائل مرسلة", dashC_messages_received: "رسائل مستلمة", dashC_sightings: "المشاهدات",
+  dashC_reports_made: "بلاغات أرسلها", dashC_reports_against: "بلاغات على منشوراته", dashC_care: "طلبات رعاية", dashC_offers: "عروض رعاية",
+  dashC_listings: "إعلانات تبنٍّ", dashC_applications: "طلبات تبنٍّ", dashC_ratings: "تقييمات الأطباء",
+  act_signup: "أنشأ الحساب", act_signin: "سجّل الدخول (آخر مرة)", act_post_lost: "نشر عن حيوان مفقود", act_post_found: "نشر عن حيوان معثور عليه",
+  act_message: "أرسل رسالة", act_chat: "أرسل رسالة محادثة", act_sighting: "أضاف مشاهدة", act_report: "أبلغ عن منشور", act_report_item: "أبلغ عن عنصر",
+  act_care_request: "طلب رعاية لحيوانه", act_care_offer: "عرض رعاية حيوان", act_adoption_listing: "عرض حيواناً للتبني",
+  act_adoption_application: "تقدّم للتبني", act_rating: "قيّم طبيباً بيطرياً", act_place_suggested: "اقترح مكاناً",
+  act_privacy_accept: "وافق على سياسة الخصوصية", act_privacy_export: "نزّل بياناته", act_privacy_delete_post: "حذف منشوراً",
+  act_privacy_delete_account: "حذف الحساب", act_privacy_withdraw: "سحب موافقة"
+});
