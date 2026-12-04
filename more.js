@@ -69,7 +69,7 @@ export async function routeMore(h) {
 function viewMore() {
   const card = (href, ic, title, sub, id) => `<a class="more-card" id="${id}" href="${href}">${icon(ic)}<div><b>${esc(t(title))}</b><span>${esc(t(sub))}</span></div>${icon("arrow", "ic flip")}</a>`;
   A().innerHTML = `<div class="page-head"><div><h1>${esc(t("moreTitle"))}</h1><p>${esc(t("moreSub"))}</p></div></div>
-    <a class="btn lost emergency-btn" href="#emergency" id="moreEmergency">${icon("alert")}${esc(t("emergencyBtn"))}</a>
+    <a class="btn urgent emergency-btn" href="#emergency" id="moreEmergency">${icon("alert")}${esc(t("emergencyBtn"))}</a>
     <div class="more-grid">${card("#care", "heart", "careTitle", "careSub", "moreCare")}${card("#adopt", "home", "adoptTitle", "adoptSub", "moreAdopt")}
       ${card("#vets", "vet", "vetsTitle", "vetsSub", "moreVets")}${card("#help", "help", "helpTitle", "helpSub", "moreHelp")}</div>
     <p class="notice" id="moreFree">${icon("shield")}<span>${esc(t("moreFree"))}</span></p>`;
@@ -159,7 +159,7 @@ async function wireChat(kind, threadId, otherId, next) {
 /* ---------- Pet care ---------- */
 function careCard(r) {
   return `<a class="card more-item" href="#care-${esc(r.id)}" data-care="${esc(r.id)}"><div class="body">
-    <div class="badges"><span class="pill found">${esc(t("freePill"))}</span> <span class="pill soft">${esc(sp(r.species))}</span>${r.held_for && r.status !== "hidden" ? ` <span class="pill held">${esc(t("heldPill"))}</span>` : ""}${r.status !== "open" ? ` <span class="pill soft">${esc(t("careSt_" + r.status))}</span>` : ""}</div>
+    <div class="badges"><span class="pill free">${esc(t("freePill"))}</span> <span class="pill soft">${esc(sp(r.species))}</span>${r.held_for && r.status !== "hidden" ? ` <span class="pill held">${esc(t("heldPill"))}</span>` : ""}${r.status !== "open" ? ` <span class="pill soft">${esc(t("careSt_" + r.status))}</span>` : ""}</div>
     <div class="title">${esc(fmtDate(r.start_date))} – ${esc(fmtDate(r.end_date))}</div>
     <div class="meta">${icon("pin")}<span dir="auto">${esc(place(r))}</span></div>
     <p class="clamp" dir="auto">${esc(r.needs)}</p></div></a>`;
@@ -238,7 +238,7 @@ async function viewCare(id) {
   const next = "#care-" + id;
   A().innerHTML = `<a class="crumb" href="#care">${icon("arrow", "ic flip-back")} ${esc(t("careTitle"))}</a>
   <div class="form-wrap stack">
-    <div class="case-head"><div class="row"><span class="pill found">${esc(t("freePill"))}</span> <span class="pill soft" id="careStatus">${esc(t("careSt_" + r.status))}</span></div>
+    <div class="case-head"><div class="row"><span class="pill free">${esc(t("freePill"))}</span> <span class="pill soft" id="careStatus">${esc(t("careSt_" + r.status))}</span></div>
       <h1>${esc(t("careRequestFor").replace("{s}", sp(r.species)))}</h1>
       <p class="muted" style="margin:0">${icon("calendar")} <bdi>${esc(fmtDate(r.start_date))} – ${esc(fmtDate(r.end_date))}</bdi> · ${icon("pin")} <span dir="auto" id="carePlace">${esc(place(r))}</span></p></div>
     ${mine && r.held_for && r.status !== "hidden" ? `<p class="notice" id="heldNote" role="note">${icon("shield")}<span>${esc(t("heldNoteMore").replace("{r}", heldReason(r.held_for)))}</span></p>` : ""}
@@ -277,7 +277,7 @@ async function viewCare(id) {
       ${myOffer.status === "not_chosen" ? `<p class="muted" id="notChosen">${esc(t("careNotChosen"))}</p>` : ""}</div>`;
   } else if (r.status === "open") {
     box.innerHTML = `<div class="panel stack" id="offerPanel"><h3>${icon("heart")} ${esc(t("careHelpTitle"))}</h3><p class="muted" style="margin:0">${esc(t("careHelpIntro"))}</p>
-      <div><button class="btn found" type="button" id="offerOpen">${esc(t("careHelpBtn"))}</button></div>
+      <div><button class="btn primary" type="button" id="offerOpen">${esc(t("careHelpBtn"))}</button></div>
       <form class="stack" id="offerForm" novalidate hidden>
         <label><span class="lbl">${esc(t("careOfferNote"))}</span><textarea id="offerNote" maxlength="300" dir="auto" rows="3" placeholder="${esc(t("careOfferPh"))}"></textarea></label>
         ${acksHtml("of", CARE_ACKS)}
@@ -308,8 +308,9 @@ async function viewCare(id) {
 /* ---------- Adoption ---------- */
 function adoptCard(x) {
   const src = safeImg((x.photos || [])[0]);
-  return `<a class="card" href="#adopt-${esc(x.id)}" data-adopt="${esc(x.id)}"><div class="thumb">${src ? `<img src="${esc(src)}" alt="${esc(x.pet_name || sp(x.species))}" loading="lazy">` : `<div class="ph">${icon("paw")}<span>${esc(sp(x.species))}</span></div>`}</div>
-    <div class="badges"><span class="pill found">${esc(t("freePill"))}</span>${x.held_for && x.status !== "hidden" ? ` <span class="pill held">${esc(t("heldPill"))}</span>` : ""}${x.status !== "open" ? ` <span class="pill soft">${esc(t("adoptSt_" + x.status))}</span>` : ""}</div>
+  const band = x.status === "open" ? `${t("adoptSt_open")} · ${t("freePill")}` : t("adoptSt_" + x.status);
+  return `<a class="card flyer" href="#adopt-${esc(x.id)}" data-adopt="${esc(x.id)}"><div class="band adopt" data-band="adopt">${icon("home")}<span>${esc(band)}</span></div><div class="photo"><div class="thumb">${src ? `<img src="${esc(src)}" alt="${esc(x.pet_name || sp(x.species))}" loading="lazy">` : `<div class="ph">${icon("paw")}<span>${esc(sp(x.species))}</span></div>`}</div>
+    ${x.held_for && x.status !== "hidden" ? `<div class="badges"><span class="pill held">${esc(t("heldPill"))}</span></div>` : ""}</div>
     <div class="body"><div class="title"><bdi>${esc(x.pet_name || sp(x.species))}</bdi></div>
     <div class="meta">${esc(sp(x.species))} · ${esc(t(x.age_group))}</div>
     <div class="meta">${icon("pin")}<span dir="auto">${esc(place(x))}</span></div></div></a>`;
@@ -421,7 +422,7 @@ async function viewAdopt(id) {
     <div class="gallery"><div class="main" id="mainPhoto">${photos[0] ? `<img src="${esc(photos[0])}" alt="${esc(x.pet_name || sp(x.species))}">` : `<div class="ph">${icon("paw")}<span>${esc(sp(x.species))}</span></div>`}</div>
       ${photos.length > 1 ? `<div class="thumbs">${photos.map((p, i) => `<button type="button" data-i="${i}" class="${i === 0 ? "on" : ""}" aria-label="${esc(t("photo"))} ${i + 1}"><img src="${esc(p)}" alt=""></button>`).join("")}</div>` : ""}</div>
     <div class="stack">
-      <div class="case-head"><div class="row"><span class="pill found">${esc(t("freePill"))}</span> <span class="pill soft" id="adoptStatus">${esc(t("adoptSt_" + x.status))}</span>
+      <div class="case-head"><div class="row"><span class="pill free">${esc(t("freePill"))}</span> <span class="pill soft" id="adoptStatus">${esc(t("adoptSt_" + x.status))}</span>
         ${isAdmin && x.photo_reused ? ` <span class="pill held" id="reusedPill">${esc(t("photoReused"))}</span>` : ""}</div>
         <h1><bdi>${esc(x.pet_name || sp(x.species))}</bdi></h1><p class="muted" style="margin:0">${icon("pin")} <span dir="auto">${esc(place(x))}</span></p></div>
       ${mine && x.held_for && x.status !== "hidden" ? `<p class="notice" id="heldNote" role="note">${icon("shield")}<span>${esc(t("heldNoteMore").replace("{r}", heldReason(x.held_for)))}</span></p>` : ""}
@@ -461,7 +462,7 @@ async function viewAdopt(id) {
       ${myApp.status === "not_chosen" ? `<p class="muted" id="foundHome">${esc(t("adoptFoundHome"))}</p>` : ""}</div>`;
   } else if (x.status === "open") {
     box.innerHTML = `<div class="panel stack" id="applyPanel"><h3>${icon("home")} ${esc(t("adoptApplyTitle"))}</h3>
-      <div><button class="btn found" type="button" id="applyOpen">${esc(t("adoptApplyBtn"))}</button></div>
+      <div><button class="btn primary" type="button" id="applyOpen">${esc(t("adoptApplyBtn"))}</button></div>
       <form class="stack" id="applyForm" novalidate hidden>
         <div class="fieldset-q">${esc(t("adHome"))}</div><div class="chips">${["house", "apartment", "other"].map(h => chip("apHome", h, t("home_" + h), false)).join("")}</div>
         <label><span class="lbl">${esc(t("adOtherPets"))} <small class="opt">${esc(t("optional"))}</small></span><input id="apPets" maxlength="200" dir="auto"></label>
@@ -532,7 +533,7 @@ function placeHtml(p, ratings) {
   const d = km(origin(), p);
   return `<div class="panel stack vet-place" data-place="${esc(p.id)}"><div class="row" style="justify-content:space-between;align-items:flex-start">
       <div><h3 style="margin:0"><bdi>${esc(placeName(p))}</bdi></h3><div class="meta"><span class="pill soft">${esc(t("vt_" + (p.type || "vet")))}</span>
-        ${p.open24 ? ` <span class="pill found">${esc(t("open24"))}</span>` : ""} <span dir="auto">${esc([p.district, p.city ? (CITIES.find(c => c.id === p.city) ? cityName(p.city) : p.city) : ""].filter(Boolean).join(sep()))}</span></div></div>
+        ${p.open24 ? ` <span class="pill free">${esc(t("open24"))}</span>` : ""} <span dir="auto">${esc([p.district, p.city ? (CITIES.find(c => c.id === p.city) ? cityName(p.city) : p.city) : ""].filter(Boolean).join(sep()))}</span></div></div>
       <span class="dist" data-km="${d.toFixed(2)}">${esc(t("kmAway").replace("{n}", d < 10 ? d.toFixed(1) : Math.round(d)))}</span></div>
     ${p.phone ? `<p class="meta" style="margin:0">${icon("phone")} <a href="tel:${esc(String(p.phone).replace(/[^\d+]/g, ""))}" dir="ltr">${esc(p.phone)}</a></p>` : ""}
     ${p.hours ? `<p class="meta" style="margin:0">${icon("clock")} <span dir="ltr">${esc(p.hours)}</span></p>` : ""}
@@ -551,7 +552,7 @@ function placeHtml(p, ratings) {
 async function viewVets() {
   A().innerHTML = `<a class="crumb" href="#more">${icon("arrow", "ic flip-back")} ${esc(t("moreTitle"))}</a>
     <div class="page-head"><div><h1>${esc(t("vetsTitle"))}</h1><p>${esc(t("vetsIntro"))}</p></div></div>
-    <div class="row"><a class="btn lost emergency-btn" href="#emergency" id="vetsEmergency">${icon("alert")}${esc(t("emergencyBtn"))}</a><a class="btn" href="#tips" id="vetsTips">${icon("heart")}${esc(t("tipsTitle"))}</a></div>
+    <div class="row"><a class="btn urgent emergency-btn" href="#emergency" id="vetsEmergency">${icon("alert")}${esc(t("emergencyBtn"))}</a><a class="btn" href="#tips" id="vetsTips">${icon("heart")}${esc(t("tipsTitle"))}</a></div>
     <div class="panel stack"><div class="row" style="align-items:flex-end">
       <button class="btn sm" type="button" id="vetsLoc">${icon("pin")}${esc(t("useLoc"))}</button>
       <label style="flex:1;min-width:160px"><span class="lbl">${esc(t("vetsCity"))}</span><select id="vetsCity">${CITIES.filter(c => c.id !== "other").map(c => opt(c.id, c[L()], c.id === pickedCity)).join("")}</select></label></div>
@@ -653,7 +654,7 @@ function viewHelp() {
   const mail = X.cfg && X.cfg.contactEmail;
   A().innerHTML = `<a class="crumb" href="#more">${icon("arrow", "ic flip-back")} ${esc(t("moreTitle"))}</a>
     <div class="page-head"><div><h1>${esc(t("helpTitle"))}</h1><p>${esc(t("helpIntro"))}</p></div></div>
-    <div class="row"><button class="btn primary" type="button" id="helpOpenBtn">${icon("help")}${esc(t("helpOpen"))}</button><a class="btn lost" href="#emergency">${icon("alert")}${esc(t("emergencyBtn"))}</a></div>
+    <div class="row"><button class="btn primary" type="button" id="helpOpenBtn">${icon("help")}${esc(t("helpOpen"))}</button><a class="btn urgent" href="#emergency">${icon("alert")}${esc(t("emergencyBtn"))}</a></div>
     <p class="notice" id="helpPrivacyNote">${icon("shield")}<span>${esc(t("helpPrivacy"))}</span></p>
     <div class="section-head"><h2>${esc(t("helpPopular"))}</h2></div>
     <div class="list" id="helpTopics">${pop.map(e => `<button type="button" class="btn help-topic" data-topic="${esc(e.id)}">${esc(e.q[L()])}</button>`).join("")}</div>
