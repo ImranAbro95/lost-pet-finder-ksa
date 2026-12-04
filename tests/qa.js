@@ -772,6 +772,10 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
     R('v1.19 Language','Arabic: "الخدمات" tab, home section title and the four cards in Arabic, right-to-left', ar.tab==='الخدمات' && ar.title==='الرعاية والتبني والأطباء' && ar.cards.length===4 && ar.cards.every(x=>/[؀-ۿ]/.test(x)) && ar.dir==='rtl', JSON.stringify(ar)); }
   await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); await q.setViewportSize({width:360,height:800}); await reload(q,'#home',600);
   R('v1.19 Layout','360 px: the home page with the new section never scrolls sideways', !(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)));
+  { const sch=src('repo/supabase/schema.sql'), mig=src('repo/supabase/migrations/20261204150000_v1_21_lock_internal_functions.sql').split('\n').slice(2).join('\n');
+    const trig=[...sch.matchAll(/create or replace function public\.(\w+)\(\) returns trigger/g)].map(m=>m[1]);
+    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating)/.test(f)&&!mig.includes('public.'+f+'()'));
+    R('v1.21 Database','every older trigger function is locked (not callable as an API endpoint), migration = schema section 20, pg_net in the extensions schema', sch.includes('-- 20. v1.21')&&sch.includes(mig.trim())&&!missing.length&&/pg_net with schema extensions/.test(sch)&&!/^\s*drop\b/im.test(mig), missing.join()); }
   { const iss=await a11y('#home'); R('v1.19 Accessibility','#home with the new section: alt text, labels, names, contrast, tap size', !iss.length, iss.join(' | ')); }
   await q.setViewportSize({width:360,height:800}); let wide=[];
   for(const r of ['#more','#care','#adopt','#vets','#emergency','#tips','#help']){ await go(q,r,400); if(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)) wide.push(r); }

@@ -540,7 +540,7 @@ grant execute on function public.photo_cleanup_batch(integer), public.photo_clea
 
 -- Daily call of the clean-up function. It runs only once 'project_url' is set (one time, after deploying the function):
 -- insert into public.lpf_settings (key, value) values ('project_url', 'https://<project-ref>.supabase.co') on conflict (key) do update set value = excluded.value;
-create extension if not exists pg_net;
+create extension if not exists pg_net with schema extensions;
 select cron.unschedule(jobid) from cron.job where jobname = 'lpf-photo-cleanup';
 select cron.schedule('lpf-photo-cleanup', '47 3 * * *', $job$
   select net.http_post(url := s.value || '/functions/v1/lpf-photo-cleanup', body := '{}'::jsonb, timeout_milliseconds := 60000)
@@ -1395,3 +1395,15 @@ select cron.schedule('lpf-more-retention', '57 3 * * *', $job$
   delete from public.item_reports where created_at < now() - interval '365 days';
   delete from public.vet_places where status = 'rejected' and reviewed_at < now() - interval '365 days';
 $job$);
+
+-- 20. v1.21 (health check 2026-12-04): internal functions are not callable through the API. No DROP; safe to re-run.
+-- a) Trigger functions run only as triggers. Firing a trigger does not need EXECUTE, so taking it away changes nothing for
+--    the site; it only stops anyone from calling them as /rest/v1/rpc/... endpoints.
+revoke execute on function public.guard_case(), public.guard_case_owner_edit(), public.guard_case_photos(), public.guard_flag(),
+  public.guard_message(), public.stamp_created_at(), public.clear_whatsapp_when_closed(), public.queue_photo_removal(),
+  public.log_moderation(), public.guard_sighting() from public, anon, authenticated;
+-- b) Account actions need a signed-in person (they already refuse visitors); visitors no longer reach them at all.
+revoke execute on function public.accept_privacy(text, boolean), public.log_privacy(text, text), public.delete_my_account() from public, anon;
+grant execute on function public.accept_privacy(text, boolean), public.log_privacy(text, text), public.delete_my_account() to authenticated;
+-- Kept callable on purpose: is_admin(), can_post(), care_owner(), care_helper(), adopt_owner(), adopt_adopter(), adopt_applied()
+-- (the row rules call them for every visitor), has_phone / screen_text / screen_more (pure checks), match_photos (photo search).

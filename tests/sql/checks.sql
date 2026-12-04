@@ -514,3 +514,11 @@ select t_true('adoption photos are kept by the photo clean-up while a listing us
 reset role;
 select t_true('deleting a listing queues its photo files', $q$delete from public.adoption_listings where id = '95000000-0000-0000-0000-000000000001'; select exists (select 1 from public.photo_removals where path = '81000000-0000-0000-0000-000000000001/a1.jpg')$q$);
 reset role;
+-- v1.21: internal functions are not API endpoints
+select t_true('visitors and signed-in people cannot call trigger functions directly', $q$select not exists (select 1 from pg_proc p, unnest(array['anon','authenticated']) r
+  where p.pronamespace = 'public'::regnamespace and p.prorettype = 'trigger'::regtype and has_function_privilege(r, p.oid, 'execute'))$q$);
+select t_true('visitors cannot call account actions; signed-in people still can', $q$select not has_function_privilege('anon','public.delete_my_account()','execute')
+  and not has_function_privilege('anon','public.accept_privacy(text,boolean)','execute') and not has_function_privilege('anon','public.log_privacy(text,text)','execute')
+  and has_function_privilege('authenticated','public.delete_my_account()','execute') and has_function_privilege('authenticated','public.accept_privacy(text,boolean)','execute')$q$);
+select t_true('row-rule helpers stay callable for visitors', $q$select has_function_privilege('anon','public.is_admin()','execute') and has_function_privilege('anon','public.can_post()','execute')
+  and has_function_privilege('anon','public.care_helper(uuid)','execute') and has_function_privilege('anon','public.adopt_applied(uuid)','execute')$q$);
