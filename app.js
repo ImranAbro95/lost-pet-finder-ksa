@@ -9,6 +9,7 @@ import { NOTICE_VERSION, privacyHtml, termsHtml } from "./legal.js";
 import { searchPlaces, reversePlace, matchCity, myLocation } from "./geo.js";
 import { initMore, isMoreRoute, routeMore, drawMoreAdmin, redFlag } from "./more.js";
 import { mountHelp } from "./help.js";
+import { initAdmin, isDashRoute, routeDash } from "./admin.js";
 
 const cfg = window.LPF_CONFIG || {};
 let store = null;
@@ -177,7 +178,7 @@ async function viewAccount() {
     <h1>${esc(t("accountTitle"))}</h1>
     <div class="panel stack"><div class="row" style="justify-content:space-between"><div><b>${esc(t("signedInAs"))}</b><div class="muted"><bdi>${esc(store.email || "")}</bdi></div></div>
       <button class="btn sm" id="outBtn" type="button">${esc(t("signOut"))}</button></div>
-      ${p && p.is_admin ? `<a class="btn sm" href="#admin">${icon("shield")}${esc(t("adminTitle"))}</a>` : ""}</div>
+      ${p && p.is_admin ? `<div class="row"><a class="btn sm" href="#dashboard" id="acctDash">${icon("sparkle")}${esc(t("dashTitle"))}</a><a class="btn sm" href="#admin">${icon("shield")}${esc(t("adminTitle"))}</a></div>` : ""}</div>
     <div class="panel stack"><h2>${esc(t("yourRights"))}</h2><p class="muted">${esc(t("yourRightsText"))}</p>
       <div class="row"><button class="btn" id="dlBtn" type="button">${icon("poster")}${esc(t("downloadData"))}</button>
       <a class="btn" href="#mine">${icon("paw")}${esc(t("editPosts"))}</a></div></div>
@@ -260,6 +261,7 @@ async function viewAdmin() {
   const cases = {};
   for (const id of [...new Set(flags.map(f => f.case_id))].slice(0, 50)) { try { cases[id] = await store.getCase(id); } catch (e) { /* gone */ } }
   app.innerHTML = `<h1>${esc(t("adminTitle"))}</h1>
+    <p><a class="link-arrow" href="#dashboard" id="modToDash">${icon("sparkle")} ${esc(t("dashTitle"))} ${icon("arrow", "ic flip")}</a></p>
     <div class="section-head"><div><h2>${esc(t("adminReports"))}</h2><p>${esc(t("adminReportsHelp"))}</p></div></div>
     <div class="list">${flags.length ? flags.map(f => { const c = cases[f.case_id]; return `<div class="msg"><div class="who"><bdi>${esc((f.created_at || "").slice(0, 16).replace("T", " "))}</bdi></div>
       <p style="margin:.3em 0">${esc(f.reason)}</p>
@@ -357,6 +359,7 @@ async function route() {
     else if (h === "account") await viewAccount();
     else if (h === "privacy" || h === "terms") viewLegal(h);
     else if (h === "admin") await viewAdmin();
+    else if (isDashRoute(h)) await routeDash(h); // v1.22: administrator dashboard
     else if (h === "poster" || h.startsWith("poster-")) await viewPosterMaker(h.startsWith("poster-") ? h.slice(7) : null);
     else if (isMoreRoute(h)) await routeMore(h); // v1.18: More, Pet care, Adopt, Vets & health, Emergency, Health tips, Help
     else await viewHome();
@@ -1383,6 +1386,7 @@ async function viewMine() {
   catch (e) { console.error(e); app.innerHTML = `<p class="err">${esc(STRINGS[lang].errSave)}</p>`; return; }
   initMore({ store: () => store, lang: () => lang, app, cfg, toast, requireAccount, needLogin, errMsg, route, mentionsMoney, asksForCode, get help() { return help; } });
   help = mountHelp({ getLang: () => lang, cfg });
+  initAdmin({ get store() { return store; }, app, t, esc, icon, toast, requireAccount, route });
   // Back from Google: continue to the consent step (new users) or to the page they wanted.
   if (store.justSignedIn) {
     let dest = "#consent";

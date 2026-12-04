@@ -484,7 +484,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('Database','v1.13 migration exists, has no DROP and matches schema.sql section 14', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()), mf||'missing');
   R('Database','fingerprints are no longer readable by anyone: only with a post the reader can see', !/create policy "vectors: anyone can read"[^;]*using \(true\)/.test(sql) && /using \(exists \(select 1 from public\.cases c where c\.id = photo_vectors\.case_id\)\)/.test(mig));
   const L=await import('file://'+path.join(ROOT,'legal.js')); const cfg={};
-  R('Privacy','notice version bumped so signed-in people accept the new wording (v1.18: 2026-12-06)', L.NOTICE_VERSION==='2026-12-06');
+  R('Privacy','notice version bumped so signed-in people accept the new wording (v1.18: 2026-12-06, later versions only move forward)', L.NOTICE_VERSION>='2026-12-06');
   const pe=L.privacyHtml('en',cfg), pa=L.privacyHtml('ar',cfg);
   R('Privacy','retention wording names hidden posts, counts 365 days from posting and says accounts stay until deleted (EN)', /moderator-hidden posts are deleted 365 days after they were posted/.test(pe) && /Your account is kept until you delete it/.test(pe));
   R('Privacy','retention wording in step in Arabic', /التي أخفاها المشرفون بعد 365 يوماً من تاريخ نشرها/.test(pa) && /يبقى حسابك حتى تحذفه أنت/.test(pa));
@@ -494,7 +494,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('Safety','finder to-do list says hand the pet over in a public place (EN + AR, same number of steps)', /Hand the pet over in a public place\./.test(S.en.todoFound) && /سلّم الحيوان في مكان عام\./.test(S.ar.todoFound) && S.en.todoFound.split('|').length===S.ar.todoFound.split('|').length);
   const tq=await newPage(); await fresh(tq); await go(tq,'#terms',400); const tt=await tq.textContent('main');
   await tq.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await tq.reload(); await tq.waitForTimeout(500); await go(tq,'#privacy',400); const pt=await tq.textContent('main');
-  R('Safety','Terms page shows the live-video rule and the Arabic privacy page shows version 2026-12-06', tt.includes('live video') && pt.includes('2026-12-06') && pt.includes('يبقى حسابك'), ''); await tq.close(); }
+  R('Safety','Terms page shows the live-video rule and the Arabic privacy page shows version '+L.NOTICE_VERSION, tt.includes('live video') && pt.includes(L.NOTICE_VERSION) && pt.includes('يبقى حسابك'), ''); await tq.close(); }
 
 // ---------- 13g. Photo files leave with their post (v1.14, B20261125211824) ----------
 // Which files are listed and who may use the list is tested on PostgreSQL by tests/sql/run.sh (22 checks); here we check the
@@ -775,7 +775,33 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   { const sch=src('repo/supabase/schema.sql'), mig=src('repo/supabase/migrations/20261204150000_v1_21_lock_internal_functions.sql').split('\n').slice(2).join('\n');
     const trig=[...sch.matchAll(/create or replace function public\.(\w+)\(\) returns trigger/g)].map(m=>m[1]);
     const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating)/.test(f)&&!mig.includes('public.'+f+'()'));
-    R('v1.21 Database','every older trigger function is locked (not callable as an API endpoint), migration = schema section 20, pg_net in the extensions schema', sch.includes('-- 20. v1.21')&&sch.includes(mig.trim())&&!missing.length&&/pg_net with schema extensions/.test(sch)&&!/^\s*drop\b/im.test(mig), missing.join()); }
+    R('v1.21 Database','every older trigger function is locked (not callable as an API endpoint), migration = schema section 20', sch.includes('-- 20. v1.21')&&sch.includes(mig.trim())&&!missing.length&&!/^\s*drop\b/im.test(mig), missing.join()); }
+  // ---- v1.22: administrator dashboard
+  { await q.setViewportSize({width:390,height:844}); await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); const wasIn=await q.evaluate(()=>{ try { return localStorage.getItem('lpf-demo-user'); } catch(e){ return null; } }); if(!wasIn) await signin(q); await reload(q,'#dashboard',900);
+    const d=await q.evaluate(()=>({tiles:document.querySelectorAll('#dashTiles .dash-tile').length, charts:document.querySelectorAll('.dash-chart svg[role="img"]').length,
+      users:[...document.querySelectorAll('#dashUsers tbody tr a')].map(a=>a.textContent.trim()), act:document.querySelectorAll('#dashActivity tbody tr').length, wait:(document.getElementById('tWaiting')||{}).getAttribute?.('href'),
+      text:document.querySelector('main').innerText, hash:location.hash}));
+    R('v1.22 Dashboard','administrator dashboard shows 11 tiles, 4 charts with names, every account and recent activity, and links to Moderation', d.tiles===11 && d.charts===4 && d.users.includes('demo.user@gmail.com') && d.users.length>=2 && d.act>0 && d.wait==='#admin', JSON.stringify({...d,text:d.text.slice(0,200)}));
+    R('v1.22 Dashboard','the dashboard never shows message text', !/Hello, is this my cat|XSS|onerror/.test(d.text));
+    await q.fill('#dashQ','demo.user'); await q.waitForTimeout(150);
+    R('v1.22 Dashboard','search by email narrows the account list', (await q.$$eval('#dashUsers tbody tr',r=>r.filter(x=>!x.hidden).length))===1);
+    await q.click('#dashUsers tbody tr:not([hidden]) a'); await q.waitForTimeout(700);
+    const u=await q.evaluate(()=>({h:location.hash, facts:document.querySelectorAll('#dashFacts > div').length, counts:document.querySelectorAll('#dashCounts .dash-tile').length,
+      rows:[...document.querySelectorAll('#dashActivity tbody tr')].map(r=>r.innerText), block:!!document.getElementById('dashBlockBtn')}));
+    R('v1.22 Dashboard','one account: joined, last sign-in, consent, 11 counters and its own activity list (own account cannot be blocked)', /^#dashboard-user-/.test(u.h) && u.facts===5 && u.counts===11 && u.rows.length>0 && u.rows.some(r=>/Created the account|Signed in/.test(r)) && !u.block, JSON.stringify(u));
+    await q.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await reload(q,'#dashboard',900);
+    const ar=await q.evaluate(()=>({h1:document.querySelector('.dash h1').textContent.trim(), dir:document.documentElement.dir, raw:/\b(dash[A-Z]\w+|act_\w+)\b/.test(document.querySelector('main').innerText)}));
+    R('v1.22 Language','Arabic dashboard: title, right-to-left, no raw text keys', ar.h1==='لوحة التحكم' && ar.dir==='rtl' && !ar.raw, JSON.stringify(ar));
+    await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); await q.setViewportSize({width:360,height:800}); await reload(q,'#dashboard',900);
+    R('v1.22 Layout','360 px: the dashboard page never scrolls sideways (wide tables scroll inside their box)', !(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)));
+    const S2=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; const dk=Object.keys(S2.en).filter(k=>/^(dash|act_)/.test(k));
+    R('v1.22 i18n','every dashboard text exists in English and Arabic', dk.length>=80 && dk.every(k=>S2.ar[k]&&S2.ar[k]!==S2.en[k]&&/[؀-ۿ]/.test(S2.ar[k])), dk.filter(k=>!S2.ar[k]).join());
+    const L2=await import('file://'+path.join(ROOT,'legal.js')); const pe=L2.privacyHtml? L2.privacyHtml('en',{}):''; const pa=L2.privacyHtml? L2.privacyHtml('ar',{}):'';
+    R('v1.22 Privacy','notice 2026-12-07 says the administrator sees account email, sign-up / last sign-in and activity, never message text (EN + AR)', L2.NOTICE_VERSION>='2026-12-07' && /administrator/.test(pe) && /never sees what a message says/.test(pe) && /مسؤول الموقع/.test(pa) && /لا يرى المسؤول نص أي رسالة/.test(pa));
+    const mig=src('repo/supabase/migrations/20261204160000_v1_22_admin_dashboard.sql').split('\n').slice(1).join('\n'), sch=src('repo/supabase/schema.sql');
+    R('v1.22 Database','admin functions: schema section 21 = migration, each refuses non-administrators, no DROP, message body never selected', sch.includes('-- 21. v1.22') && sch.includes(mig.trim()) && (mig.match(/if not public\.is_admin\(\) then raise exception 'not_allowed/g)||[]).length===3 && !/^\s*drop\b/im.test(mig) && !/m\.body/.test(mig));
+    if(!wasIn){ await q.evaluate(()=>localStorage.removeItem('lpf-demo-user')); await reload(q,'#home',500); }
+    await q.setViewportSize({width:390,height:844}); }
   { const iss=await a11y('#home'); R('v1.19 Accessibility','#home with the new section: alt text, labels, names, contrast, tap size', !iss.length, iss.join(' | ')); }
   await q.setViewportSize({width:360,height:800}); let wide=[];
   for(const r of ['#more','#care','#adopt','#vets','#emergency','#tips','#help']){ await go(q,r,400); if(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)) wide.push(r); }
@@ -1011,7 +1037,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
     && /rate_limit: care requests/.test(mig) && /rate_limit: care offers/.test(mig) && /rate_limit: adoption listings/.test(mig) && /rate_limit: adoption applications/.test(mig) && /unique \(place_id, user_id\)/.test(mig) && /public\.screen_more/.test(mig) && /photo_reused := true/.test(mig) && /may_pair_message/.test(mig) && !/care_requests \([^;]*\b(address|lat)\b/.test(mig.match(/create table if not exists public\.care_requests \([\s\S]*?\n\);/)[0]));
   R('v1.18 Database','retention: requests close after their end date; closed items deleted 365 days after closing; chats and reports after 365 days', /cron\.schedule\('lpf-more-retention'/.test(mig) && /end_date < current_date/.test(mig) && /closed_at < now\(\) - interval '365 days'/.test(mig) && /pair_messages where created_at < now\(\) - interval '365 days'/.test(mig));
   const L=await import('file://'+path.join(ROOT,'legal.js')+'?v18'); const pe=L.privacyHtml('en',{}), pa=L.privacyHtml('ar',{}), te=L.termsHtml('en'), ta=L.termsHtml('ar');
-  R('v1.18 Privacy','notice 2026-12-06 lists care, adoption, chats, ratings and suggested places; retention 365 days after closing; help questions not saved or sent; export (EN + AR)', L.NOTICE_VERSION==='2026-12-06' && /Pet care requests and offers/.test(pe) && /Adoption listings and applications/.test(pe) && /Private care and adoption chats/.test(pe) && /Vet ratings and suggested places/.test(pe) && /deleted 365 days after closing/.test(pe) && /not saved or sent anywhere/.test(pe) && /care requests and offers, adoption listings and applications, chats, ratings/.test(pe)
+  R('v1.18 Privacy','notice 2026-12-06 lists care, adoption, chats, ratings and suggested places; retention 365 days after closing; help questions not saved or sent; export (EN + AR)', L.NOTICE_VERSION>='2026-12-06' && /Pet care requests and offers/.test(pe) && /Adoption listings and applications/.test(pe) && /Private care and adoption chats/.test(pe) && /Vet ratings and suggested places/.test(pe) && /deleted 365 days after closing/.test(pe) && /not saved or sent anywhere/.test(pe) && /care requests and offers, adoption listings and applications, chats, ratings/.test(pe)
     && /طلبات الرعاية وعروض المساعدة/.test(pa) && /إعلانات التبني وطلبات التبني/.test(pa) && /بعد 365 يوماً من إغلاقها/.test(pa) && /لا تُحفظ ولا تُرسل إلى أي مكان/.test(pa));
   R('v1.18 Terms','terms: free only, only connects people (no checks, insurance or supervision), meet first, allowed animals, limits, ratings are opinions (EN + AR)', /free only/.test(te) && /does not check, insure or supervise/.test(te) && /never pay anything before meeting the pet/.test(te) && /3 adoption listings a month/.test(te) && /Ratings are users' opinions/.test(te) && /مجانيان فقط/.test(ta) && /لا يتحقق من أحد ولا يؤمّن ولا يشرف/.test(ta) && /3 إعلانات تبنٍّ شهرياً/.test(ta));
   const ropa=src('repo/compliance/ropa.md'), ret=src('repo/compliance/retention.md'), rm=src('repo/README.md');

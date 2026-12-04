@@ -1,6 +1,6 @@
 // Privacy notice and terms (Arabic + English), written for the Saudi Personal Data Protection Law (PDPL).
 // Change NOTICE_VERSION whenever the meaning changes: signed-in users are then asked to accept again.
-export const NOTICE_VERSION = "2026-12-06";
+export const NOTICE_VERSION = "2026-12-07";
 
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -33,6 +33,7 @@ export function privacyHtml(lang, cfg) {
   <h2>من يرى البيانات أو يعالجها</h2>
   <ul><li><b>العامة:</b> محتوى منشوراتك فقط (بدون بريدك).</li>
   <li><b>مقدمو الخدمة نيابة عنا:</b> Supabase (قاعدة البيانات وتخزين الصور)، Google (تسجيل الدخول)، Cloudflare (استضافة الموقع وإحصاءات الزيارات بدون ملفات تعريف الارتباط: تُحسب الزيارات بشكل إجمالي دون التعرف عليك). وعند استخدام الخريطة أو الذكاء الاصطناعي يحمّل متصفحك صور الخرائط من OpenStreetMap ونموذج الذكاء الاصطناعي من Hugging Face وjsDelivr دون إرسال بياناتك الشخصية. وإذا بحثت عن عنوان، يرسل متصفحك الكلمات التي كتبتها أو نقطة الخريطة إلى خدمة Nominatim التابعة لـ OpenStreetMap لإيجاد المكان، دون اسمك أو بريدك. ولا يُستخدم موقع جهازك إلا إذا ضغطت «استخدم موقعي» ووافقت في المتصفح، ويُستخدم فقط لوضع الدبوس الذي يمكنك تحريكه أو إزالته قبل النشر.</li>
+  <li><b>مسؤول الموقع</b> (الجهة المشغّلة المذكورة أعلاه) يمكنه أن يرى، لحماية الموقع ومساعدتك: البريد الإلكتروني لكل حساب، وتاريخ إنشائه وآخر تسجيل دخول له، وهل وافق على هذه السياسة، وقائمة بما فعله في الموقع (المنشورات والمشاهدات والبلاغات وطلبات الرعاية وعروضها وإعلانات التبني وطلباته والتقييمات، ومتى أُرسلت الرسائل وإلى أي حساب). ولا يرى المسؤول نص أي رسالة أبداً، إلا إذا أبلغ عنها من استلمها.</li>
   <li><b>المشرفون:</b> يطّلعون على المنشورات والرسائل المبلّغ عنها فقط للتحقق من البلاغ، وعلى المنشورات التي أوقفها الموقع للمراجعة، وعلى المشاهدات عند الحاجة للتحقق من إساءة الاستخدام.</li>
   <li><b>صاحب منشور الفقدان:</b> يرى المشاهدات التي تُرسل عن منشوره (المنطقة والوقت والملاحظة ونقطة الخريطة)، ولا يرى بريد المرسل.</li>
   <li><b>الرعاية والتبني:</b> يرى صاحب الطلب أو الإعلان العروض والطلبات المرسلة إليه؛ والمحادثة الخاصة لا يراها إلا الطرفان، ويرى المشرفون رسالة المحادثة فقط إذا أبلغ عنها من استلمها. والعناصر التي تذكر المال أو حيواناً برياً تنتظر المشرف.</li></ul>
@@ -69,6 +70,7 @@ export function privacyHtml(lang, cfg) {
   <h2>Who sees or handles it</h2>
   <ul><li><b>The public:</b> only the content of your posts (never your email).</li>
   <li><b>Service providers working for us:</b> Supabase (database and photo storage), Google (sign-in), Cloudflare (website hosting, and visit statistics without cookies: visits are counted in total, without identifying you). When you use the map or AI photo search, your browser downloads map images from OpenStreetMap and the AI model from Hugging Face and jsDelivr; no personal data is sent to them. If you search for an address, your browser sends the words you typed, or the map point, to OpenStreetMap's Nominatim service to find the place, without your name or email. Your device location is used only if you press "Use my location" and allow it in your browser, and only to place the pin, which you can move or remove before publishing.</li>
+  <li><b>The site's administrator</b> (the operator named above) can see, to keep the site safe and to help you: each account's email, when it was created and last signed in, whether it accepted this notice, and a list of what it did on the site (posts, sightings, reports, care requests and offers, adoption listings and applications, ratings, and when messages were sent and to which account). The administrator never sees what a message says, unless the person who received it reports it.</li>
   <li><b>Moderators:</b> see reported posts and messages only to check a report, posts the site held for review, and sightings when they need to check for misuse.</li>
   <li><b>The owner of a lost post:</b> sees the sightings sent about that post (area, time, note and map point), never the sender's email.</li>
   <li><b>Pet care and adoption:</b> the owner of a request or listing sees the offers or applications sent to it; a private chat is seen only by its two people, and moderators see a chat message only if the person who received it reports it. Items that mention money or a wild animal wait for a moderator.</li></ul>
