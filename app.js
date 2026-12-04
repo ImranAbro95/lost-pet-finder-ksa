@@ -86,15 +86,27 @@ function ago(dateStr) {
   try { return new Intl.RelativeTimeFormat(lang, { numeric: "auto" }).format(-days, "day"); } catch (e) { return dateStr; }
 }
 function placeLine(c) { return [c.district, cityLabel(c.city)].filter(Boolean).join(lang === "ar" ? "، " : ", "); }
+// v1.19 "missing-pet flyer": a solid status band across the top of every post card ("Lost · 3 days ago").
+function bandHtml(c) {
+  const open = c.status === "open";
+  const cls = open ? c.kind : (c.status === "reunited" ? "reunited" : "closed");
+  const txt = open ? `${t(c.kind)} · ${ago(c.event_date)}` : t(c.status);
+  return `<div class="band ${cls}" data-band="${esc(cls)}">${icon(open ? (c.kind === "lost" ? "search" : "heart") : "heart")}<span>${esc(txt)}</span></div>`;
+}
+// The extra pills a card shows over its photo (the status itself is in the band).
+function extraPills(c) {
+  return (c.example ? `<span class="pill example">${esc(t("exampleTag"))}</span>` : "")
+    + (c.held_for && c.status !== "hidden" ? ` <span class="pill held">${esc(t("heldPill"))}</span>` : "");
+}
 function cardHtml(c) {
   c = shown(c);
   const label = `${t(c.kind)}: ${titleOf(c)}, ${placeLine(c)}, ${ago(c.event_date)}`;
-  return `<a class="card" href="#case-${esc(c.id)}" aria-label="${esc(label)}">${thumbHtml(c)}
-    <div class="badges">${pills(c)}</div>
+  const extra = extraPills(c);
+  return `<a class="card flyer" href="#case-${esc(c.id)}" aria-label="${esc(label)}">${bandHtml(c)}<div class="photo">${thumbHtml(c)}
+    ${extra ? `<div class="badges">${extra}</div>` : ""}</div>
     <div class="body">
     <div class="title"><bdi>${esc(titleOf(c))}</bdi></div>
-    <div class="meta">${icon("pin")}<span>${esc(placeLine(c))}</span></div>
-    <div class="meta">${icon("clock")}<span>${esc(ago(c.event_date))}</span></div></div></a>`;
+    <div class="meta">${icon("pin")}<span>${esc(placeLine(c))}</span></div></div></a>`;
 }
 function emptyHtml(msg, ctaHref, ctaText, cls = "") {
   return `<div class="empty">${icon("paw")}<p>${esc(msg)}</p>${ctaHref ? `<a class="btn ${cls}" href="${ctaHref}">${esc(ctaText)}</a>` : ""}</div>`;
@@ -396,15 +408,15 @@ async function viewHome() {
     store.listCases({ kind: "lost", limit: 1000 }), store.listCases({ kind: "found", limit: 1000 })]);
   const reunited = store.countReunited ? await store.countReunited() : 0;
   app.innerHTML = `
-  <section class="hero" aria-labelledby="heroTitle"><div class="wrap hero-in">
-    <div>
+  <section class="hero" aria-labelledby="heroTitle"><div class="hero-in">
+    <div class="hero-text">
       <h1 id="heroTitle">${esc(t("heroTitle"))}</h1>
-      <p class="lead">${esc(t("heroSub"))}</p>
+      <p class="lead">${esc(t("heroLine"))}</p>
       <div class="cta-grid">
         <a class="cta lost" href="#report-lost">${icon("search")}<div><b>${esc(t("iLost"))}</b><span>${esc(t("lostSub"))}</span></div></a>
         <a class="cta found" href="#report-found">${icon("heart")}<div><b>${esc(t("iFound"))}</b><span>${esc(t("foundSub"))}</span></div></a>
       </div>
-      <a class="cta-mini" href="#poster">${icon("poster")}<span><b>${esc(t("makePoster"))}</b> · ${esc(t("pmHomeSub"))}</span>${icon("arrow", "ic flip")}</a>
+      <a class="cta-mini" href="#poster">${icon("poster")}<span><b>${esc(t("makePoster"))}</b> <span class="cta-mini-sub">${esc(t("pmHomeSub"))}</span></span></a>
       ${installCardHtml()}
       <ul class="trust"><li>${icon("check")}${esc(t("trustFree"))}</li><li>${icon("check")}${esc(t("trustNoSignup"))}</li><li>${icon("check")}${esc(t("trustPrivate"))}</li></ul>
     </div>
@@ -419,17 +431,17 @@ async function viewHome() {
     <div class="section-head"><div><h2 id="homeMoreTitle">${esc(t("homeMoreTitle"))}</h2><p>${esc(t("homeMoreSub"))}</p></div></div>
     <div class="more-grid">${[["#care", "heart", "care", "homeCare"], ["#adopt", "home", "adopt", "homeAdopt"], ["#vets", "vet", "vets", "homeVets"], ["#help", "help", "help", "homeHelp"]]
       .map(([href, ic, k, id]) => `<a class="more-card" id="${id}" href="${href}">${icon(ic)}<div><b>${esc(t(k + "Title"))}</b><span>${esc(t(k + "Sub"))}</span></div>${icon("arrow", "ic flip")}</a>`).join("")}</div>
-    <a class="btn lost emergency-btn" href="#emergency" id="homeEmergency">${icon("alert")}${esc(t("emergencyBtn"))}</a>
+    <a class="btn urgent emergency-btn" href="#emergency" id="homeEmergency">${icon("alert")}${esc(t("emergencyBtn"))}</a>
   </section>
   <div class="section-head"><div><h2>${esc(t("recentFound"))}</h2><p>${esc(t("recentFoundSub"))}</p></div><a class="link-arrow" href="#browse-found">${esc(t("seeAll"))} ${icon("arrow", "ic flip")}</a></div>
   <div class="grid">${found.map(cardHtml).join("") || emptyHtml(t("emptyFound"), "#report-found", t("iFound"), "found")}</div>
   <div class="section-head"><div><h2>${esc(t("recentLost"))}</h2><p>${esc(t("recentLostSub"))}</p></div><a class="link-arrow" href="#browse-lost">${esc(t("seeAll"))} ${icon("arrow", "ic flip")}</a></div>
   <div class="grid">${lost.map(cardHtml).join("") || emptyHtml(t("emptyLost"), "#report-lost", t("iLost"), "lost")}</div>
   <div class="section-head"><div><h2>${esc(t("howTitle"))}</h2></div></div>
-  <div class="tips">
-    <div class="tip">${icon("camera")}<h3>${esc(t("how1t"))}</h3><p>${esc(t("how1"))}</p></div>
-    <div class="tip">${icon("sparkle")}<h3>${esc(t("how2t"))}</h3><p>${esc(t("how2"))}</p></div>
-    <div class="tip">${icon("message")}<h3>${esc(t("how3t"))}</h3><p>${esc(t("how3"))}</p></div>
+  <div class="tips" role="list">
+    <div class="tip" role="listitem">${icon("camera")}<h3>${esc(t("how1t"))}</h3><p>${esc(t("how1"))}</p></div>
+    <div class="tip" role="listitem">${icon("sparkle")}<h3>${esc(t("how2t"))}</h3><p>${esc(t("how2"))}</p></div>
+    <div class="tip" role="listitem">${icon("message")}<h3>${esc(t("how3t"))}</h3><p>${esc(t("how3"))}</p></div>
   </div>`;
   wireInstall();
 }
@@ -966,7 +978,7 @@ async function viewCase(id) {
   <a class="crumb" href="#browse-${c.kind}">${icon("arrow", "ic flip-back")} ${esc(t(c.kind === "lost" ? "navLost" : "navFound"))}</a>
   <div class="case-grid">
     <div class="gallery">
-      <div class="main" id="mainPhoto">${photos[0] ? `<img src="${esc(photos[0])}" alt="${esc(titleOf(v))}">` : `<div class="ph">${icon("paw")}<span>${esc(speciesWord(c.species))}</span></div>`}</div>
+      <div class="flyer-photo">${bandHtml(v)}<div class="main" id="mainPhoto">${photos[0] ? `<img src="${esc(photos[0])}" alt="${esc(titleOf(v))}">` : `<div class="ph">${icon("paw")}<span>${esc(speciesWord(c.species))}</span></div>`}</div></div>
       ${photos.length > 1 ? `<div class="thumbs">${photos.map((p, i) => `<button type="button" data-i="${i}" class="${i === 0 ? "on" : ""}" aria-label="${esc(t("photo"))} ${i + 1}"><img src="${esc(p)}" alt=""></button>`).join("")}</div>` : ""}
     </div>
     <div class="stack">
@@ -1137,7 +1149,7 @@ function otherSitesPanel(c) {
 
 function ownerPanel(c) {
   return `<div class="panel stack"><h3>${esc(t("ownerTools"))}</h3><div class="row">
-    ${c.status === "open" ? `<button class="btn sm found" data-status="reunited" type="button">${esc(t("markReunited"))}</button>
+    ${c.status === "open" ? `<button class="btn sm primary" data-status="reunited" type="button">${esc(t("markReunited"))}</button>
       <button class="btn sm" data-status="closed" type="button">${esc(t("closePost"))}</button>`
       : c.status === "hidden" ? `<p class="muted" id="hiddenNote" role="note">${esc(t("hiddenByMod"))}</p>`
       : `<button class="btn sm" data-status="open" type="button">${esc(t("reopen"))}</button>`}
@@ -1194,8 +1206,9 @@ async function drawMatches(c, mine) {
       if (r.photo != null && r.photo >= 65) reasons.unshift(t("reasonPhoto"));
       const why = reasons.map(w => `<span>${icon("check")}${esc(w)}</span>`).join("");
       const km = r.km != null ? ` · ${r.km < 1 ? "<1" : Math.round(r.km)} ${t("km")}` : "";
-      return `<div class="match ${st}"><a href="#case-${esc(o.id)}">${thumbHtml(o)}</a>
-        <div class="stack" style="gap:6px"><div class="row">${pills(o)} <span class="pill score">${esc(t("score"))} ${r.score}%</span>
+      const extra = extraPills(o);
+      return `<div class="match ${st}">${bandHtml(o)}<a class="match-photo" href="#case-${esc(o.id)}">${thumbHtml(o)}</a>
+        <div class="stack" style="gap:6px"><div class="row">${extra}${extra ? " " : ""}<span class="pill score">${esc(t("score"))} ${r.score}%</span>
           ${r.photo != null ? `<span class="pill ai">${icon("sparkle")}${esc(t("photoMatch"))} ${r.photo}%</span>` : ""}</div>
         <div class="meter" aria-hidden="true"><i style="width:${r.score}%"></i></div>
         <a href="#case-${esc(o.id)}"><b><bdi>${esc(titleOf(o))}</bdi></b></a>
@@ -1329,7 +1342,7 @@ function mineItem(c, sightings) {
   return `<div class="mine-item">${cardHtml(c)}<div class="mine-actions">
     <a class="btn sm" target="_blank" rel="noopener" data-mine="share" href="https://wa.me/?text=${encodeURIComponent(shareTextOf(c))}">${icon("whatsapp")}${esc(t("shareWhatsapp"))}</a>
     <a class="btn sm" data-mine="poster" href="#poster-${esc(c.id)}">${icon("poster")}${esc(t("poster"))}</a>
-    ${c.status === "open" ? `<a class="btn sm found" data-mine="reunited" href="#case-${esc(c.id)}">${esc(t("markReunited"))}</a>` : ""}
+    ${c.status === "open" ? `<a class="btn sm primary" data-mine="reunited" href="#case-${esc(c.id)}">${esc(t("markReunited"))}</a>` : ""}
     ${sightings ? `<a class="btn sm" data-mine="sightings" href="#case-${esc(c.id)}">${icon("pin")}${esc(t("sightCount").replace("{n}", sightings))}</a>` : ""}</div></div>`;
 }
 

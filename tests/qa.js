@@ -1046,6 +1046,34 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.18 Security','CSP unchanged: no new outside origin (Google Maps / OpenStreetMap are plain links)', !/overpass|google\.com\/maps|maps\.googleapis/i.test(src('repo/_headers')+src('repo/functions/_middleware.js')));
 }
 
+// ---------- 13b. Visual redesign ("missing-pet flyer") ----------
+{ const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; const q=await newPage();
+  const lumOf=c=>{const m=c.match(/\d+(\.\d+)?/g).map(Number);const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(m[0])+.7152*f(m[1])+.0722*f(m[2]);};
+  const ratio=(a,b)=>{const A=lumOf(a),B=lumOf(b);return (Math.max(A,B)+.05)/(Math.min(A,B)+.05);};
+  for(const l of ['en','ar']){ await fresh(q,l); await q.setViewportSize({width:390,height:844});
+    for(const kind of ['lost','found']){ await go(q,'#browse-'+kind,600);
+      const bands=await q.$$eval('#results .card',cs=>cs.map(c=>{const b=c.firstElementChild; return b&&b.classList.contains('band')?{cls:b.className,txt:b.textContent.trim(),bg:getComputedStyle(b).backgroundColor,h:b.getBoundingClientRect().height}:null;}));
+      R('Redesign flyer cards',`${l} #browse-${kind}: every card starts with a solid "${S[l][kind]} · …" status band in the ${kind} colour`, bands.length>0 && bands.every(b=>b && b.cls.includes('band '+kind) && b.txt.startsWith(S[l][kind]+' · ') && b.bg!=='rgba(0, 0, 0, 0)' && b.h>=28), JSON.stringify(bands[0])); }
+    await go(q,'#home',600);
+    const home=await q.evaluate(()=>{ const f=document.querySelector('.grid .card.flyer .band.found'), lo=document.querySelector('.grid .card.flyer .band.lost'); return {f:!!f, lo:!!lo, fbg:f&&getComputedStyle(f).backgroundColor, lbg:lo&&getComputedStyle(lo).backgroundColor}; });
+    R('Redesign flyer cards',`${l} home: found cards have the green band, lost cards the coral band (different colours)`, home.f && home.lo && home.fbg!==home.lbg, JSON.stringify(home));
+    const cta=await q.evaluate(()=>[...document.querySelectorAll('.hero .cta')].map(a=>{const r=a.getBoundingClientRect(); return {cls:a.className,href:a.getAttribute('href'),h:r.height,top:Math.round(r.top),w:r.width};}));
+    R('Redesign hero',`${l} 390px: two side-by-side primary actions "I lost a pet" / "I found a pet", each at least 56 px tall`, cta.length===2 && cta[0].href==='#report-lost' && cta[1].href==='#report-found' && cta.every(c=>c.h>=56 && c.w>=140) && cta[0].top===cta[1].top, JSON.stringify(cta));
+    await go(q,'#case-ex1',600); const cb=await q.evaluate(()=>{const b=document.querySelector('.flyer-photo .band'); return b&&{cls:b.className,txt:b.textContent.trim()};});
+    R('Redesign post page',`${l}: the big photo carries the status band`, !!cb && cb.cls.includes('lost') && cb.txt.startsWith(S[l].lost), JSON.stringify(cb)); }
+  // no sideways scroll at 360 px (signed in, so the report form renders)
+  await q.setViewportSize({width:360,height:780});
+  for(const l of ['en','ar']){ await fresh(q,l); await signin(q); const bad=[];
+    for(const r of ['#home','#browse-lost','#browse-found','#case-ex1','#report-lost','#more','#mine']){ await go(q,r,450); if(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)) bad.push(r); }
+    R('Redesign layout',`${l} 360px: no horizontal scroll on home, lists, post, report, More, My posts`, !bad.length, bad.join(',')); }
+  await q.context().close();
+  for(const scheme of ['light','dark']){ const d=await newPage({colorScheme:scheme}); await fresh(d);
+    const c=await d.evaluate(()=>{ const b=getComputedStyle(document.body); const m=document.createElement('span'); m.className='muted'; m.textContent='x'; document.body.appendChild(m); const mc=getComputedStyle(m).color; m.remove(); return {fg:b.color,bg:b.backgroundColor,muted:mc}; });
+    const r1=ratio(c.fg,c.bg), r2=ratio(c.muted,c.bg);
+    R('Redesign contrast',`${scheme}: body text ${r1.toFixed(1)}:1 and muted text ${r2.toFixed(1)}:1 on the page background (≥ 4.5)`, r1>=4.5 && r2>=4.5, JSON.stringify(c));
+    await d.context().close(); }
+}
+
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));
 
