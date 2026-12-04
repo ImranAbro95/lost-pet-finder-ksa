@@ -221,3 +221,18 @@ select t_no('visitor cannot read the removal log', $q$select count(*) from publi
 reset role;
 select t_true('removal log lines are removed after 365 days by a daily job', $q$select count(*) = 1 and bool_and(schedule = '27 3 * * *' and command like '%delete from public.moderation_log where at < now() - interval ''365 days''%') from cron.job where jobname = 'lpf-removal-log-retention'$q$);
 select t_true('log line survives when the post is deleted', $q$delete from public.cases where id='55555555-0000-0000-0000-000000000001'; select count(*) = 2 from public.moderation_log where case_id = '55555555-0000-0000-0000-000000000001'$q$);
+
+-- ===== Own reports readable for "Download my data" (v1.16, B20261125211825, schema.sql section 17)
+reset role;
+insert into public.flags (case_id, reporter_id, reason) values ('11111111-0000-0000-0000-000000000001','cccccccc-0000-0000-0000-000000000003','C reports this post');
+set role authenticated; select set_config('request.jwt.claim.sub','cccccccc-0000-0000-0000-000000000003',false);
+select t_true('a reporter reads the reports they sent', $q$select count(*) >= 1 and bool_and(reporter_id = 'cccccccc-0000-0000-0000-000000000003') from public.flags$q$);
+select t_true('a reporter sees only their own reports', $q$select not exists (select 1 from public.flags where reporter_id <> 'cccccccc-0000-0000-0000-000000000003')$q$);
+select t_true('a reporter cannot delete their reports (rows unchanged)', $q$with d as (delete from public.flags where reporter_id = 'cccccccc-0000-0000-0000-000000000003' returning 1) select count(*) = 0 from d$q$);
+select set_config('request.jwt.claim.sub','aaaaaaaa-0000-0000-0000-000000000001',false);
+select t_true('someone else cannot read C''s reports', $q$select not exists (select 1 from public.flags where reporter_id = 'cccccccc-0000-0000-0000-000000000003')$q$);
+select set_config('request.jwt.claim.sub','dddddddd-0000-0000-0000-000000000004',false);
+select t_true('moderator still reads all reports', $q$select count(distinct reporter_id) >= 2 from public.flags$q$);
+reset role; set role anon; select set_config('request.jwt.claim.sub','',false);
+select t_true('visitor reads no reports', $q$select count(*) = 0 from public.flags$q$);
+reset role;

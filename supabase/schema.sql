@@ -584,3 +584,11 @@ select cron.unschedule(jobid) from cron.job where jobname = 'lpf-removal-log-ret
 select cron.schedule('lpf-removal-log-retention', '27 3 * * *', $job$
   delete from public.moderation_log where at < now() - interval '365 days';
 $job$);
+
+-- 17. "Download my data" includes your own reports (backlog B20261125211825). No DROP; safe to re-run.
+-- A signed-in person can read the reports they sent themselves (reason, time, which post or message), so the export
+-- can include them. Other people's reports stay readable only by moderators.
+do $$ begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'flags' and policyname = 'flags: reporter reads own') then
+    create policy "flags: reporter reads own" on public.flags for select to authenticated using (reporter_id = auth.uid()); end if;
+end $$;

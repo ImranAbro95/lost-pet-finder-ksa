@@ -54,7 +54,7 @@ The anon key is meant to be public; the rules in `schema.sql` protect the data. 
 
 ## Keeping it healthy (free)
 
-- **Supabase pauses free projects after 7 days without activity.** Normal use keeps it awake; if it pauses, open the project and click **Resume project**.
+- **Supabase pauses free projects after 7 days without activity.** Owner decision (2026-11-27, backlog B20261125181512): stay on the Free plan for now and upgrade to Pro (USD 25 a month, adds daily backups and no pause) when usage grows or a free limit nears 80% (risk R6). Normal use keeps the project awake. A daily automatic database check by the Reliability agent will also count as activity, but it is switched on only after Supabase's terms are confirmed to allow it; until then, if the project pauses, open it in Supabase and click **Resume project** (data is kept while paused). Backups meanwhile: the encrypted export below (`scripts/db-backup.sh`).
 - **Reports from visitors** ("Report this post") land in the `flags` table: Supabase → **Table Editor** → `flags`. Delete a bad post in the `cases` table.
 - **Photos**: the free plan holds 1 GB (several thousand photos; they are shrunk before upload). Photo files of deleted posts, photos taken off a post and uploads never published are removed automatically once a day (see "Photo clean-up").
 - **PDPL compliance**: read `compliance/launch-checklist.md` before launch. The `compliance` folder holds the records the law expects (processing record, retention, rights requests, breach runbook, transfer assessment).

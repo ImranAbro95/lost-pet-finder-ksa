@@ -79,11 +79,16 @@ class SupabaseStore {
   // PDPL right to a copy: everything we hold about this person, as one JSON file.
   async exportMyData() {
     const q = (tbl, sel = "*") => this.sb.from(tbl).select(sel);
-    const [profile, consents, cases, messages, marks] = await Promise.all([
-      q("profiles").eq("user_id", this.uid).maybeSingle(), q("consents"), q("cases").eq("owner_id", this.uid), q("messages"), q("marks")]);
+    const [profile, consents, cases, messages, marks, reports] = await Promise.all([
+      q("profiles").eq("user_id", this.uid).maybeSingle(), q("consents"), q("cases").eq("owner_id", this.uid), q("messages"), q("marks"),
+      q("flags", "case_id, message_id, reason, created_at").eq("reporter_id", this.uid)]);
+    // Photo fingerprints of my own posts (schema.sql section 7); reports I sent (section 17).
+    const ids = (cases.data || []).map(c => c.id);
+    const vectors = ids.length ? await q("photo_vectors", "case_id, photo_index, crop, model, v, created_at").in("case_id", ids) : { data: [] };
     await this.logPrivacy("export");
     return { exported_at: new Date().toISOString(), account: { id: this.uid, email: this.email },
-      profile: profile.data, consents: consents.data, posts: cases.data, messages: messages.data, match_marks: marks.data };
+      profile: profile.data, consents: consents.data, posts: cases.data, messages: messages.data, match_marks: marks.data,
+      reports_sent: reports.data || [], photo_fingerprints: vectors.data || [] };
   }
   async _removeMyPhotos(urls) {
     const marker = "/pet-photos/";
@@ -300,12 +305,16 @@ class DemoStore {
   }
   async logPrivacy() { /* demo: nothing to log */ }
   async exportMyData() {
+    const posts = this.db.cases.filter(c => c.owner_id === this.uid);
     return { exported_at: new Date().toISOString(), account: { id: this.uid, email: this.email }, profile: this.db.profile || null,
-      consents: this.db.consents || [], posts: this.db.cases.filter(c => c.owner_id === this.uid), messages: this.db.messages, match_marks: this.db.marks };
+      consents: this.db.consents || [], posts, messages: this.db.messages, match_marks: this.db.marks,
+      reports_sent: (this.db.flags || []).filter(f => f.reporter_id === this.uid).map(({ case_id, message_id, reason, created_at }) => ({ case_id, message_id: message_id || null, reason, created_at })),
+      photo_fingerprints: posts.flatMap(c => ((this.db.vectors || {})[c.id] || []).map(v => ({ case_id: c.id, ...v }))) };
   }
   async deleteMyAccount() {
     this.db.cases = this.db.cases.filter(c => c.owner_id !== this.uid);
     this.db.messages = []; this.db.marks = {}; this.db.profile = null; this.db.consents = []; this.db.vectors = {};
+    this.db.flags = (this.db.flags || []).filter(f => f.reporter_id !== this.uid); // same as delete_my_account() in schema.sql
     this._save(); await this.signOut();
   }
   async listFlags() {

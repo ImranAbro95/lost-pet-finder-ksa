@@ -251,12 +251,17 @@ await go(p,'#home',900); R('Alerts','badge clears after visiting My posts', !(aw
 await go(p,'#account',700); R('PDPL','consents listed with dates', (await p.$$('.consent-list li')).length>=4);
 const [dl]=await Promise.all([p.waitForEvent('download'), p.click('#dlBtn')]); await dl.saveAs('qa_export.json'); const ex=JSON.parse(fs.readFileSync('qa_export.json','utf8'));
 R('PDPL','"Download my data" includes posts, messages, consents', ex.posts.length>=2 && ex.messages.length>=1 && ex.consents.length>=4, `posts=${ex.posts.length} msgs=${ex.messages.length} consents=${ex.consents.length}`);
+{ const mine=new Set(ex.posts.map(c=>c.id)); const rs=ex.reports_sent||[], fp=ex.photo_fingerprints||[];
+  R('PDPL','"Download my data" includes the reports I sent (post and message reports, no reporter id needed)', rs.some(r=>r.reason==='Asking for money' && r.case_id==='other1' && !r.message_id) && rs.some(r=>r.message_id==='scam1') && rs.every(r=>r.created_at && !('reporter_id' in r)), JSON.stringify(rs).slice(0,200));
+  const allV=await p.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')).vectors||{}); const expect=Object.keys(allV).filter(k=>mine.has(k)).reduce((n,k)=>n+allV[k].length,0);
+  R('PDPL','"Download my data" includes the photo fingerprints of my own posts only', Array.isArray(ex.photo_fingerprints) && fp.length===expect && fp.every(v=>mine.has(v.case_id) && Array.isArray(v.v)), `fp=${fp.length} expected=${expect}`); }
 await go(p,'#privacy'); const priv=await p.textContent('main');
 R('PDPL','privacy notice covers purposes, basis, transfers, retention, rights, 30 days, SDAIA, 72h, age', ['Legal basis','outside the Kingdom','120 days','30 days','SDAIA','72 hours','18'].every(s=>priv.includes(s)));
 await go(p,'#account'); await p.click('#delAcc'); R('PDPL','delete account asks to confirm', (await p.textContent('#delAcc')).includes('again'));
 await p.click('#delAcc'); await p.waitForTimeout(800);
 const left=await p.evaluate(()=>{const d=JSON.parse(localStorage.getItem('lpf-demo-v1'));return d.cases.filter(c=>c.owner_id==='demo-me').length+'/'+(d.profile?'profile':'none')});
 R('PDPL','delete account removes posts and profile, signs out', left==='0/none' && (await p.getAttribute('#acctBtn','href'))==='#signin', left);
+R('PDPL','delete account also removes the reports I sent (same as delete_my_account in the database)', await p.evaluate(()=>(JSON.parse(localStorage.getItem('lpf-demo-v1')).flags||[]).every(f=>f.reporter_id!=='demo-me')));
 
 // ---------- 13. Accessibility checks ----------
 await fresh(p); await signin(p);
@@ -527,6 +532,11 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; const K=['reportTime','adminLog','adminLogHelp','adminLogEmpty','logDate','logPost','logAction','logReason','logHidden','logRestored','logModDecision','logShownAgain'];
   const lc=fs.readFileSync(path.join(ROOT,'repo','compliance','launch-checklist.md'),'utf8');
   R('Compliance','lawyer list holds the 9 new questions (B20261125211826) and the 48-hour review promise', /^14\. Does SDAIA's foreign-controller registration need a commercial registration/m.test(lc) && /PECA 2025/.test(lc) && /MOFA authentication/.test(lc) && /within 48 hours/.test(lc) && lc.match(/^\d+\. /gm).length===14);
+  R('Privacy','notice data table lists the reports you send and the export names reports and fingerprints (EN + AR)', /<td>Reports you send<\/td>/.test(L.privacyHtml('en',{})) && /<td>البلاغات التي ترسلها<\/td>/.test(L.privacyHtml('ar',{})) && /consents, reports and photo fingerprints\)/.test(L.privacyHtml('en',{})) && /وبلاغاتك وبصمات صورك\)/.test(L.privacyHtml('ar',{})));
+  { const md=path.join(ROOT,'repo','supabase','migrations'); const mf=fs.readdirSync(md).find(f=>/_v1_16_export_reports\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):'';
+    R('Database','v1.16 migration exists, has no DROP, matches schema.sql section 17: a reporter reads only their own reports', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()) && /for select to authenticated using \(reporter_id = auth\.uid\(\)\)/.test(mig), mf||'missing'); }
+  const rd=fs.readFileSync(path.join(ROOT,'repo','README.md'),'utf8');
+  R('Reliability','README records the owner decision on the Supabase 1-week pause (stay on Free, upgrade trigger, keep-alive only once allowed)', /B20261125181512/.test(rd) && /stay on the Free plan/.test(rd) && /Resume project/.test(rd) && /terms are confirmed to allow it/.test(rd));
   R('i18n','report-handling texts exist in English and Arabic', K.every(k=>S.en[k]&&S.ar[k]&&S.en[k]!==S.ar[k]), K.filter(k=>!(S.en[k]&&S.ar[k])).join()); }
 
 // ---------- 14. AI fallback for a fresh visitor ----------
