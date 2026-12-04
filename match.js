@@ -4,33 +4,35 @@ import { RIYADH_DISTRICTS } from "./i18n.js";
 
 const COLOR_WORDS = {
   cream: ["cream", "creamy", "beige", "ivory", "off-white", "كريمي", "كريم", "بيج", "عاجي", "سكري"],
-  white: ["white", "ابيض", "أبيض", "بيضاء", "بيضا"],
-  black: ["black", "اسود", "أسود", "سوداء", "سودا", "فحمي"],
-  grey: ["grey", "gray", "silver", "blue-grey", "blue", "رمادي", "رماديه", "رمادية", "فضي", "رصاصي"],
-  brown: ["brown", "chocolate", "tan", "fawn", "caramel", "بني", "بنية", "شوكولاتة", "كراميل"],
-  orange: ["orange", "ginger", "red", "apricot", "برتقالي", "اشقر", "أشقر", "احمر", "أحمر", "عسلي", "مشمشي"],
-  tabby: ["tabby", "striped", "stripes", "lynx", "مخطط", "خطوط", "تابي", "نمر"],
+  white: ["white", "ابيض", "أبيض", "بيضاء", "بيضا", "بيضه", "tuxedo", "تكسيدو"],
+  black: ["black", "charcoal", "tuxedo", "اسود", "أسود", "سوداء", "سودا", "فحمي", "تكسيدو"],
+  grey: ["grey", "gray", "silver", "blue-grey", "blue", "smoke", "smoky", "smokey", "رمادي", "رماديه", "رمادية", "فضي", "رصاصي"],
+  brown: ["brown", "chocolate", "tan", "fawn", "caramel", "liver", "cinnamon", "sable", "بني", "بنية", "شوكولاتة", "كراميل", "قهوائي", "قهوه"],
+  orange: ["orange", "ginger", "red", "apricot", "blonde", "برتقالي", "اشقر", "أشقر", "شقراء", "شقرا", "احمر", "أحمر", "عسلي", "مشمشي"],
+  tabby: ["tabby", "striped", "stripes", "lynx", "mackerel", "brindle", "مخطط", "خطوط", "تابي", "نمر"],
+  spotted: ["spotted", "spots", "rosettes", "مرقط", "منقط", "بقع"],
   point: ["point", "colourpoint", "colorpoint", "seal", "himalayan", "siamese", "darker face", "dark face", "هملايا", "همالايا", "سيامي", "وجه وأرجل أغمق", "وجه غامق", "أغمق"],
   calico: ["calico", "tortie", "tortoiseshell", "three colours", "three colors", "ثلاثي", "ثلاث الوان", "ثلاثة ألوان", "سلحفائي"],
-  golden: ["golden", "gold", "ذهبي"]
+  golden: ["golden", "gold", "yellow", "ذهبي"]
 };
 const EYE_WORDS = {
   blue: ["blue", "ازرق", "أزرق", "زرقاء", "زرق"],
-  green: ["green", "اخضر", "أخضر", "خضراء"],
-  yellow: ["yellow", "amber", "gold", "copper", "orange", "اصفر", "أصفر", "عسلي", "ذهبي", "نحاسي"],
-  brown: ["brown", "بني"],
-  odd: ["odd", "two colours", "two colors", "different", "مختلفة", "مختلفان", "مختلفتان", "لونين"]
+  green: ["green", "emerald", "اخضر", "أخضر", "خضراء", "خضر"],
+  yellow: ["yellow", "amber", "gold", "copper", "orange", "اصفر", "أصفر", "صفراء", "صفر", "عسلي", "ذهبي", "نحاسي", "كهرماني"],
+  brown: ["brown", "hazel", "بني"],
+  odd: ["odd", "two colours", "two colors", "different", "heterochromia", "مختلفة", "مختلفان", "مختلفتان", "لونين"]
 };
 const BREED_GROUPS = [
-  ["persian", "himalayan", "shirazi", "exotic", "peke", "شيرازي", "هملايا", "همالايا", "فارسي"],
+  ["persian", "himalayan", "shirazi", "exotic", "peke", "شيرازي", "هملايا", "همالايا", "فارسي", "بيرشن"],
   ["scottish", "fold", "straight", "سكوتش", "سكوتش فولد", "سكوتش ستريت"],
   ["british", "بريتش", "بريطاني"],
   ["siamese", "سيامي"],
-  ["ragdoll", "راغدول", "رادغول"],
-  ["maine", "coon", "ماين كون"],
-  ["bengal", "بنغالي"], ["sphynx", "سفنكس"],
-  ["husky", "هاسكي"], ["german shepherd", "جيرمن", "شيبرد"], ["golden retriever", "retriever", "جولدن"], ["pomeranian", "بومرينيان"], ["shih", "شيتزو"],
-  ["saluki", "سلوقي"], ["labrador", "لابرادور"], ["poodle", "بودل"], ["maltese", "مالتيز"], ["chihuahua", "شيواوا"]
+  ["ragdoll", "راغدول", "رادغول", "راجدول"],
+  ["maine", "coon", "ماين كون", "مين كون"],
+  ["bengal", "بنغال"], ["sphynx", "سفنكس", "سفينكس"], ["angora", "انقورا", "انجورا"],
+  ["husky", "هاسكي"], ["german shepherd", "جيرمن", "شيبرد"], ["golden retriever", "retriever", "جولدن"], ["pomeranian", "بومرينيان", "بوميرانيان"],
+  ["shih", "شيتزو", "شيه تزو"], ["saluki", "سلوقي"], ["labrador", "لابرادور"], ["poodle", "بودل"], ["maltese", "مالتيز"], ["chihuahua", "شيواوا"],
+  ["doberman", "دوبرمان"], ["pitbull", "pit bull", "بيتبول"], ["rottweiler", "روت وايلر", "روتوايلر"], ["cocker", "كوكر"], ["yorkshire", "yorkie", "يوركي", "يوركشاير"]
 ];
 
 const norm = s => String(s || "").toLowerCase().replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
@@ -53,8 +55,19 @@ function tags(text, dict) {
   for (const [k, words] of Object.entries(dict)) if (words.some(w => hasWord(t, w))) out.add(k);
   return out;
 }
-export const colourTags = text => [...tags(text, COLOR_WORDS)].sort();
-export const eyeTags = text => [...tags(text, EYE_WORDS)].sort();
+// A colour word that belongs to a collar, harness, lead, tag or the nose is not the coat colour ("red collar", "طوق احمر", "black nose").
+const ACCESSORY_EN = /(^|[^a-z\u0600-\u06ff])[a-z\u0600-\u06ff-]+\s+(collars?|harness|leash|lead|nose|tags?)(?=[^a-z]|$)/g;
+const ACCESSORY_AR = /(طوق|رسن|حزام|انف)\s+[^\s،,.;؛]+/g;
+const coatText = text => norm(text).replace(ACCESSORY_EN, "$1$2").replace(ACCESSORY_AR, "$1");
+function coatTags(text) { return tags(coatText(text), COLOR_WORDS); }
+// Two or more different eye colours in one text ("one blue one green", "عين زرقاء وعين صفراء") means odd eyes.
+function eyeSet(text) {
+  const out = tags(text, EYE_WORDS);
+  if ([...out].filter(k => k !== "odd").length >= 2) out.add("odd");
+  return out;
+}
+export const colourTags = text => [...coatTags(text)].sort();
+export const eyeTags = text => [...eyeSet(text)].sort();
 export function breedGroup(text) {
   const t = norm(text);
   for (let i = 0; i < BREED_GROUPS.length; i++) if (BREED_GROUPS.at(i).some(w => hasWord(t, w))) return i;
@@ -65,6 +78,11 @@ export function breedGroup(text) {
 const dkey = s => norm(s).trim().replace(/^حي\s+/, "").replace(/^(al|an|as|ar|at|ad|ash|az)[\s-]+/, "").replace(/^ال/, "").replace(/[\s-]+/g, "");
 const DISTRICT_KEYS = new Map();
 for (const [en, ar] of RIYADH_DISTRICTS) { DISTRICT_KEYS.set(dkey(en), dkey(en)); DISTRICT_KEYS.set(dkey(ar), dkey(en)); }
+// Common other spellings (B20261203101237).
+const DISTRICT_ALIASES = { hiteen: "hittin", hitteen: "hittin", malga: "malqa", olaia: "olaya", olaiya: "olaya", sulaimaniyah: "sulimaniyah",
+  sulaimaniya: "sulimaniyah", sulimaniya: "sulimaniyah", narjes: "narjis", nargis: "narjis", nadah: "nada", qurtuba: "qurtubah", qortuba: "qurtubah",
+  worood: "wurud", wurood: "wurud", kingabdullah: "kingabdullahdistrict", yasmeen: "yasmin", sahafa: "sahafah", nakhil: "nakheel", rabea: "rabi", rabie: "rabi" };
+for (const [a, b] of Object.entries(DISTRICT_ALIASES)) DISTRICT_KEYS.set(a, b);
 export function districtId(s) { const k = dkey(s); return k ? (DISTRICT_KEYS.get(k) || k) : ""; }
 
 export function distanceKm(a, b) {
@@ -86,7 +104,9 @@ export function scoreMatch(lost, found) {
   if (!isNaN(dl) && !isNaN(df)) {
     const days = (df - dl) / 864e5;
     if (days < -1) return null;
-    if (days <= 14) { s += 10; reasons.push("date"); } else if (days <= 60) s += 4;
+    // Graded, so a pet found 1 day after the loss ranks above one found 13 days after (B20261125211658).
+    const d = days <= 3 ? 10 : days <= 7 ? 8 : days <= 14 ? 6 : days <= 60 ? 3 : 0;
+    s += d; if (days <= 14) reasons.push("date");
   }
 
   // Place.
@@ -98,9 +118,9 @@ export function scoreMatch(lost, found) {
   } else if (sameDistrict) { s += 22; reasons.push("near"); }
   else if (lost.city && lost.city === found.city) { s += 8; }
 
-  // Colours (from colours, marks and breed text together).
-  const lc = tags([lost.colors, lost.markings, lost.breed].join(" "), COLOR_WORDS);
-  const fc = tags([found.colors, found.markings, found.breed].join(" "), COLOR_WORDS);
+  // Colours (from colours and marks; the breed name is scored separately, so "Golden Retriever" or "Himalayan" adds no colour).
+  const lc = coatTags([lost.colors, lost.markings].join(" "));
+  const fc = coatTags([found.colors, found.markings].join(" "));
   if (lc.size && fc.size) {
     let shared = 0; lc.forEach(c => { if (fc.has(c)) shared++; });
     const j = shared / (lc.size + fc.size - shared);
@@ -109,7 +129,7 @@ export function scoreMatch(lost, found) {
   }
 
   // Eyes.
-  const le = tags(lost.eye_color, EYE_WORDS), fe = tags(found.eye_color, EYE_WORDS);
+  const le = eyeSet(lost.eye_color), fe = eyeSet(found.eye_color);
   if (le.size && fe.size) {
     let same = false; le.forEach(e => { if (fe.has(e)) same = true; });
     if (same) { s += 12; reasons.push("eyes"); } else s -= 12;

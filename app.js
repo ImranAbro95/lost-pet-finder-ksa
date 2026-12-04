@@ -4,14 +4,17 @@ import { scoreMatch } from "./match.js";
 import { computeFingerprints, missingWork, photoMatchPct, BASIC_MODEL } from "./ai.js";
 import { renderPoster, canvasBlob, SIZES } from "./poster.js";
 import { icon, HERO_ART } from "./icons.js";
-import { hasPhone, rowHasPhone, errKind, LIMITS } from "./guard.js";
+import { hasPhone, rowHasPhone, edgeDigits, errKind, LIMITS } from "./guard.js";
 import { NOTICE_VERSION, privacyHtml, termsHtml } from "./legal.js";
 import { searchPlaces, reversePlace, matchCity, myLocation } from "./geo.js";
+import { initMore, isMoreRoute, routeMore, drawMoreAdmin, redFlag } from "./more.js";
+import { mountHelp } from "./help.js";
 
 const cfg = window.LPF_CONFIG || {};
 let store = null;
 let lang = "en";
 let activeMap = null;
+let help = null; // the floating Help chat (help.js)
 const app = document.getElementById("app");
 
 /* ---------- helpers ---------- */
@@ -33,7 +36,9 @@ const shortId = id => String(id || "").replace(/[^a-z0-9]/gi, "").slice(-4).toUp
 const REASONS = { near: { en: "close by", ar: "قريب" }, colour: { en: "colours match", ar: "الألوان متطابقة" }, eyes: { en: "same eye colour", ar: "نفس لون العيون" }, breed: { en: "same breed family", ar: "نفس فصيلة السلالة" }, date: { en: "dates fit", ar: "التواريخ مناسبة" } };
 
 // Friendly text for a failed save: daily limit, phone number in text, or a general error.
-function errMsg(e) { const k = errKind(e); return k === "limit" ? t("errLimit") : k === "phone" ? t("errPhoneText") : t("errSave"); }
+function errMsg(e) { const k = errKind(e); return k === "limit" ? t("errLimit") : k === "phone" ? t("errPhoneText") : k === "dup" ? t("errDuplicate") : t("errSave"); }
+// Example posts carry Arabic wording ("ar") that is shown in Arabic only; matching and posters keep the English fields.
+const shown = c => (lang === "ar" && c && c.example && c.ar) ? { ...c, ...c.ar } : c;
 
 function toast(msg) {
   const el = document.getElementById("toast");
@@ -47,6 +52,7 @@ function setLang(l) {
   document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   document.querySelectorAll("[data-t]").forEach(el => { el.textContent = t(el.dataset.t); });
   document.getElementById("brandName").textContent = t("appName");
+  const bs = document.getElementById("brandShort"); if (bs) bs.textContent = t("appShort");
   document.getElementById("langBtn").textContent = t("lang");
   document.getElementById("safetyLine").textContent = t("safety");
   document.getElementById("privacyTitle").textContent = t("privacy") + ":";
@@ -59,6 +65,7 @@ function setLang(l) {
   // Private testing: the real site shows a "test version" notice (owner decision 2026-11-28, until a launch partner is found).
   const tb = document.getElementById("testBar");
   if (tb) { tb.hidden = !store || !!store.demo; tb.textContent = t("testBanner"); }
+  if (help) help.refresh();
 }
 function killMap() { if (activeMap) { try { activeMap.remove(); } catch (e) { /* ignore */ } activeMap = null; } }
 
@@ -68,7 +75,8 @@ function thumbHtml(c) {
 }
 function pills(c) {
   const st = c.status !== "open" ? `<span class="pill reunited">${icon("heart")}${esc(t(c.status))}</span>` : `<span class="pill ${c.kind}">${esc(t(c.kind))}</span>`;
-  return st + (c.example ? ` <span class="pill example">${esc(t("exampleTag"))}</span>` : "");
+  return st + (c.example ? ` <span class="pill example">${esc(t("exampleTag"))}</span>` : "")
+    + (c.held_for && c.status !== "hidden" ? ` <span class="pill held">${esc(t("heldPill"))}</span>` : "");
 }
 // "today", "3 days ago" in the page language (falls back to the date).
 function ago(dateStr) {
@@ -78,11 +86,12 @@ function ago(dateStr) {
 }
 function placeLine(c) { return [c.district, cityLabel(c.city)].filter(Boolean).join(lang === "ar" ? "، " : ", "); }
 function cardHtml(c) {
+  c = shown(c);
   const label = `${t(c.kind)}: ${titleOf(c)}, ${placeLine(c)}, ${ago(c.event_date)}`;
   return `<a class="card" href="#case-${esc(c.id)}" aria-label="${esc(label)}">${thumbHtml(c)}
     <div class="badges">${pills(c)}</div>
     <div class="body">
-    <div class="title">${esc(titleOf(c))}</div>
+    <div class="title"><bdi>${esc(titleOf(c))}</bdi></div>
     <div class="meta">${icon("pin")}<span>${esc(placeLine(c))}</span></div>
     <div class="meta">${icon("clock")}<span>${esc(ago(c.event_date))}</span></div></div></a>`;
 }
@@ -210,13 +219,13 @@ async function viewEdit(id) {
   if (!(await requireAccount("#edit-" + id))) return;
   const c = await store.getCase(id);
   if (!c || c.owner_id !== store.uid) { app.innerHTML = emptyHtml(t("notFound"), "#mine", t("mineTitle")); return; }
-  const f = (key, label, val, extra = "") => `<label><span class="lbl">${esc(t(label))}</span><input id="e_${key}" value="${esc(val || "")}" ${extra}></label>`;
+  const f = (key, label, val, extra = "") => `<label><span class="lbl">${esc(t(label))}</span><input id="e_${key}" value="${esc(val || "")}" ${extra.includes("dir=") ? "" : 'dir="auto" '}${extra}></label>`;
   app.innerHTML = `<div class="form-wrap"><a class="crumb" href="#case-${esc(c.id)}">${icon("arrow", "ic flip-back")} ${esc(titleOf(c))}</a>
     <form class="panel stack" id="ef" novalidate><h1>${esc(t("editTitle"))}</h1>
     ${c.kind === "lost" ? f("pet_name", "fName", c.pet_name, 'maxlength="60"') : ""}
     ${f("breed", "fBreed", c.breed, 'maxlength="80"')}${f("colors", "fColors", c.colors, 'maxlength="160"')}${f("eye_color", "fEyes", c.eye_color, 'maxlength="40"')}
     ${f("markings", "fMarks", c.markings, 'maxlength="300"')}${f("district", "fDistrict", c.district, 'maxlength="80"')}
-    <label><span class="lbl">${esc(t("fDesc"))}</span><textarea id="e_description" maxlength="2000">${esc(c.description || "")}</textarea></label>
+    <label><span class="lbl">${esc(t("fDesc"))}</span><textarea id="e_description" maxlength="2000" dir="auto">${esc(c.description || "")}</textarea></label>
     ${c.kind === "lost" ? f("reward", "fReward", c.reward, 'maxlength="60"') : ""}
     ${c.status === "open" ? `${f("public_whatsapp", "fWhatsapp", c.public_whatsapp, 'type="tel" dir="ltr" maxlength="20"')}
     <label class="check"><input type="checkbox" id="e_waOk" ${c.public_whatsapp ? "checked" : ""}><span>${esc(t("waConsent"))}</span></label>`
@@ -233,7 +242,11 @@ async function viewEdit(id) {
     const patch = { breed: v("breed") || null, colors: v("colors") || c.colors, eye_color: v("eye_color") || null, markings: v("markings") || null,
       district: v("district") || null, description: v("description") || null, public_whatsapp: wa || null };
     if (c.kind === "lost") { patch.pet_name = v("pet_name") || null; patch.reward = v("reward") || null; }
-    try { await store.updateCase(c.id, patch); if (wa && !c.public_whatsapp) await store.addConsent("public_whatsapp"); toast(t("saved2")); location.hash = "#case-" + c.id; }
+    try {
+      await store.updateCase(c.id, patch); if (wa && !c.public_whatsapp) await store.addConsent("public_whatsapp");
+      const after = await store.getCase(c.id).catch(() => null);
+      toast(after && after.held_for ? t("heldToast") : t("saved2")); location.hash = "#case-" + c.id;
+    }
     catch (e) { console.error(e); err.textContent = t("errSave"); err.hidden = false; }
   };
 }
@@ -242,7 +255,8 @@ async function viewAdmin() {
   if (!(await requireAccount("#admin"))) return;
   const p = await store.getProfile();
   if (!p || !p.is_admin) { app.innerHTML = emptyHtml(t("adminOnly")); return; }
-  const [flags, hidden, modlog] = await Promise.all([store.listFlags(), store.listHidden(), store.listRemovalLog().catch(e => { console.error(e); return []; })]);
+  const [flags, hidden, modlog, held] = await Promise.all([store.listFlags(), store.listHidden(), store.listRemovalLog().catch(e => { console.error(e); return []; }),
+    store.listHeld().catch(e => { console.error(e); return []; })]);
   const cases = {};
   for (const id of [...new Set(flags.map(f => f.case_id))].slice(0, 50)) { try { cases[id] = await store.getCase(id); } catch (e) { /* gone */ } }
   app.innerHTML = `<h1>${esc(t("adminTitle"))}</h1>
@@ -254,18 +268,29 @@ async function viewAdmin() {
       <div class="row" style="margin-top:8px">${f.message ? `<button class="btn sm lost" data-block="${esc(f.message.from_id)}" type="button">${esc(t("adminBlockSender"))}</button>` : `${c && c.status !== "hidden" ? `<button class="btn sm lost" data-hide="${esc(c.id)}" type="button">${esc(t("adminHide"))}</button>` : ""}
       ${c ? `<button class="btn sm" data-block="${esc(c.owner_id)}" type="button">${esc(t("adminBlock"))}</button>` : ""}`}
       <button class="btn sm" data-clear="${esc(f.id)}" type="button">${esc(t("adminClear"))}</button></div></div>`; }).join("") : emptyHtml(t("adminNoReports"))}</div>
+    <div class="section-head"><div><h2 id="heldTitle">${esc(t("adminHeld"))}</h2><p>${esc(t("adminHeldHelp"))}</p></div></div>
+    <div class="list" id="heldList">${held.length ? held.map(c => `<div class="msg" data-held="${esc(c.id)}"><a href="#case-${esc(c.id)}"><bdi>${esc(titleOf(c))}</bdi></a>
+      <span class="pill held">${esc(t("heldReason_" + c.held_for) || c.held_for)}</span>
+      ${c.description ? `<p dir="auto" class="clamp" style="margin:.3em 0">${esc(c.description)}</p>` : ""}
+      <div class="row" style="margin-top:8px"><button class="btn sm found" data-approve="${esc(c.id)}" type="button">${esc(t("adminApprove"))}</button>
+      <button class="btn sm lost" data-keephidden="${esc(c.id)}" type="button">${esc(t("adminKeepHidden"))}</button></div></div>`).join("") : `<p class="muted" id="heldNone">${esc(t("adminHeldNone"))}</p>`}</div>
     <div class="section-head"><div><h2>${esc(t("adminHidden"))}</h2></div></div>
     <div class="list">${hidden.length ? hidden.map(c => `<div class="msg"><a href="#case-${esc(c.id)}">${esc(titleOf(c))}</a>
       <div class="row" style="margin-top:8px"><button class="btn sm" data-unhide="${esc(c.id)}" type="button">${esc(t("adminUnhide"))}</button></div></div>`).join("") : `<p class="muted">—</p>`}</div>
     <div class="section-head"><div><h2 id="modLogTitle">${esc(t("adminLog"))}</h2><p>${esc(t("adminLogHelp"))}</p></div></div>
     ${modlog.length ? `<table class="legal" id="modLog" aria-labelledby="modLogTitle"><thead><tr><th scope="col">${esc(t("logDate"))}</th><th scope="col">${esc(t("logPost"))}</th><th scope="col">${esc(t("logAction"))}</th><th scope="col">${esc(t("logReason"))}</th></tr></thead><tbody>
       ${modlog.map(l => `<tr><td><bdi>${esc((l.at || "").slice(0, 16).replace("T", " "))}</bdi></td><td><a href="#case-${esc(l.case_id)}"><bdi>${esc(shortId(l.case_id))}</bdi></a></td>
-      <td>${esc(t(l.action === "hidden" ? "logHidden" : "logRestored"))}</td><td dir="auto">${esc(l.reason === "moderator decision" ? t("logModDecision") : l.reason === "shown again by a moderator" ? t("logShownAgain") : l.reason)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted" id="modLogEmpty">${esc(t("adminLogEmpty"))}</p>`}`;
+      <td>${esc(t(l.action === "hidden" ? "logHidden" : "logRestored"))}</td><td dir="auto">${esc(l.reason === "moderator decision" ? t("logModDecision") : l.reason === "shown again by a moderator" ? t("logShownAgain")
+        : String(l.reason).startsWith("held for review: ") ? t("logHeld") + ": " + (t("heldReason_" + l.reason.slice(17)) || l.reason.slice(17)) : l.reason)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted" id="modLogEmpty">${esc(t("adminLogEmpty"))}</p>`}
+    <div id="moreAdmin"></div>`;
   const act = (sel, fn) => app.querySelectorAll(sel).forEach(b => b.onclick = async () => { try { await fn(b); toast(t("saved2")); route(); } catch (e) { console.error(e); toast(t("errSave")); } });
   act("[data-hide]", b => store.updateCase(b.dataset.hide, { status: "hidden" }));
-  act("[data-unhide]", b => store.updateCase(b.dataset.unhide, { status: "open" }));
+  act("[data-unhide]", b => store.updateCase(b.dataset.unhide, { status: "open", held_for: null }));
+  act("[data-approve]", b => store.updateCase(b.dataset.approve, { held_for: null }));
+  act("[data-keephidden]", b => store.updateCase(b.dataset.keephidden, { status: "hidden" }));
   act("[data-block]", b => store.setBlocked(b.dataset.block, true));
   act("[data-clear]", b => store.clearFlag(b.dataset.clear));
+  await drawMoreAdmin(document.getElementById("moreAdmin")); // v1.18: held care and adoption items, photo reuse, ratings, suggested places, reports
 }
 
 /* ---------- header account button + alert badge ---------- */
@@ -286,20 +311,22 @@ function seenKey() { return "lpf-seen-" + (store.uid || ""); }
 function getSeen() { try { return JSON.parse(localStorage.getItem(seenKey()) || "null") || { at: new Date(0).toISOString() }; } catch (e) { return { at: new Date(0).toISOString() }; } }
 function markSeen() { try { localStorage.setItem(seenKey(), JSON.stringify({ at: new Date().toISOString() })); } catch (e) { /* optional */ } }
 async function computeNews() {
-  if (!store.uid) return { msgs: 0, posts: 0 };
+  if (!store.uid) return { msgs: 0, posts: 0, sightings: 0 };
   const seen = getSeen().at;
   const [mine, msgs] = await Promise.all([store.myCases(), store.myMessages()]);
   const unread = msgs.filter(m => m.to_id === store.uid && (m.created_at || "") > seen).length;
+  const sights = await store.sightingsForMe(mine.map(c => c.id)).catch(() => []);
   const fresh = new Set();
   for (const c of mine.filter(x => x.status === "open")) {
     const others = await store.listCases({ kind: c.kind === "lost" ? "found" : "lost", species: c.species, limit: 200 });
     others.filter(o => (o.created_at || "") > seen).forEach(o => { const r = c.kind === "lost" ? scoreMatch(c, o) : scoreMatch(o, c); if (r && r.score >= 40) fresh.add(o.id); });
   }
-  return { msgs: unread, posts: fresh.size };
+  return { msgs: unread, posts: fresh.size, sightings: sights.filter(x => (x.created_at || "") > seen).length, sightsByCase: countBy(sights, "case_id") };
 }
+function countBy(list, k) { const o = {}; list.forEach(x => { o[x[k]] = (o[x[k]] || 0) + 1; }); return o; }
 async function updateBadge() {
   let n = 0;
-  try { const x = await computeNews(); n = x.msgs + x.posts; } catch (e) { n = 0; }
+  try { const x = await computeNews(); n = x.msgs + x.posts + x.sightings; } catch (e) { n = 0; }
   document.querySelectorAll('[data-nav="mine"]').forEach(a => {
     let b = a.querySelector(".badge");
     if (!n) { if (b) b.remove(); return; }
@@ -316,7 +343,7 @@ async function route() {
   document.body.classList.remove("in-wizard");
   refreshHeader();
   const h = (location.hash || "#home").slice(1) || "home";
-  document.querySelectorAll("[data-nav]").forEach(a => a.classList.toggle("on", h === a.dataset.nav || (a.dataset.nav === "home" && h === "home") || (h.startsWith("report-") && a.dataset.nav === "browse-" + h.slice(7))));
+  document.querySelectorAll("[data-nav]").forEach(a => a.classList.toggle("on", h === a.dataset.nav || (a.dataset.nav === "home" && h === "home") || (h.startsWith("report-") && a.dataset.nav === "browse-" + h.slice(7)) || (a.dataset.nav === "more" && isMoreRoute(h))));
   app.innerHTML = `<p class="muted">${esc(t("loading"))}</p>`;
   try {
     if (h === "home" || h === "") await viewHome();
@@ -331,6 +358,7 @@ async function route() {
     else if (h === "privacy" || h === "terms") viewLegal(h);
     else if (h === "admin") await viewAdmin();
     else if (h === "poster" || h.startsWith("poster-")) await viewPosterMaker(h.startsWith("poster-") ? h.slice(7) : null);
+    else if (isMoreRoute(h)) await routeMore(h); // v1.18: More, Pet care, Adopt, Vets & health, Emergency, Health tips, Help
     else await viewHome();
   } catch (e) {
     console.error(e);
@@ -414,7 +442,7 @@ async function viewPosterMaker(caseId) {
   let photos = c ? (c.photos || []).map(safeImg).filter(Boolean).slice(0, 3) : [];
   const chip = (name, value, label, checked) => `<label class="chip"><input type="radio" name="${name}" value="${esc(value)}"${checked ? " checked" : ""}><span>${esc(label)}</span></label>`;
   const optional = `<small class="opt">${esc(t("optional"))}</small>`;
-  const inp = (id, label, extra = "") => `<label><span class="lbl">${esc(t(label))} ${optional}</span><input id="pm_${id}" value="${esc(st[id])}" ${extra}></label>`;
+  const inp = (id, label, extra = "") => `<label><span class="lbl">${esc(t(label))} ${optional}</span><input id="pm_${id}" value="${esc(st[id])}" dir="auto" ${extra}></label>`;
   const districts = RIYADH_DISTRICTS.map(x => `<option value="${esc(lang === "ar" ? x[1] : x[0])}">`).join("");
 
   app.innerHTML = `<div class="pm">
@@ -440,11 +468,11 @@ async function viewPosterMaker(caseId) {
       ${inp("colors", "fColors", `maxlength="80" placeholder="${esc(t("fColorsPh"))}"`)}
       ${inp("eyes", "fEyes", 'maxlength="40"')}
       ${inp("marks", "fMarks", `maxlength="90" placeholder="${esc(t("fMarksPh"))}"`)}
-      <label><span class="lbl">${esc(t("pmNote"))} ${optional}</span><textarea id="pm_note" maxlength="160" rows="2" placeholder="${esc(t("pmNotePh"))}">${esc(st.note)}</textarea></label>
+      <label><span class="lbl">${esc(t("pmNote"))} ${optional}</span><textarea id="pm_note" maxlength="160" rows="2" dir="auto" placeholder="${esc(t("pmNotePh"))}">${esc(st.note)}</textarea></label>
     </fieldset>
     <fieldset class="panel"><legend>${esc(t("pmWhere"))}</legend>
       <label>${esc(t("fCity"))}<select id="pm_city">${CITIES.map(x => `<option value="${x.id}"${x.id === st.city ? " selected" : ""}>${esc(x[lang])}</option>`).join("")}</select></label>
-      <label>${esc(t("fDistrict"))}<input id="pm_district" list="pmdl" maxlength="60" value="${esc(st.district)}" autocomplete="off"><datalist id="pmdl">${districts}</datalist></label>
+      <label>${esc(t("fDistrict"))}<input id="pm_district" list="pmdl" maxlength="60" dir="auto" value="${esc(st.district)}" autocomplete="off"><datalist id="pmdl">${districts}</datalist></label>
       <label>${esc(t("date"))}<input id="pm_date" type="date" value="${esc(st.date)}" max="${today()}"></label>
     </fieldset>
     <fieldset class="panel"><legend>${esc(t("pmContact"))}</legend>
@@ -510,8 +538,10 @@ async function viewPosterMaker(caseId) {
     current = { cv, v };
     const box = document.getElementById("pmCanvas"); box.replaceChildren(cv);
     box.dataset.size = v.size;
-    const warn = document.getElementById("pmWarn");
-    warn.hidden = !!(v.phone || qrUrl); warn.textContent = t("pmNoContact");
+    // A poster without a photo is not recognised: Download, Print and Share wait for one (B20261203111807).
+    const warn = document.getElementById("pmWarn"), noPhoto = !photos.length;
+    ["pmDl", "pmPrint", "pmShare"].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = noPhoto; });
+    warn.textContent = noPhoto ? t("pmNeedPhoto") : t("pmNoContact"); warn.hidden = !noPhoto && !!(v.phone || qrUrl);
   }
   const later = () => { clearTimeout(timer); timer = setTimeout(draw, 200); };
   form.addEventListener("input", later);
@@ -583,10 +613,18 @@ async function viewBrowse(kind) {
     const sp = document.getElementById("fSpecies").value, ct = document.getElementById("fCity").value;
     const q = document.getElementById("fText").value.trim().toLowerCase();
     const rows = all.filter(c => (!sp || c.species === sp) && (!ct || c.city === ct) &&
-      (!q || [c.pet_name, c.breed, c.colors, c.eye_color, c.markings, c.district, c.description].join(" ").toLowerCase().includes(q)));
-    document.getElementById("count").textContent = t("resultsCount").replace("{n}", rows.length);
-    document.getElementById("results").innerHTML = rows.map(cardHtml).join("") ||
-      emptyHtml(t(all.length ? "noResults" : (kind === "lost" ? "emptyLost" : "emptyFound")), `#report-${kind}`, t(kind === "lost" ? "iLost" : "iFound"), kind);
+      (!q || [c.pet_name, c.breed, c.colors, c.eye_color, c.markings, c.district, c.description, ...Object.values(c.ar || {})].join(" ").toLowerCase().includes(q)));
+    // "1 post", "2 posts"; Arabic has six plural forms (منشور واحد، منشوران، 3 منشورات، 11 منشوراً…).
+    let pr = "other"; try { pr = new Intl.PluralRules(lang === "ar" ? "ar" : "en").select(rows.length); } catch (e) { /* fallback */ }
+    const key = (STRINGS[lang] || {})["results_" + pr] ? "results_" + pr : "resultsCount";
+    document.getElementById("count").textContent = t(key).replace("{n}", rows.length);
+    const other = kind === "lost" ? "found" : "lost";
+    document.getElementById("results").innerHTML = rows.map(cardHtml).join("") || (all.length
+      ? `<div class="empty">${icon("search")}<p>${esc(t("noResults"))}</p><div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap">
+        <button type="button" class="btn" id="clearF">${esc(t("clearSearch"))}</button><a class="btn ${other}" href="#report-${other}">${esc(t(other === "found" ? "iFound" : "iLost"))}</a></div></div>`
+      : emptyHtml(t(kind === "lost" ? "emptyLost" : "emptyFound"), `#report-${kind}`, t(kind === "lost" ? "iLost" : "iFound"), kind));
+    const cf = document.getElementById("clearF");
+    if (cf) cf.onclick = () => { ["fText", "fSpecies", "fCity"].forEach(id => { document.getElementById(id).value = ""; }); draw(); document.getElementById("fText").focus(); };
     const box = document.getElementById("mapBox");
     box.hidden = mode !== "map";
     if (mode === "map") drawMap(box, rows);
@@ -656,18 +694,19 @@ function viewReport(kind) {
 
    <fieldset class="step panel" data-step="2" hidden>
      <legend>${esc(t("stepLooks"))}</legend>
-     ${lost ? `<label><span class="lbl">${esc(t("fName"))} ${optional}</span><input id="pet_name" maxlength="60" value="${esc(d("pet_name"))}" autocomplete="off"></label>` : ""}
+     ${lost ? `<label><span class="lbl">${esc(t("fName"))} ${optional}</span><input id="pet_name" maxlength="60" dir="auto" value="${esc(d("pet_name"))}" autocomplete="off"></label>` : ""}
      <div class="fieldset-q">${esc(t("fSex"))}</div>
      <div class="chips">${["male", "female", "unknown"].map(s => chip("sex", s, t(s), "radio", (d("sex") || "unknown") === s)).join("")}</div>
      <div class="fieldset-q">${esc(t("fAge"))}</div>
      <div class="chips">${["young", "adult", "senior", "unknown"].map(s => chip("age_group", s, t(s), "radio", (d("age_group") || "unknown") === s)).join("")}</div>
      <div class="fieldset-q">${esc(t("colourChips"))}</div>
-     <div class="chips">${COLOUR_CHIPS.map(k => chip("colour", t(k), t(k), "checkbox", colours.includes(t(k)))).join("")}</div>
-     <label><span class="lbl">${esc(t("fColors"))} ${optional}</span><input id="colors" maxlength="160" placeholder="${esc(t("fColorsPh"))}" value="${esc(d("colors"))}"></label>
+     <div class="chips" id="colourChips" role="group" aria-describedby="colourErr">${COLOUR_CHIPS.map(k => chip("colour", t(k), t(k), "checkbox", colours.includes(t(k)))).join("")}</div>
+     <p class="err" id="colourErr" hidden role="alert"></p>
+     <label><span class="lbl">${esc(t("fColors"))} ${optional}</span><input id="colors" maxlength="160" dir="auto" placeholder="${esc(t("fColorsPh"))}" value="${esc(d("colors"))}"></label>
      <div class="fieldset-q">${esc(t("fEyes"))} ${optional}</div>
      <div class="chips">${EYE_CHIPS.map(k => chip("eyes", t(k), t(k), "radio", d("eyes") === t(k))).join("")}</div>
-     <label><span class="lbl">${esc(t("fBreed"))} ${optional}</span><input id="breed" maxlength="80" list="breeds" value="${esc(d("breed"))}"><datalist id="breeds">${BREEDS.map(b => `<option value="${esc(b)}">`).join("")}</datalist></label>
-     <label><span class="lbl">${esc(t("fMarks"))} ${optional}</span><input id="markings" maxlength="300" placeholder="${esc(t("fMarksPh"))}" value="${esc(d("markings"))}"></label>
+     <label><span class="lbl">${esc(t("fBreed"))} ${optional}</span><input id="breed" maxlength="80" dir="auto" list="breeds" value="${esc(d("breed"))}"><datalist id="breeds">${BREEDS.map(b => `<option value="${esc(b)}">`).join("")}</datalist></label>
+     <label><span class="lbl">${esc(t("fMarks"))} ${optional}</span><input id="markings" maxlength="300" dir="auto" placeholder="${esc(t("fMarksPh"))}" value="${esc(d("markings"))}"></label>
      <p class="err" data-err="2" hidden role="alert"></p>
    </fieldset>
 
@@ -683,7 +722,7 @@ function viewReport(kind) {
        <small class="muted">${esc(t("addrHelp"))}</small>
      </div>
      <label>${esc(t("fCity"))}<select id="city">${CITIES.map(c => opt(c.id, c[lang], c.id === (d("city") || "riyadh"))).join("")}</select></label>
-     <label>${esc(t("fDistrict"))}<input id="district" list="dl" maxlength="80" value="${esc(d("district"))}" autocomplete="off"><datalist id="dl">${districts}</datalist></label>
+     <label>${esc(t("fDistrict"))}<input id="district" list="dl" maxlength="80" dir="auto" value="${esc(d("district"))}" autocomplete="off"><datalist id="dl">${districts}</datalist></label>
      <label>${esc(t(lost ? "fDateLost" : "fDateFound"))}<input id="event_date" type="date" value="${esc(d("event_date") || today())}" max="${today()}"></label>
      <div class="chips"><button type="button" class="chip-btn" data-date="${today()}">${esc(t("today"))}</button><button type="button" class="chip-btn" data-date="${yest}">${esc(t("yesterday"))}</button></div>
      <div id="pinWrap"><div class="fieldset-q">${esc(t("fPin"))} ${optional}</div><div id="pickMap" class="map small"></div>
@@ -693,8 +732,8 @@ function viewReport(kind) {
 
    <fieldset class="step panel" data-step="4" hidden>
      <legend>${esc(t("stepPublish"))}</legend>
-     <label><span class="lbl">${esc(t("fDesc"))} ${optional}</span><textarea id="description" maxlength="2000" placeholder="${esc(t(lost ? "fDescPhLost" : "fDescPhFound"))}">${esc(d("description"))}</textarea></label>
-     ${lost ? `<label><span class="lbl">${esc(t("fReward"))} ${optional}</span><input id="reward" maxlength="60" value="${esc(d("reward"))}"></label>` : ""}
+     <label><span class="lbl">${esc(t("fDesc"))} ${optional}</span><textarea id="description" maxlength="2000" dir="auto" placeholder="${esc(t(lost ? "fDescPhLost" : "fDescPhFound"))}">${esc(d("description"))}</textarea></label>
+     ${lost ? `<label><span class="lbl">${esc(t("fReward"))} ${optional}</span><input id="reward" maxlength="60" dir="auto" value="${esc(d("reward"))}"></label>` : ""}
      <label><span class="lbl">${esc(t("fWhatsapp"))} ${optional}</span><input id="public_whatsapp" type="tel" inputmode="tel" dir="ltr" maxlength="20" placeholder="05xxxxxxxx" value="${esc(d("public_whatsapp"))}" autocomplete="tel"><small>${esc(t("fWhatsappHelp"))}</small></label>
      <label class="check" id="waOkWrap"><input type="checkbox" id="waOk"><span>${esc(t("waConsent"))}</span></label>
      <div class="review" id="review"></div>
@@ -725,6 +764,10 @@ function viewReport(kind) {
   };
   form.addEventListener("input", saveDraft);
   form.addEventListener("change", saveDraft);
+  // The "pick a colour" message sits right under the colour chips and goes away as soon as a colour is given.
+  const clearColourErr = () => { document.getElementById("colourErr").hidden = true; document.getElementById("colourChips").classList.remove("need"); };
+  document.getElementById("colourChips").addEventListener("change", clearColourErr);
+  document.getElementById("colors").addEventListener("input", () => { if (val("colors")) clearColourErr(); });
   form.querySelectorAll("[data-date]").forEach(b => b.onclick = () => { document.getElementById("event_date").value = b.dataset.date; saveDraft(); });
 
   // ---- photos with remove buttons ----
@@ -810,7 +853,13 @@ function viewReport(kind) {
   const check = n => {
     const err = form.querySelector(`[data-err="${n}"]`); let msg = "";
     if (n === 1 && !files.length) msg = t("errPhoto");
-    if (n === 2 && !checks("colour").length && !val("colors")) msg = t("errColours");
+    if (n === 2) clearColourErr();
+    if (n === 2 && !checks("colour").length && !val("colors")) {
+      const ce = document.getElementById("colourErr"), cc = document.getElementById("colourChips");
+      ce.textContent = t("errColours"); ce.hidden = false; cc.classList.add("need"); err.hidden = true;
+      cc.scrollIntoView({ block: "center", behavior: "smooth" });
+      return false;
+    }
     if (n === 2 && !msg && ["pet_name", "colors", "breed", "markings"].some(k => hasPhone(val(k)))) msg = t("errPhoneText");
     if (n === 3 && !val("event_date")) msg = t("errRequired") + t("fDate");
     if (n === 3 && !msg && hasPhone(val("district"))) msg = t("errPhoneText");
@@ -864,7 +913,8 @@ function viewReport(kind) {
       const id = await store.createCase(row);
       try { await store.addConsent("public_post"); if (row.public_whatsapp) await store.addConsent("public_whatsapp"); } catch (e) { /* consent rows are best effort */ }
       try { localStorage.removeItem(DKEY); } catch (e) { /* optional */ }
-      toast(t("saved"));
+      const saved = await store.getCase(id).catch(() => null);
+      toast(saved && saved.held_for ? t("heldToast") : t("saved"));
       location.hash = "#case-" + id;
     } catch (e) {
       if (needLogin(e, "#report-" + kind)) return;
@@ -887,27 +937,33 @@ function todoPanel(c) {
 }
 
 /* ---------- case page ---------- */
+// The text shared on WhatsApp and other apps for a post (post page and My posts).
+function shareTextOf(c) { const v = shown(c); return `${t(c.kind)}: ${titleOf(v)} – ${placeLine(v)} – ${caseLink(c.id)}`; }
+
 async function viewCase(id) {
   const c = await store.getCase(id);
   if (!c) { app.innerHTML = emptyHtml(t("notFound"), "#home", t("back")); return; }
+  const v = shown(c); // what is shown on screen (Arabic wording of the example posts); matching uses c
   const mine = !!store.uid && c.owner_id === store.uid;
   const photos = (c.photos || []).map(safeImg).filter(Boolean);
-  const fact = (k, val) => val ? `<dt>${esc(t(k))}</dt><dd>${esc(val)}</dd>` : "";
+  const fact = (k, val) => val ? `<dt>${esc(t(k))}</dt><dd dir="auto">${esc(val)}</dd>` : "";
   const waDigits = c.status === "open" ? (c.public_whatsapp || "").replace(/[^\d]/g, "").replace(/^0/, "966") : ""; // B20261125211823
   const link = caseLink(c.id);
-  const shareText = `${t(c.kind)}: ${titleOf(c)} – ${placeLine(c)} – ${link}`;
-  const sub = `${c.kind === "lost" ? t("lostIn") : t("foundIn")} ${placeLine(c)} · ${ago(c.event_date)}`;
+  const shareText = shareTextOf(c);
+  const sub = `${c.kind === "lost" ? t("lostIn") : t("foundIn")} ${placeLine(v)} · ${ago(c.event_date)}`;
+  const canSight = c.kind === "lost" && c.status === "open" && !c.held_for && !c.example && !mine;
 
   app.innerHTML = `
   <a class="crumb" href="#browse-${c.kind}">${icon("arrow", "ic flip-back")} ${esc(t(c.kind === "lost" ? "navLost" : "navFound"))}</a>
   <div class="case-grid">
     <div class="gallery">
-      <div class="main" id="mainPhoto">${photos[0] ? `<img src="${esc(photos[0])}" alt="${esc(titleOf(c))}">` : `<div class="ph">${icon("paw")}<span>${esc(speciesWord(c.species))}</span></div>`}</div>
+      <div class="main" id="mainPhoto">${photos[0] ? `<img src="${esc(photos[0])}" alt="${esc(titleOf(v))}">` : `<div class="ph">${icon("paw")}<span>${esc(speciesWord(c.species))}</span></div>`}</div>
       ${photos.length > 1 ? `<div class="thumbs">${photos.map((p, i) => `<button type="button" data-i="${i}" class="${i === 0 ? "on" : ""}" aria-label="${esc(t("photo"))} ${i + 1}"><img src="${esc(p)}" alt=""></button>`).join("")}</div>` : ""}
     </div>
     <div class="stack">
-      <div class="case-head"><div class="row">${pills(c)}</div><h1>${esc(titleOf(c))}</h1><p class="muted" style="margin:0">${esc(sub)}</p></div>
-      ${c.reward ? `<p class="notice">${icon("sparkle")}<span><b>${esc(t("reward"))}:</b> ${esc(c.reward)}</span></p>` : ""}
+      <div class="case-head"><div class="row">${pills(c)}</div><h1><bdi>${esc(titleOf(v))}</bdi></h1><p class="muted" style="margin:0">${esc(sub)}</p></div>
+      ${mine && c.held_for && c.status !== "hidden" ? `<p class="notice" id="heldNote" role="note">${icon("shield")}<span>${esc(t("heldNote").replace("{r}", t("heldReason_" + c.held_for)))}</span></p>` : ""}
+      ${v.reward ? `<p class="notice">${icon("sparkle")}<span><b>${esc(t("reward"))}:</b> <bdi>${esc(v.reward)}</bdi></span></p>` : ""}
       <div class="action-row">
         <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(shareText)}">${icon("whatsapp")}${esc(t("shareWhatsapp"))}</a>
         <button class="btn" id="copyBtn" type="button">${icon("link")}${esc(t("copyLink"))}</button>
@@ -923,11 +979,13 @@ async function viewCase(id) {
       <button type="button" class="match-banner" id="matchBanner" hidden></button>
       ${mine && c.status === "open" ? todoPanel(c) : ""}
       <dl class="facts">
-        ${fact("fSpecies", speciesWord(c.species))}${fact("fBreed", c.breed)}${fact("fSex", c.sex !== "unknown" ? t(c.sex) : "")}
-        ${fact("fAge", c.age_group !== "unknown" ? t(c.age_group) : "")}${fact("fColors", c.colors)}${fact("fEyes", c.eye_color)}
-        ${fact("fMarks", c.markings)}${fact("area", placeLine(c))}${fact("date", c.event_date)}
+        ${fact("fSpecies", speciesWord(c.species))}${fact("fBreed", v.breed)}${fact("fSex", c.sex !== "unknown" ? t(c.sex) : "")}
+        ${fact("fAge", c.age_group !== "unknown" ? t(c.age_group) : "")}${fact("fColors", v.colors)}${fact("fEyes", v.eye_color)}
+        ${fact("fMarks", v.markings)}${fact("area", placeLine(v))}${fact("date", c.event_date)}
       </dl>
-      ${c.description ? `<div class="panel"><h3>${esc(t("fDesc"))}</h3><p style="margin:0;white-space:pre-wrap">${esc(c.description)}</p></div>` : ""}
+      ${v.description ? `<div class="panel"><h3>${esc(t("fDesc"))}</h3><p dir="auto" style="margin:0;white-space:pre-wrap">${esc(v.description)}</p></div>` : ""}
+      ${mine && c.kind === "lost" ? `<div class="panel stack" id="ownerSights"><h3>${icon("pin")} ${esc(t("sightingsTitle"))}</h3><div class="list" id="sightList"></div></div>` : ""}
+      ${canSight ? sightPanel(c) : ""}
       ${mine ? ownerPanel(c) : (c.example ? "" : contactPanel(c, waDigits))}
       <p class="notice">${icon("shield")}<span>${esc(t("safety"))}</span></p>
     </div>
@@ -948,7 +1006,91 @@ async function viewCase(id) {
     try { await navigator.clipboard.writeText(link); toast(t("copied")); } catch (e) { toast(link); }
   };
   if (mine) wireOwner(c); else if (!c.example) wireContact(c);
+  if (mine && c.kind === "lost") drawOwnerSightings(c);
+  if (canSight) wireSighting(c);
   await drawMatches(c, mine);
+}
+
+/* ---------- "I saw this pet" sightings on lost posts (B005) ---------- */
+const fmtWhen = iso => { try { return new Intl.DateTimeFormat(lang === "ar" ? "ar-SA-u-nu-latn" : "en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)); } catch (e) { return String(iso).slice(0, 16).replace("T", " "); } };
+function sightingHtml(x, actions) {
+  return `<div class="msg sighting" data-sid="${esc(x.id)}"><div class="who">${icon("clock")} ${esc(t("sightSeen"))} <bdi>${esc(fmtWhen(x.seen_at))}</bdi></div>
+    <p style="margin:.2em 0"><b>${icon("pin")} <bdi>${esc(x.area)}</bdi></b></p>
+    ${x.note ? `<p dir="auto" style="margin:.2em 0;white-space:pre-wrap">${esc(x.note)}</p>` : ""}
+    ${x.lat != null && x.lng != null ? `<p class="meta">${esc(t("sightMapPoint"))}: <bdi>${(+x.lat).toFixed(4)}, ${(+x.lng).toFixed(4)}</bdi></p>` : ""}
+    ${actions ? `<div class="row">${actions}</div>` : ""}</div>`;
+}
+function sightPanel(c) {
+  const local = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  const districts = RIYADH_DISTRICTS.map(x => `<option value="${esc(lang === "ar" ? x[1] : x[0])}">`).join("");
+  return `<div class="panel stack" id="sightPanel"><h3>${icon("pin")} ${esc(t("sightTitle"))}</h3><p class="muted" style="margin:0">${esc(t("sightIntro"))}</p>
+    <div><button class="btn found" id="sightOpen" type="button">${icon("pin")}${esc(t("sightBtn"))}</button></div>
+    <form class="stack" id="sightForm" novalidate hidden>
+      <label><span class="lbl">${esc(t("sightArea"))}</span><input id="s_area" maxlength="120" dir="auto" list="sdl" autocomplete="off" value="${esc(shown(c).district || "")}"><datalist id="sdl">${districts}</datalist></label>
+      <label><span class="lbl">${esc(t("sightWhen"))}</span><input id="s_when" type="datetime-local" value="${local}" max="${local}"></label>
+      <label><span class="lbl">${esc(t("sightNote"))} <small class="opt">${esc(t("optional"))}</small></span><textarea id="s_note" maxlength="500" dir="auto" rows="3" placeholder="${esc(t("sightNotePh"))}"></textarea></label>
+      <div id="sightMapWrap"><div class="fieldset-q">${esc(t("sightPin"))} <small class="opt">${esc(t("optional"))}</small></div><div id="sightMap" class="map small"></div>
+        <button class="btn sm" type="button" id="sightClearPin" hidden>${esc(t("fPinClear"))}</button></div>
+      <p class="help" id="sightPrivacy">${icon("shield")} ${esc(t("sightPrivacy"))}</p>
+      <p class="err" id="sightErr" role="alert" hidden></p>
+      <div><button class="btn primary" type="submit" id="sightSend">${esc(t("sightSend"))}</button></div>
+    </form>
+    <div class="stack" id="mySights"></div></div>`;
+}
+async function drawMySightings(c) {
+  const box = document.getElementById("mySights"); if (!box || !store.uid) return;
+  const mineS = (await store.listSightings(c.id).catch(() => [])).filter(x => x.reporter_id === store.uid);
+  box.innerHTML = mineS.length ? `<h4 style="margin:0">${esc(t("sightMine"))}</h4><div class="list">${mineS.map(x => sightingHtml(x,
+    `<button class="btn sm" type="button" data-delsight="${esc(x.id)}">${esc(t("sightDelete"))}</button>`)).join("")}</div>` : "";
+  box.querySelectorAll("[data-delsight]").forEach(b => b.onclick = async () => {
+    try { await store.deleteSighting(b.dataset.delsight); toast(t("sightDeleted")); drawMySightings(c); } catch (e) { console.error(e); toast(t("errSave")); }
+  });
+}
+function wireSighting(c) {
+  let pin = null, marker = null;
+  const form = document.getElementById("sightForm"), err = document.getElementById("sightErr");
+  document.getElementById("sightOpen").onclick = async () => {
+    if (!(await requireAccount("#case-" + c.id))) return;
+    form.hidden = false; document.getElementById("sightOpen").hidden = true; document.getElementById("s_area").focus();
+    if (!window.L) { document.getElementById("sightMapWrap").hidden = true; return; }
+    killMap();
+    const c0 = c.lat != null && c.lng != null ? [c.lat, c.lng] : [city(c.city).lat, city(c.city).lng];
+    activeMap = L.map(document.getElementById("sightMap")).setView(c0, 13);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(activeMap);
+    activeMap.on("click", e => {
+      pin = { lat: +e.latlng.lat.toFixed(5), lng: +e.latlng.lng.toFixed(5) };
+      if (marker) marker.setLatLng(e.latlng); else marker = L.marker(e.latlng).addTo(activeMap);
+      document.getElementById("sightClearPin").hidden = false;
+    });
+  };
+  document.getElementById("sightClearPin").onclick = () => { pin = null; if (marker) { marker.remove(); marker = null; } document.getElementById("sightClearPin").hidden = true; };
+  form.onsubmit = async ev => {
+    ev.preventDefault();
+    const area = document.getElementById("s_area").value.trim(), note = document.getElementById("s_note").value.trim();
+    const when = Date.parse(document.getElementById("s_when").value);
+    const say = m => { err.textContent = m; err.hidden = !m; };
+    if (!area) return say(t("errSightArea"));
+    if (isNaN(when) || when > Date.now() + 36e5 || when < Date.now() - 365 * 864e5) return say(t("errSightTime"));
+    if (hasPhone(area) || hasPhone(note) || hasPhone([edgeDigits(area), edgeDigits(note)].filter(Boolean).join(" "))) return say(t("errPhoneText"));
+    say("");
+    const btn = document.getElementById("sightSend"); btn.disabled = true;
+    try {
+      await store.addSighting(c.id, { area, note: note || null, seen_at: new Date(when).toISOString(), lat: pin ? pin.lat : null, lng: pin ? pin.lng : null });
+      document.getElementById("s_note").value = ""; toast(t("sightSent")); await drawMySightings(c);
+    } catch (e) {
+      if (!needLogin(e, "#case-" + c.id)) { console.error(e); say(/bad_time/.test(String(e && e.message)) ? t("errSightTime") : errMsg(e)); }
+    } finally { btn.disabled = false; }
+  };
+  drawMySightings(c);
+}
+async function drawOwnerSightings(c) {
+  const box = document.getElementById("sightList"); if (!box) return;
+  const list = (await store.listSightings(c.id).catch(() => [])).filter(x => !x.hidden && x.reporter_id !== store.uid);
+  box.innerHTML = list.length ? list.map(x => sightingHtml(x, `<button class="btn sm" type="button" data-hidesight="${esc(x.id)}">${esc(t("sightHide"))}</button>`)).join("")
+    : `<p class="muted" style="margin:0" id="sightNone">${esc(t("sightingsNone"))}</p>`;
+  box.querySelectorAll("[data-hidesight]").forEach(b => b.onclick = async () => {
+    try { await store.hideSighting(b.dataset.hidesight); toast(t("sightHidden")); drawOwnerSightings(c); } catch (e) { console.error(e); toast(t("errSave")); }
+  });
 }
 
 // Ready-made searches on other sites where people in Saudi Arabia post lost and found pets.
@@ -1038,7 +1180,7 @@ async function drawMatches(c, mine) {
     const rows = ranked.filter(r => showHidden || marks[r.other.id] !== "not");
     if (!rows.length) { box.innerHTML = emptyHtml(t("matchesNone")); return; }
     box.innerHTML = rows.map(r => {
-      const o = r.other, st = marks[o.id] || "";
+      const o = shown(r.other), st = marks[o.id] || "";
       const reasons = r.reasons.map(k => (REASONS[k] || {})[lang]).filter(Boolean);
       if (r.photo != null && r.photo >= 65) reasons.unshift(t("reasonPhoto"));
       const why = reasons.map(w => `<span>${icon("check")}${esc(w)}</span>`).join("");
@@ -1047,9 +1189,9 @@ async function drawMatches(c, mine) {
         <div class="stack" style="gap:6px"><div class="row">${pills(o)} <span class="pill score">${esc(t("score"))} ${r.score}%</span>
           ${r.photo != null ? `<span class="pill ai">${icon("sparkle")}${esc(t("photoMatch"))} ${r.photo}%</span>` : ""}</div>
         <div class="meter" aria-hidden="true"><i style="width:${r.score}%"></i></div>
-        <a href="#case-${esc(o.id)}"><b>${esc(titleOf(o))}</b></a>
+        <a href="#case-${esc(o.id)}"><b><bdi>${esc(titleOf(o))}</bdi></b></a>
         <div class="meta"><span>${esc(placeLine(o))} · ${esc(ago(o.event_date))}${esc(km)}</span></div>
-        ${o.colors ? `<div class="meta"><span>${esc(o.colors)}${o.eye_color ? " · " + esc(o.eye_color) : ""}</span></div>` : ""}
+        ${o.colors ? `<div class="meta"><span dir="auto">${esc(o.colors)}${o.eye_color ? " · " + esc(o.eye_color) : ""}</span></div>` : ""}
         ${why ? `<div class="why">${why}</div>` : ""}
         ${mine ? `<div class="row">${["opened", "possible", "not"].map(s => `<button type="button" class="btn sm ${st === s ? "on" : ""}" data-mark="${s}" data-other="${esc(o.id)}">${esc(t(s === "opened" ? "markOpened" : s === "possible" ? "markPossible" : "markNot"))}</button>`).join("")}</div>` : ""}
         </div></div>`;
@@ -1162,9 +1304,25 @@ async function healMyPosts(cases) {
 // nothing fills or reads that table. The free one-tap searches in otherSitesPanel() stay.
 
 /* ---------- my posts ---------- */
-// Money-for-return scams: received messages that mention money get a warning pill (EN + AR words; Arabic letters normalised).
-const MONEY_RE = /(\bsar\b|riyals?\b|\bpay(ment|ing)?\b|\btransfer\b|stc ?pay|\biban\b|\bdeposit\b|\bfee\b|ريال|تحويل|ادفع|دفع|عربون|رسوم|مبلغ|ايبان|اس تي سي)/i;
-function mentionsMoney(text) { return MONEY_RE.test(String(text || "").replace(/[إأآ]/g, "ا").replace(/ة/g, "ه")); }
+// Money-for-return scams: received messages that mention money get a warning pill (EN + AR words; Arabic letters normalised;
+// "S.A.R" and "S A R" read as "sar"). Fake "support" asking for a code gets a second pill (B20261202092318). Lists in step EN/AR.
+const MONEY_RE = /(\bsar\b|riyals?\b|\bpay(ment|ing)?\b|\btransfer\b|stc ?pay|urpay|\biban\b|\bdeposit\b|\bfee\b|western union|moneygram|bank transfer|send money|ريال|تحويل|ادفع|دفع|عربون|رسوم|مبلغ|ايبان|اس تي سي|حواله|ويسترن يونيون)/i;
+// Codes: one-time codes and "verify your account", or a message that claims to be the site. "The code on her collar tag" alone is not a warning.
+const CODE_RE = /(\botp\b|verification code|verify your account|(send|give|share|tell)( me| us)?( the| your)? code|code (we|i) (sent|texted)|support team|\badmin\b|رمز التحقق|تحقق من حسابك|(ارسل|ارسلي|اعطني|عطني) (لي )?(الرمز|الكود|رمز|كود)|فريق الدعم|اداره الموقع)/i;
+const normMsg = text => String(text || "").normalize("NFKC").replace(/[\u064B-\u065F\u0670]/g, "").replace(/[إأآ]/g, "ا").replace(/ة/g, "ه")
+  .replace(/\bs[\s.]*a[\s.]*r\b\.?/gi, "sar");
+function mentionsMoney(text) { return MONEY_RE.test(normMsg(text)); }
+function asksForCode(text) { return CODE_RE.test(normMsg(text)); }
+
+// One of my posts on My posts: the card plus the three things owners do most (share, poster, "We are reunited!").
+// "We are reunited!" opens the post, where the owner tools make the change (no new write path).
+function mineItem(c, sightings) {
+  return `<div class="mine-item">${cardHtml(c)}<div class="mine-actions">
+    <a class="btn sm" target="_blank" rel="noopener" data-mine="share" href="https://wa.me/?text=${encodeURIComponent(shareTextOf(c))}">${icon("whatsapp")}${esc(t("shareWhatsapp"))}</a>
+    <a class="btn sm" data-mine="poster" href="#poster-${esc(c.id)}">${icon("poster")}${esc(t("poster"))}</a>
+    ${c.status === "open" ? `<a class="btn sm found" data-mine="reunited" href="#case-${esc(c.id)}">${esc(t("markReunited"))}</a>` : ""}
+    ${sightings ? `<a class="btn sm" data-mine="sightings" href="#case-${esc(c.id)}">${icon("pin")}${esc(t("sightCount").replace("{n}", sightings))}</a>` : ""}</div></div>`;
+}
 
 async function viewMine() {
   const [cases, msgs] = await Promise.all([store.myCases(), store.myMessages()]);
@@ -1175,8 +1333,9 @@ async function viewMine() {
   app.innerHTML = `
   <h1>${esc(t("mineTitle"))}</h1>
   <p class="ai-status busy" id="healChip" hidden>${spinner()}${esc(t("aiHealing"))}</p>
-  ${news.msgs || news.posts ? `<button type="button" class="match-banner" id="newsBanner">${icon("sparkle")}<span>${esc(t("newsLine").replace("{m}", news.msgs).replace("{p}", news.posts))}</span></button>` : ""}
-  <div class="grid" id="mineGrid" style="margin-top:14px">${cases.map(cardHtml).join("") || emptyHtml(t("mineEmpty"), "#report-lost", t("iLost"), "lost")}</div>
+  ${news.msgs || news.posts || news.sightings ? `<button type="button" class="match-banner" id="newsBanner">${icon("sparkle")}<span>${esc(t("newsLine").replace("{m}", news.msgs).replace("{p}", news.posts))}${news.sightings ? " " + esc(t("newsSightings").replace("{s}", news.sightings)) : ""}</span></button>` : ""}
+  <div class="grid" id="mineGrid" style="margin-top:14px">${cases.map(c => mineItem(c, (news.sightsByCase || {})[c.id] || 0)).join("") ||
+    `<div class="empty" id="mineEmpty">${icon("paw")}<p>${esc(t("mineEmpty"))}</p><div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap"><a class="btn lost" href="#report-lost">${esc(t("iLost"))}</a><a class="btn found" href="#report-found">${esc(t("iFound"))}</a></div></div>`}</div>
   <div class="section-head"><h2>${esc(t("inbox"))}</h2></div>
   <div class="list" id="inbox"><p class="notice" id="msgSafety">${icon("shield")} ${esc(t("msgSafety"))}</p>${msgs.length ? msgs.map(m => {
     const fromMe = m.from_id === store.uid, c = known[m.case_id];
@@ -1184,6 +1343,8 @@ async function viewMine() {
     return `<div class="msg ${fromMe ? "mine" : ""}"><div class="who">${esc(fromMe ? t("you") : t("visitor") + " " + shortId(m.from_id))} · ${esc((m.created_at || "").slice(0, 16).replace("T", " "))}
       · ${esc(t("aboutCase"))} ${c ? `<a href="#case-${esc(c.id)}">${esc(titleOf(c))}</a>` : ""}</div>
       ${!fromMe && mentionsMoney(m.body) ? `<span class="pill lost money-warn">${esc(t("moneyWarn"))}</span>` : ""}
+      ${!fromMe && asksForCode(m.body) ? `<span class="pill lost code-warn">${esc(t("codeWarn"))}</span>` : ""}
+      ${!fromMe && redFlag(m.body) ? `<span class="pill lost red-warn">${esc(t("redWarn"))}</span>` : ""}
       <p dir="auto" style="margin:.3em 0; white-space:pre-wrap">${esc(m.body)}</p>
       ${!fromMe ? `<details><summary>${esc(t("reply"))}</summary><div class="stack"><textarea data-reply="${esc(m.id)}" maxlength="1000" aria-label="${esc(t("reply"))}"></textarea>
       <button class="btn sm primary" type="button" data-send="${esc(m.id)}" data-case="${esc(m.case_id)}" data-to="${esc(otherParty)}">${esc(t("sendMsg"))}</button></div></details>
@@ -1214,6 +1375,8 @@ async function viewMine() {
   lang = saved || ((navigator.language || "").toLowerCase().startsWith("ar") ? "ar" : "en");
   try { store = await openStore(cfg); }
   catch (e) { console.error(e); app.innerHTML = `<p class="err">${esc(STRINGS[lang].errSave)}</p>`; return; }
+  initMore({ store: () => store, lang: () => lang, app, cfg, toast, requireAccount, needLogin, errMsg, route, mentionsMoney, asksForCode, get help() { return help; } });
+  help = mountHelp({ getLang: () => lang, cfg });
   // Back from Google: continue to the consent step (new users) or to the page they wanted.
   if (store.justSignedIn) {
     let dest = "#consent";
