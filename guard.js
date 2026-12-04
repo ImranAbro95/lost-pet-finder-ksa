@@ -1,13 +1,16 @@
 // Abuse protection shared by the site and the demo store.
 // The database enforces the same rules (supabase/schema.sql, section 10); these checks just give a friendly message first.
 
-export const LIMITS = { posts: 5, messages: 40, flags: 10 }; // per person, per 24 hours
+export const LIMITS = { posts: 5, messages: 40, flags: 10, sightings: 10, toOnePerson: 10 }; // per person, per 24 hours
+// Also: deleting a post does not give its place back (a daily creation counter, B20261124143046), at most toOnePerson
+// messages a day to the same person, and the same message text cannot be sent twice within 10 minutes.
 
 // True when a public text contains something that looks like a phone number:
 // a Saudi mobile (05xxxxxxxx, 5xxxxxxxx, +9665…, 009665…), a landline (011…), or an international number (+… / 00…).
 // Dates, times, rewards and 15-digit microchip numbers are allowed (lesson L002).
-// Tricks that are understood: Arabic-Indic, Persian and full-width digits; invisible (zero-width) characters;
-// spaces, dots, dashes, brackets, _ / , * # – — between digits; number words in English and Arabic
+// Tricks that are understood: styled, circled, superscript and full-width digits (Unicode NFKC); Arabic-Indic and Persian
+// digits; every invisible format character (zero-width, LRM/RLM, soft hyphen, word joiner, BOM); all Unicode dashes;
+// spaces, dots, dashes, brackets, _ / , * # ~ | : ; + between digits; number words in English and Arabic
 // ("zero five five…", "صفر خمسة خمسة…"); and the letters O and l/I used for 0 and 1 next to digits.
 // The same rules are in supabase/schema.sql (public.has_phone); keep both in step.
 const NUM_WORDS = [
@@ -16,15 +19,14 @@ const NUM_WORDS = [
   ["سته|ست", "6"], ["سبعه|سبع", "7"], ["ثمانيه|ثماني|ثمان", "8"], ["تسعه|تسع", "9"]
 ];
 export function phoneText(text) {
-  let s = String(text).toLowerCase()
+  let s = String(text).normalize("NFKC").toLowerCase()
     .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6F0))
-    .replace(/[０-９]/g, d => String(d.charCodeAt(0) - 0xFF10))
-    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, "")
+    .replace(/\p{Cf}/gu, "").replace(/[\u2010-\u2015\u2212]/g, "-")
     .replace(/[إأآ]/g, "ا").replace(/ة/g, "ه");
   for (const [w, d] of NUM_WORDS) s = s.replace(new RegExp(`(^|[^a-z\u0600-\u06FF])(?:${w})(?=[^a-z\u0600-\u06FF]|$)`, "g"), `$1${d}`);
-  for (let prev = ""; prev !== s;) { prev = s; s = s.replace(/(\d)o|o(?=\d)/g, (m, a) => (a || "") + "0").replace(/(\d)[il|]|[il|](?=\d)/g, (m, a) => (a || "") + "1"); }
+  for (let prev = ""; prev !== s;) { prev = s; s = s.replace(/(\d)o|o(?=\d)/g, (m, a) => (a || "") + "0").replace(/(\d)[il]|[il](?=\d)/g, (m, a) => (a || "") + "1"); }
   s = s.replace(/(^|\D)\d{1,4}[\/.-]\d{1,2}[\/.-]\d{2,4}(?!\d)/g, "$1 date ").replace(/(^|\D)\d{1,2}:\d{2}(?!\d)/g, "$1 time "); // dates and times
-  return s.replace(/(\d)[\s.()_\/,*#–—-]+(?=\d)/g, "$1");
+  return s.replace(/(\d)[\s.()_\/,*#~|:;+-]+(?=\d)/g, "$1");
 }
 export function hasPhone(text) {
   if (!text) return false;
@@ -33,12 +35,14 @@ export function hasPhone(text) {
 
 export function limitError(what) { const e = new Error("rate_limit: " + what); e.code = "limit"; return e; }
 export function phoneError() { const e = new Error("phone_in_text"); e.code = "phone"; return e; }
+export function dupError() { const e = new Error("duplicate_message"); e.code = "dup"; return e; }
 
-// Turn a database or demo error into "limit", "phone" or null.
+// Turn a database or demo error into "limit", "phone", "dup" or null.
 export function errKind(e) {
   const m = String((e && (e.message || e.details || e.hint)) || "");
   if ((e && e.code === "limit") || m.includes("rate_limit")) return "limit";
   if ((e && e.code === "phone") || m.includes("phone_in_text")) return "phone";
+  if ((e && e.code === "dup") || m.includes("duplicate_message")) return "dup";
   return null;
 }
 
@@ -53,3 +57,62 @@ export function edgeDigits(text) {
   return [lead, trail].filter(Boolean).join(" ");
 }
 export const rowHasPhone = row => PUBLIC_TEXT_FIELDS.some(k => hasPhone(row[k])) || hasPhone(PUBLIC_TEXT_FIELDS.map(k => edgeDigits(row[k])).filter(Boolean).join(" "));
+
+// Post screening (B20261124143045): a post whose text seems to sell an animal, ask for payment, insult someone, claim to be
+// the site team, or carry social-media handles / emails is published "held for review": only its owner and moderators see
+// it until a moderator approves it. Small lists, Arabic and English in step. The same rules (same patterns) are in
+// supabase/schema.sql (public.screen_text); keep both in step. The Reward field is not screened ("1000 SAR" is fine).
+const W = w => `(^|[^a-z0-9_])(${w})([^a-z0-9_]|$)`;
+export const SCREEN_RULES = [
+  ["sale", W("for sale|on sale|selling|sell|price") + "|للبيع|بسعر|ابيع|نبيع|سعره|سعرها"],
+  ["payment", W("stc ?pay|urpay|iban|deposit|western union|moneygram|bank transfer|send money|transport fee|delivery fee|transfer fee")
+    + "|send [0-9]+ ?(sar|riyals?)|تحويل|حول ?[0-9]|رسوم|ايبان|عربون|حواله|ويسترن"],
+  ["insult", W("stupid|idiot|moron|fuck|fucking|shit|bitch|bastard|asshole") + "|حقير|غبي|تافه|يا حمار|يا كلب|يلعن|ملعون"],
+  ["impersonation", W("admin|administrator|moderator|official|verified|support team") + "|اداره|مشرف|رسمي|الدعم"],
+  ["contact", "[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}|(^|[^a-z0-9_])@[a-z0-9_.]{3,}|(t\\.me|wa\\.me|instagram\\.com|snapchat\\.com|tiktok\\.com)/"
+    + "|" + W("snap|snapchat|insta|instagram|tiktok|telegram") + "|سناب|انستا|انستقرام|تيك ?توك|تليجرام|تلقرام|تلغرام"]
+];
+export const SCREEN_FIELDS = ["pet_name", "breed", "colors", "eye_color", "markings", "description", "district"];
+export function screenText(text) {
+  if (!text) return null;
+  const s = String(text).normalize("NFKC").toLowerCase()
+    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6F0))
+    .replace(/\p{Cf}/gu, "").replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
+    .replace(/not for sale|ليس للبيع|مو للبيع|غير للبيع/g, " ");
+  for (const [reason, re] of SCREEN_RULES) if (new RegExp(re).test(s)) return reason;
+  return null;
+}
+export const screenRow = row => screenText(SCREEN_FIELDS.map(k => row[k] || "").join(" | "));
+
+// v1.18 (Pet care, Adoption, Vets & health): everything on these pages is free. Text that mentions money, payment, a deposit,
+// shipping, delivery, a courier, a "rehoming fee" or insurance, or names a wild / exotic animal, is HELD for a moderator
+// (held_for = 'payment' or 'wild'); then the v1.17 screening above runs as well. Small lists, Arabic and English in step.
+// The same patterns are in supabase/schema.sql (public.screen_more); keep both in step.
+// Arabic words may carry a prefix (و ب ف ل, ال) and a short ending (ه ات ين ان); letters are normalised first.
+const AW = w => `(^|[^ء-ي])(و|ب|ف|ل)?(ال)?(${w})(ه|ات|ين|ان)?([^ء-ي]|$)`;
+export const MORE_RULES = [
+  ["wild", W("lions?|lioness|tigers?|cheetahs?|leopards?|panthers?|jaguars?|pumas?|lynx|caracals?|monkeys?|apes?|baboons?|chimps?|chimpanzees?|gorillas?|falcons?|hawks?|eagles?|owls?|vultures?|snakes?|pythons?|cobras?|vipers?|foxes|fox|wolf|wolves|bears?|hyenas?|crocodiles?|alligators?|turtles?|tortoises?|lizards?|iguanas?|chameleons?|scorpions?|tarantulas?|deer|gazelles?|oryx|ibex")
+    + "|" + AW("اسد|اسود الغاب|لبوه|نمر|نمور|شيتا|ببر|وشق|قرد|قرود|سعدان|بابون|شمبانزي|غوريلا|صقر|صقور|شاهين|نسر|نسور|عقاب|بوم|ثعبان|ثعابين|افعي|افاعي|كوبرا|ثعلب|ثعالب|ذئب|ذياب|دب|دببه|ضبع|تمساح|تماسيح|سلحفاه|سلاحف|سحليه|ورل|ضب|حرباء|عقرب|عقارب|غزال|غزلان|وعل")],
+  ["payment", W("money|cash|pay|paid|paying|payment|payments|price|prices|fee|fees|rehoming fee|deposit|deposits|shipping|ship|shipped|delivery|deliver|delivered|courier|couriers|cargo|insurance|insured|sar|riyals?|transfer|stc ?pay|iban")
+    + "|" + AW("فلوس|مبلغ|سعر|رسوم|رسم|عربون|دفع|ادفع|يدفع|تدفع|مدفوع|شحن|توصيل|مندوب|تامين|ريال|كاش|تحويل|حواله|ايبان")]
+];
+const screenNorm = text => String(text).normalize("NFKC").toLowerCase()
+  .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6F0))
+  .replace(/\p{Cf}/gu, "").replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+  .replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
+// "No fee" / "free of charge" / "بدون رسوم" say there is NO money involved, so they are set aside first (like "not for sale").
+export const MORE_FREE = "no (rehoming )?fees?|free of charge|without (any )?(fees?|payment|money)|no money|no payment|بدون (اي )?(رسوم|مقابل|فلوس|مبلغ)|لا يوجد رسوم|ما فيه رسوم";
+// Returns 'wild', 'payment', a v1.17 reason ('sale', 'insult', 'impersonation', 'contact'), or null.
+export function screenMore(text) {
+  if (!text || !String(text).trim()) return null;
+  const s = screenNorm(text).replace(new RegExp(MORE_FREE, "g"), " ");
+  for (const [reason, re] of MORE_RULES) if (new RegExp(re).test(s)) return reason;
+  return screenText(s);
+}
+// Phone numbers in any of these public texts (or split across them) are refused, as on posts.
+export const textsHavePhone = list => { const xs = list.filter(Boolean); return xs.some(hasPhone) || hasPhone(xs.map(edgeDigits).filter(Boolean).join(" ")); };
+// Fixed species for Pet care and Adoption (no "other"): cat, dog, pet bird, rabbit, small rodent (hamster / guinea pig).
+export const MORE_SPECIES = ["cat", "dog", "bird", "rabbit", "rodent"];
+// v1.18 limits (the database has the same numbers, schema.sql section 19).
+export const MORE_LIMITS = { careOpen: 3, careDays: 30, offersPerDay: 5, listingsPerMonth: 3, applicationsPerDay: 5, ratingsPerDay: 20, suggestionsPerDay: 5 };

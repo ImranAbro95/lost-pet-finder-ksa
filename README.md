@@ -58,8 +58,41 @@ The anon key is meant to be public; the rules in `schema.sql` protect the data. 
 - **Reports from visitors** ("Report this post") land in the `flags` table: Supabase → **Table Editor** → `flags`. Delete a bad post in the `cases` table.
 - **Photos**: the free plan holds 1 GB (several thousand photos; they are shrunk before upload). Photo files of deleted posts, photos taken off a post and uploads never published are removed automatically once a day (see "Photo clean-up").
 - **PDPL compliance**: read `compliance/launch-checklist.md` before launch. The `compliance` folder holds the records the law expects (processing record, retention, rights requests, breach runbook, transfer assessment).
-- **Spam limits (built in)**: each person can make 5 posts, send 40 messages and file 10 reports per 24 hours, and phone numbers typed into public text are refused (they must go in the WhatsApp field, which needs its own consent tick). The admin account is not limited. Change the numbers in section 10 of `schema.sql` and in `guard.js`.
+- **Spam limits (built in)**: each person can make 5 posts, send 40 messages (at most 10 to the same person, and never the same text twice within 10 minutes; care and adoption chats count too), file 10 reports and send 10 sightings per 24 hours; since v1.18 also 3 open care requests, 5 care offers and 5 adoption applications a day, 3 adoption listings a month, 20 ratings and 5 place suggestions a day; deleted posts and sightings still count (a daily counter on the profile, since v1.17). Phone numbers typed into public text are refused (they must go in the WhatsApp field, which needs its own consent tick). The admin account is not limited. Change the numbers in sections 10 and 18 of `schema.sql` and in `guard.js`.
+- **Held for review (v1.17)**: a post whose text seems to sell an animal, ask for payment, insult someone, claim to be the site team, or carry social-media handles or an email is saved but shown only to its owner and moderators. Moderators see it under **Moderation → Held for review** and choose **Approve and publish** or **Keep hidden**. The word lists are in `guard.js` (`SCREEN_RULES`) and `schema.sql` (`screen_text`); keep both the same.
 - **Spam**: if fake posts still appear, switch on CAPTCHA in Supabase → Authentication → Attack Protection (free with Cloudflare Turnstile).
+
+## Release v1.18 (2026-12-06): More – Pet care, Adopt, Vets & health, Help
+
+**Run this first, then upload the files:** Supabase → SQL Editor → New query → paste `supabase/migrations/20261206120000_v1_18_care_adoption_vets.sql` → **Run** (safe to run twice; no DROP). It adds the new tables, rules, limits and the daily job `lpf-more-retention`. `supabase/schema.sql` (section 19) holds the same changes for a fresh install. Then upload the changed site files (including the new `more.js`, `help.js`, `vets.json` and `scripts/vets-refresh.mjs`). Signed-in people are asked to accept the new privacy notice (version 2026-12-06).
+
+- **More** (5th tab on phones, a header link on computers): Pet care, Adopt, Vets & health, Help. The lost/found flow stays first. Everything is free; text that mentions money, payment, a deposit, shipping, delivery, a courier, a rehoming fee or insurance, or names a wild/exotic animal, is **held for review** (Moderation page). Animals: cat, dog, pet bird, rabbit, small rodent only.
+- **Pet care**: an owner asks (dates from today, at most 30 days, district only, never an address); neighbours tap "I can help" (5 a day); the owner accepts one and only then a private two-person chat opens (either may share a map pin). Meet-first checklist, "Mark as done" with an optional thank-you note (no star ratings of people). 3 open requests per person; requests close after their end date.
+- **Adopt** (free only): photos, age, sex, vaccinated/neutered, temperament, district; 3 listings a month; adopters apply (5 a day); the lister chooses one, a private chat opens, the others see "found a home"; handover checklist; "Mark as adopted". A listing that reuses another listing's photo is flagged for moderators; chats warn when someone refuses to meet or wants a courier.
+- **Vets & health**: places from `vets.json` (shipped empty) plus places people suggest (moderator approves), sorted by distance from "Use my location" (kept in the browser only) or a city; Directions and "Reviews on Google Maps" buttons; "Find vets near me on Google Maps / OpenStreetMap" always work. Ratings 1–5 stars with a 300-character comment, one per person per place. Emergency page (warning signs, call first, nearest 24-hour places, MEWA 939) and health tips, each with the medical note.
+- **Help**: a floating Help button on every page answers from `help.js` (about 60 questions, Arabic and English). Nothing is saved or sent; no AI service.
+
+### Refresh the vets list (once a month, about 2 minutes)
+
+On a computer with Node 18 or newer and internet, in the repository folder run:
+
+```
+node scripts/vets-refresh.mjs
+```
+
+It makes ONE request to the free Overpass API for Saudi Arabia (veterinary clinics, animal hospitals, pet shops) and writes `vets.json` next to `index.html` (it refuses to write more than 300 KB). Check the summary it prints, then commit `vets.json` to GitHub. `node scripts/vets-refresh.mjs --dry-run` only prints the summary. The data is © OpenStreetMap contributors (ODbL); the site shows that line wherever the places appear. The website itself never calls Overpass.
+
+- **Tested:** `bash tests/sql/run.sh supabase/schema.sql supabase/migrations/20261206120000_v1_18_care_adoption_vets.sql` (also on a v1.17 database: run the v1.17 schema, then the migration) and `node tests/qa.js`.
+
+## Release v1.17 (2026-12-05): sightings and safety
+
+**Run this first, then upload the files:** Supabase → SQL Editor → New query → paste `supabase/migrations/20261204120000_v1_17_sightings_and_safety.sql` → **Run** (safe to run twice; no DROP). The new site files read the new `held_for` column, so the database must be updated before the site. `supabase/schema.sql` (section 18) holds the same changes for a fresh install.
+
+- **"I saw this pet"**: on an open lost post, a signed-in visitor adds where and when they saw the pet, a short note and an optional map point. Only the sender, the post owner and moderators can read it; the owner sees it on the post and as a new item on the **My posts** badge, and can hide it; the sender can delete it. Up to 10 a day, no phone numbers, deleted with the post, with the sender's account, or after 365 days (daily job `lpf-sightings-retention`). Included in "Download my data".
+- **Held for review**, **flood limits** and **phone-filter bypasses** (NFKC, all invisible characters, Unicode dashes, `~ | : ; +` separators): see "Keeping it healthy".
+- **Privacy notice and terms** are version 2026-12-05 (sightings, daily counters, held posts): signed-in people are asked to accept again.
+- Also: Arabic wording for the demo example posts, better matching words (tests `tests/match-probes.js`, `tests/match-bench.js`), phone header short name, 44 px tap targets, My posts share/poster/reunited buttons, poster needs a photo, list counts in correct Arabic, "Clear search".
+- **Tested:** `bash tests/sql/run.sh supabase/schema.sql supabase/migrations/20261204120000_v1_17_sightings_and_safety.sql` and `node tests/qa.js`.
 
 ## Backups (encrypted database export)
 
@@ -100,6 +133,7 @@ Deleting a post (by its owner, a moderator, "Delete my account" or the daily ret
 | `supabase/functions/lpf-photo-cleanup/` | Daily removal of photo files that no post uses any more (Supabase Edge Function, see "Photo clean-up") |
 | `supabase/migrations/` | Each database change as its own file, applied once to the live project (`schema.sql` always holds the full current setup) |
 | `tests/qa.js`, `tests/sql/` | Automated checks: the whole site in a test browser, and the database rules on a local PostgreSQL (`bash tests/sql/run.sh supabase/schema.sql <migration>`) |
+| `tests/match-probes.js`, `tests/match-bench.js` | Matching word probes and the bench-v2 benchmark (invented data): `node tests/match-bench.js match.js` |
 | `scripts/db-backup.sh`, `scripts/db-restore.sh` | Encrypted database export and tested restore (see "Backups") |
 | `config.js` | Your Supabase keys and site address |
 | `guard.js` | Spam limits and the phone-number filter for public text |
@@ -133,4 +167,4 @@ The home page passes through `functions/_middleware.js`, so the same headers are
 ## Next features (planned)
 
 - Automatic search of other sites: paused by owner decision (2026-11-27) until a lawyer has looked at it. Each post offers free one-tap searches of Haraj, Instagram, X, Facebook, TikTok, Expatriates and Google instead.
-- Telegram bot alerts for new matches.
+- Telegram bot alerts for new matches (and for new sightings; v1.17 alerts are inside the site only).

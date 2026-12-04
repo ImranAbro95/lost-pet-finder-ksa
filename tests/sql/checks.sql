@@ -55,7 +55,11 @@ select t_ok('normal photo upload to own folder', $q$insert into storage.objects 
 select set_config('request.jwt.claim.sub','bbbbbbbb-0000-0000-0000-000000000002',false);
 select t_ok('visitor writes to post owner', $q$insert into public.messages (id,case_id,to_id,body) values ('22222222-0000-0000-0000-000000000001','11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-000000000001','I think I saw your cat')$q$);
 select t_no('message to an unrelated user refused', $q$insert into public.messages (case_id,to_id,body) values ('11111111-0000-0000-0000-000000000001','cccccccc-0000-0000-0000-000000000003','hello')$q$, 'row-level security');
-select t_ok('39 more messages (40 today)', $q$insert into public.messages (case_id,to_id,body,created_at) select '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-000000000001','again', now() - interval '2 days' from generate_series(1,39)$q$);
+-- v1.17: one person may send at most 10 messages a day to the same person and never the same text twice in 10 minutes,
+-- so the other 39 of today's 40 messages are written by a service job (no signed-in user) to reach the daily limit.
+reset role; select set_config('request.jwt.claim.sub','',false);
+select t_ok('39 more messages (40 today)', $q$insert into public.messages (case_id,from_id,to_id,body) select '11111111-0000-0000-0000-000000000001','bbbbbbbb-0000-0000-0000-000000000002','aaaaaaaa-0000-0000-0000-000000000001','again '||g from generate_series(1,39) g$q$);
+set role authenticated; select set_config('request.jwt.claim.sub','bbbbbbbb-0000-0000-0000-000000000002',false);
 select t_no('41st message in a day refused even when backdated', $q$insert into public.messages (case_id,to_id,body,created_at) values ('11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-000000000001','again', now() - interval '2 days')$q$, 'rate_limit');
 select t_ok('10 reports (10 today)', $q$insert into public.flags (case_id,reason,created_at) select '11111111-0000-0000-0000-000000000002','test', now() - interval '2 days' from generate_series(1,10)$q$);
 select t_no('11th report in a day refused even when backdated', $q$insert into public.flags (case_id,reason,created_at) values ('11111111-0000-0000-0000-000000000002','test', now() - interval '2 days')$q$, 'rate_limit');
@@ -235,4 +239,278 @@ select set_config('request.jwt.claim.sub','dddddddd-0000-0000-0000-000000000004'
 select t_true('moderator still reads all reports', $q$select count(distinct reporter_id) >= 2 from public.flags$q$);
 reset role; set role anon; select set_config('request.jwt.claim.sub','',false);
 select t_true('visitor reads no reports', $q$select count(*) = 0 from public.flags$q$);
+reset role;
+
+-- ===== v1.17 (schema.sql section 18): phone filter bypasses, posts held for review, flood limits, sightings
+reset role; select set_config('request.jwt.claim.sub','',false);
+-- people: P1 reposter, P2 and P3 post owners, S sender / sighting reporter
+insert into auth.users values ('71000000-0000-0000-0000-000000000001','p1@example.test'),('72000000-0000-0000-0000-000000000002','p2@example.test'),
+ ('73000000-0000-0000-0000-000000000003','p3@example.test'),('74000000-0000-0000-0000-000000000004','s@example.test');
+insert into public.profiles (user_id, privacy_version, accepted_at, is_adult) values ('71000000-0000-0000-0000-000000000001','2026-12-05',now(),true),
+ ('72000000-0000-0000-0000-000000000002','2026-12-05',now(),true),('73000000-0000-0000-0000-000000000003','2026-12-05',now(),true),('74000000-0000-0000-0000-000000000004','2026-12-05',now(),true);
+-- a) phone filter (B20261202092317)
+select t_true('phone filter blocks styled, circled and superscript digits, Unicode dashes, invisible marks and ~ | : ; + separators (12 cases)', $q$select bool_and(public.has_phone(x)) from unnest(array[
+  'call 055|123|4567','call 055~123~4567','call 055:123:4567','call 055;123;4567','call 055+123+4567',E'call 055\u2010123\u20114567',E'call 055\u2212123\u22124567',
+  E'call 055\u00AD123\u00AD4567',E'call 055\u200E123\u200F4567','call 𝟎𝟓𝟓𝟏𝟐𝟑𝟒𝟓𝟔𝟕','call ⓪⑤⑤①②③④⑤⑥⑦','call ⁰⁵⁵¹²³⁴⁵⁶⁷']) x$q$);
+select t_true('phone filter still allows dates, times, rewards, microchips and small numbers (11 cases, lesson L002)', $q$select not bool_or(public.has_phone(x)) from unnest(array[
+  'Seen 24/11/2026 10:30','born 12/05/2023','reward 1000 SAR','Reward 5,000 SAR','Microchip 900123456789012','Microchip ٩٠٠١٢٣٤٥٦٧٨٩٠١٢',
+  'lost on 2026-11-20 at 14:30','05/11/2026 10:30','Last seen near exit 5, around 11 pm','She is 5 years old and weighs 4 kg','lost 3 days ago near building 12, street 7']) x$q$);
+select t_true('older phone tricks are still caught', $q$select bool_and(public.has_phone(x)) from unnest(array['call 055 123 4567','call ٠٥٥١٢٣٤٥٦٧','call zero five five one two three four five six seven','call O55l234567',E'call 055\u200B123\u200B4567']) x$q$);
+-- b) screening (B20261124143045)
+select t_true('screening gives the right reason for selling, payment, insults, impersonation and contact handles (15 cases)', $q$select bool_and(public.screen_text(t) is not distinct from r) from (values
+  ('For sale: Persian kittens 500 SAR each','sale'),('للبيع قطط شيرازي بسعر ٥٠٠ ريال','sale'),('For sale: husky puppies 1500 SAR','sale'),
+  ('Send 300 SAR by STC Pay for transport first','payment'),('حوّل ٣٠٠ ريال رسوم توصيل قبل التسليم','payment'),('Deposit to IBAN SA00 ... before pickup','payment'),
+  ('stupid idiot','insult'),('يا حمار يا حقير','insult'),('Lost Pet Finder KSA Admin','impersonation'),('Official team. We verified this post','impersonation'),
+  ('فريق مفقودات الحيوانات الرسمي – إدارة الموقع','impersonation'),('snap: lostcat_riyadh','contact'),('t.me/lostcat','contact'),('instagram @lostcat_ksa','contact'),('lostcat@gmail.com','contact')) v(t, r)$q$);
+select t_true('screening leaves normal posts alone (reward, "not for sale", around the mosque)', $q$select bool_and(public.screen_text(t) is null) from unnest(array[
+  '1000 SAR','Reward for anyone who finds her','He is very friendly, not for sale','ضاع حول المسجد','سأدفع مكافأة لمن يجده','Very shy, answers to Milo']) t$q$);
+-- c) delete-and-repost still counts (B20261124143046)
+set role authenticated; select set_config('request.jwt.claim.sub','71000000-0000-0000-0000-000000000001',false);
+select t_ok('5 posts, then all 5 deleted', $q$insert into public.cases (kind,species,colors,city,event_date) select 'found','cat','grey','riyadh',current_date from generate_series(1,5);
+  delete from public.cases where owner_id = auth.uid()$q$);
+select t_no('6th post of the day refused although the first 5 were deleted', $q$insert into public.cases (kind,species,colors,city,event_date) values ('found','cat','grey','riyadh',current_date)$q$, 'rate_limit');
+select t_true('the daily counter keeps only a number and a date', $q$select posts_quota = 5 and quota_day = current_date from public.profiles where user_id = auth.uid()$q$);
+-- d) posts held for review
+select set_config('request.jwt.claim.sub','72000000-0000-0000-0000-000000000002',false);
+select t_ok('a "for sale" post is accepted', $q$insert into public.cases (id,kind,species,colors,city,event_date,description) values ('77777777-0000-0000-0000-000000000001','found','cat','white','riyadh',current_date,'For sale: Persian kittens 500 SAR each')$q$);
+select t_true('... and held for review with the reason', $q$select held_for = 'sale' from public.cases where id = '77777777-0000-0000-0000-000000000001'$q$);
+select t_ok('normal posts by the same person (reward 1000 SAR, "not for sale")', $q$insert into public.cases (id,kind,species,colors,city,event_date,description,reward) values
+  ('77777777-0000-0000-0000-000000000002','found','cat','grey','riyadh',current_date,'He is very friendly, not for sale',null),
+  ('77777777-0000-0000-0000-000000000003','lost','dog','brown','riyadh',current_date,'Reward for anyone who finds her','1000 SAR')$q$);
+select t_true('normal posts are not held', $q$select bool_and(held_for is null) from public.cases where id in ('77777777-0000-0000-0000-000000000002','77777777-0000-0000-0000-000000000003')$q$);
+select t_ok('owner tries to release the held post', $q$update public.cases set held_for = null where id = '77777777-0000-0000-0000-000000000001'$q$);
+select t_ok('owner edits the held post to a clean text', $q$update public.cases set description = 'Friendly cat' where id = '77777777-0000-0000-0000-000000000001'$q$);
+select t_true('the owner cannot release a held post (only a moderator can)', $q$select held_for = 'sale' from public.cases where id = '77777777-0000-0000-0000-000000000001'$q$);
+select t_true('the owner still sees their held post', $q$select count(*) = 1 from public.cases where id = '77777777-0000-0000-0000-000000000001'$q$);
+select set_config('request.jwt.claim.sub','74000000-0000-0000-0000-000000000004',false);
+select t_true('another signed-in person cannot see a held post', $q$select count(*) = 0 from public.cases where id = '77777777-0000-0000-0000-000000000001'$q$);
+select t_no('nobody can message about a held post', $q$insert into public.messages (case_id,to_id,body) values ('77777777-0000-0000-0000-000000000001','72000000-0000-0000-0000-000000000002','Is it still for sale?')$q$, 'row-level security');
+reset role; set role anon; select set_config('request.jwt.claim.sub','',false);
+select t_true('a visitor cannot see a held post', $q$select count(*) = 0 from public.cases where id = '77777777-0000-0000-0000-000000000001'$q$);
+reset role; set role authenticated; select set_config('request.jwt.claim.sub','dddddddd-0000-0000-0000-000000000004',false);
+select t_true('a moderator sees held posts', $q$select count(*) = 1 from public.cases where held_for is not null and id = '77777777-0000-0000-0000-000000000001'$q$);
+select t_ok('moderator approves the held post', $q$update public.cases set held_for = null where id = '77777777-0000-0000-0000-000000000001'$q$);
+select set_config('request.jwt.claim.sub','74000000-0000-0000-0000-000000000004',false);
+select t_true('an approved post is public', $q$select count(*) = 1 from public.cases where id = '77777777-0000-0000-0000-000000000001'$q$);
+select set_config('request.jwt.claim.sub','72000000-0000-0000-0000-000000000002',false);
+select t_ok('owner edits an approved post into "For sale: husky puppies 1500 SAR"', $q$update public.cases set description = 'For sale: husky puppies 1500 SAR' where id = '77777777-0000-0000-0000-000000000002'$q$);
+select t_true('editing a post into a sale is held again', $q$select held_for = 'sale' from public.cases where id = '77777777-0000-0000-0000-000000000002'$q$);
+select set_config('request.jwt.claim.sub','dddddddd-0000-0000-0000-000000000004',false);
+select t_ok('moderator chooses "Keep hidden"', $q$update public.cases set status = 'hidden' where id = '77777777-0000-0000-0000-000000000002'$q$);
+select t_true('the removal log names the screening reason', $q$select reason = 'held for review: sale' from public.moderation_log where case_id = '77777777-0000-0000-0000-000000000002' order by id desc limit 1$q$);
+-- e) message flood limits
+select set_config('request.jwt.claim.sub','73000000-0000-0000-0000-000000000003',false);
+select t_ok('P3 posts a lost dog', $q$insert into public.cases (id,kind,species,colors,city,event_date) values ('77777777-0000-0000-0000-000000000004','lost','dog','black','jeddah',current_date)$q$);
+select set_config('request.jwt.claim.sub','74000000-0000-0000-0000-000000000004',false);
+select t_ok('10 different messages to the same owner', $q$insert into public.messages (case_id,to_id,body) select '77777777-0000-0000-0000-000000000003','72000000-0000-0000-0000-000000000002','message '||g from generate_series(1,10) g$q$);
+select t_no('11th message to the same owner in a day refused', $q$insert into public.messages (case_id,to_id,body) values ('77777777-0000-0000-0000-000000000003','72000000-0000-0000-0000-000000000002','message 11')$q$, 'rate_limit');
+select t_ok('a message to another owner is still allowed', $q$insert into public.messages (case_id,to_id,body) values ('77777777-0000-0000-0000-000000000004','73000000-0000-0000-0000-000000000003','I have your cat. Pay 500 SAR or never see it again.')$q$);
+select t_no('the same text again within 10 minutes is refused', $q$insert into public.messages (case_id,to_id,body) values ('77777777-0000-0000-0000-000000000004','73000000-0000-0000-0000-000000000003','I have your cat. Pay 500 SAR or never see it again.')$q$, 'duplicate_message');
+-- f) sightings (B005)
+select t_ok('a signed-in person adds a sighting to an open lost post', $q$insert into public.sightings (id,case_id,area,seen_at,note,lat,lng) values
+  ('78000000-0000-0000-0000-000000000001','77777777-0000-0000-0000-000000000004','Al Rawdah, near the park', now() - interval '2 hours','Black dog with a red collar, walking north',21.56,39.15)$q$);
+select t_no('a sighting on a found post is refused', $q$insert into public.sightings (case_id,area,seen_at) values ('77777777-0000-0000-0000-000000000001','Hittin', now())$q$, 'row-level security');
+select t_no('a sighting on a held or hidden post is refused', $q$insert into public.sightings (case_id,area,seen_at) values ('77777777-0000-0000-0000-000000000002','Hittin', now())$q$, 'row-level security');
+select t_no('a phone number in the note is refused', $q$insert into public.sightings (case_id,area,seen_at,note) values ('77777777-0000-0000-0000-000000000004','Al Rawdah', now(),'call me 055|123|4567')$q$, 'phone_in_text');
+select t_no('a sighting in the future is refused', $q$insert into public.sightings (case_id,area,seen_at) values ('77777777-0000-0000-0000-000000000004','Al Rawdah', now() + interval '2 days')$q$, 'bad_time');
+select t_no('a sighting for someone else is refused', $q$insert into public.sightings (case_id,reporter_id,area,seen_at) values ('77777777-0000-0000-0000-000000000004','71000000-0000-0000-0000-000000000001','Al Rawdah', now())$q$, 'row-level security');
+select set_config('request.jwt.claim.sub','73000000-0000-0000-0000-000000000003',false);
+select t_no('the owner cannot add a sighting to their own post', $q$insert into public.sightings (case_id,area,seen_at) values ('77777777-0000-0000-0000-000000000004','Home', now())$q$, 'row-level security');
+select t_true('the post owner reads the sighting', $q$select count(*) = 1 and bool_and(note like 'Black dog%') from public.sightings where case_id = '77777777-0000-0000-0000-000000000004'$q$);
+select t_ok('the post owner hides it', $q$update public.sightings set hidden = true where id = '78000000-0000-0000-0000-000000000001'$q$);
+select t_true('hidden', $q$select hidden from public.sightings where id = '78000000-0000-0000-0000-000000000001'$q$);
+select t_no('the post owner cannot change what was reported', $q$update public.sightings set note = 'changed' where id = '78000000-0000-0000-0000-000000000001'$q$, 'only hide');
+select t_true('the post owner cannot delete someone else''s sighting (rows unchanged)', $q$with d as (delete from public.sightings where id = '78000000-0000-0000-0000-000000000001' returning 1) select count(*) = 0 from d$q$);
+select set_config('request.jwt.claim.sub','72000000-0000-0000-0000-000000000002',false);
+select t_true('another signed-in person reads no sightings', $q$select count(*) = 0 from public.sightings$q$);
+reset role; set role anon; select set_config('request.jwt.claim.sub','',false);
+select t_true('a visitor reads no sightings', $q$select count(*) = 0 from public.sightings$q$);
+reset role; set role authenticated; select set_config('request.jwt.claim.sub','dddddddd-0000-0000-0000-000000000004',false);
+select t_true('a moderator reads sightings', $q$select count(*) >= 1 from public.sightings$q$);
+select set_config('request.jwt.claim.sub','74000000-0000-0000-0000-000000000004',false);
+select t_true('the sender reads their sighting (for "Download my data") and cannot unhide it', $q$with u as (update public.sightings set hidden = false where id = '78000000-0000-0000-0000-000000000001' returning 1)
+  select (select count(*) from u) = 0 and (select count(*) = 1 from public.sightings where reporter_id = auth.uid())$q$);
+select t_true('the sender deletes their sighting', $q$with d as (delete from public.sightings where id = '78000000-0000-0000-0000-000000000001' returning 1) select count(*) = 1 from d$q$);
+select t_ok('9 more sightings (10 today, one of them deleted)', $q$insert into public.sightings (case_id,area,seen_at) select '77777777-0000-0000-0000-000000000004','Area '||g, now() - interval '1 hour' from generate_series(1,9) g$q$);
+select t_no('11th sighting of the day refused although one was deleted', $q$insert into public.sightings (case_id,area,seen_at) values ('77777777-0000-0000-0000-000000000004','Area 10', now())$q$, 'rate_limit');
+reset role; select set_config('request.jwt.claim.sub','',false);
+select t_true('sightings are deleted with the post', $q$delete from public.cases where id = '77777777-0000-0000-0000-000000000004'; select count(*) = 0 from public.sightings where case_id = '77777777-0000-0000-0000-000000000004'$q$);
+select t_true('sightings are deleted with the sender''s account', $q$insert into public.cases (id,owner_id,kind,species,colors,city,event_date) values ('77777777-0000-0000-0000-000000000005','73000000-0000-0000-0000-000000000003','lost','cat','white','riyadh',current_date);
+  insert into public.sightings (case_id,reporter_id,area,seen_at) values ('77777777-0000-0000-0000-000000000005','74000000-0000-0000-0000-000000000004','Olaya', now());
+  delete from auth.users where id = '74000000-0000-0000-0000-000000000004'; select count(*) = 0 from public.sightings where reporter_id = '74000000-0000-0000-0000-000000000004'$q$);
+select t_true('sightings are removed after 365 days by a daily job', $q$select count(*) = 1 and bool_and(schedule = '37 3 * * *' and command like '%delete from public.sightings where created_at < now() - interval ''365 days''%') from cron.job where jobname = 'lpf-sightings-retention'$q$);
+reset role;
+
+-- ===== v1.18 (schema.sql section 19): Pet care, Adoption, Vets & health
+reset role; select set_config('request.jwt.claim.sub','',false);
+-- people: O owner, H helper, J second helper, Z stranger (M = moderator dddd...)
+insert into auth.users values ('81000000-0000-0000-0000-000000000001','o@example.test'),('82000000-0000-0000-0000-000000000002','h@example.test'),
+ ('83000000-0000-0000-0000-000000000003','j@example.test'),('84000000-0000-0000-0000-000000000004','z@example.test');
+insert into public.profiles (user_id, privacy_version, accepted_at, is_adult) values ('81000000-0000-0000-0000-000000000001','2026-12-06',now(),true),
+ ('82000000-0000-0000-0000-000000000002','2026-12-06',now(),true),('83000000-0000-0000-0000-000000000003','2026-12-06',now(),true),('84000000-0000-0000-0000-000000000004','2026-12-06',now(),true);
+select t_true('v1.18 screening: money, payment, deposit, shipping, delivery, courier, rehoming fee, insurance (EN + AR) are held as payment (12 cases)', $q$select bool_and(public.screen_more(t) = 'payment') from unnest(array[
+  'Rehoming fee 200 SAR','Small deposit to hold him','Shipping available to Dammam','Delivery by courier only','I will pay you','Pet insurance included',
+  'رسوم التبني ٢٠٠ ريال','عربون بسيط','ممكن الشحن لجدة','التوصيل عن طريق مندوب','تأمين صحي للقطة','ادفع ٥٠ ريال']) t$q$);
+select t_true('v1.18 screening: wild and exotic animals are held as wild (10 cases, EN + AR)', $q$select bool_and(public.screen_more(t) = 'wild') from unnest(array[
+  'Baby lion cub needs a home','Pet monkey, very funny','Falcon for adoption','Corn snake, calm','Fox kit found','شبل أسد صغير','قرد صغير للتبني','صقر حر جميل','ثعبان أليف','سلحفاة برية']) t$q$);
+select t_true('v1.18 screening leaves normal free text alone ("no fee", feeding, rabbits, hamsters, Arabic)', $q$select bool_and(public.screen_more(t) is null) from unnest(array[
+  'Free to a good home, no rehoming fee','Feeding twice a day, play time','Lovely rabbit, very calm','Two hamsters with their cage','قطة هادئة تحب اللعب','بدون رسوم، لبيت محب']) t$q$);
+select t_true('v1.18 screening still catches the v1.17 reasons (sale, contact, insult)', $q$select public.screen_more('For sale: kittens') = 'sale' and public.screen_more('snap: cats_ksa') = 'contact' and public.screen_more('stupid idiot') = 'insult'$q$);
+-- Pet care
+set role authenticated; select set_config('request.jwt.claim.sub','81000000-0000-0000-0000-000000000001',false);
+select t_no('care request needs the acknowledgements', $q$insert into public.care_requests (species,start_date,end_date,city,district,needs) values ('cat',current_date,current_date+3,'riyadh','Hittin','Feed twice a day')$q$, 'acks');
+select t_no('care request cannot start in the past', $q$insert into public.care_requests (species,start_date,end_date,city,district,needs,acks) values ('cat',current_date-1,current_date+3,'riyadh','Hittin','Feed twice a day',true)$q$, 'bad_dates');
+select t_no('care request of more than 30 days refused', $q$insert into public.care_requests (species,start_date,end_date,city,district,needs,acks) values ('cat',current_date,current_date+31,'riyadh','Hittin','Feed twice a day',true)$q$, 'bad_dates');
+select t_no('care request species is a fixed list (no "other", no lion)', $q$insert into public.care_requests (species,start_date,end_date,city,district,needs,acks) values ('other',current_date,current_date+3,'riyadh','Hittin','Feed',true)$q$, 'species');
+select t_no('phone number in the care needs refused', $q$insert into public.care_requests (species,start_date,end_date,city,district,needs,acks) values ('cat',current_date,current_date+3,'riyadh','Hittin','call 055|123|4567',true)$q$, 'phone_in_text');
+select t_ok('owner asks for cat sitting (3 days, district only)', $q$insert into public.care_requests (id,species,start_date,end_date,city,district,needs,acks) values ('91000000-0000-0000-0000-000000000001','cat',current_date+1,current_date+4,'riyadh','Hittin','Feed twice a day, clean the litter',true)$q$);
+select t_ok('a request that mentions payment is accepted ...', $q$insert into public.care_requests (id,species,start_date,end_date,city,district,needs,acks) values ('91000000-0000-0000-0000-000000000002','dog',current_date,current_date+2,'riyadh','Olaya','I will pay 100 SAR a day',true)$q$);
+select t_true('... and held for review as payment', $q$select held_for = 'payment' from public.care_requests where id = '91000000-0000-0000-0000-000000000002'$q$);
+select t_ok('a request naming a wild animal is accepted ...', $q$insert into public.care_requests (id,species,start_date,end_date,city,district,needs,acks) values ('91000000-0000-0000-0000-000000000003','bird',current_date,current_date+2,'riyadh','Olaya','My falcon needs feeding',true)$q$);
+select t_true('... and held for review as wild', $q$select held_for = 'wild' from public.care_requests where id = '91000000-0000-0000-0000-000000000003'$q$);
+select t_no('4th open care request refused (3 open at most)', $q$insert into public.care_requests (species,start_date,end_date,city,district,needs,acks) values ('cat',current_date,current_date+2,'riyadh','Olaya','Water the cat',true)$q$, 'rate_limit');
+select t_no('owner cannot edit a request directly (only the buttons)', $q$update public.care_requests set status = 'matched' where id = '91000000-0000-0000-0000-000000000001' returning 1/0$q$, 'division by zero|row-level security');
+select t_no('owner cannot offer help on their own request', $q$insert into public.care_offers (request_id,note,acks) values ('91000000-0000-0000-0000-000000000001','I can help',true)$q$, 'own request');
+reset role; set role anon; select set_config('request.jwt.claim.sub','',false);
+select t_true('a visitor sees the open request, without any address column', $q$select count(*) = 1 from public.care_requests where id = '91000000-0000-0000-0000-000000000001'$q$);
+select t_true('a visitor does not see held requests', $q$select count(*) = 0 from public.care_requests where held_for is not null$q$);
+select t_true('care requests have no address or exact-location column', $q$select not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'care_requests' and column_name in ('address','lat','lng','street','building'))$q$);
+reset role; set role authenticated; select set_config('request.jwt.claim.sub','82000000-0000-0000-0000-000000000002',false);
+select t_no('an offer needs the acknowledgements', $q$insert into public.care_offers (request_id,note) values ('91000000-0000-0000-0000-000000000001','I live nearby, happy to help')$q$, 'acks');
+select t_no('an offer on a held request is refused', $q$insert into public.care_offers (request_id,note,acks) values ('91000000-0000-0000-0000-000000000002','I can help',true)$q$, 'not open');
+select t_ok('a neighbour offers help', $q$insert into public.care_offers (id,request_id,note,acks) values ('92000000-0000-0000-0000-000000000001','91000000-0000-0000-0000-000000000001','I live nearby and had cats for years',true)$q$);
+select t_true('a neighbour cannot read the owner''s held request', $q$select count(*) = 0 from public.care_requests where id = '91000000-0000-0000-0000-000000000002'$q$);
+select set_config('request.jwt.claim.sub','83000000-0000-0000-0000-000000000003',false);
+select t_ok('a second neighbour offers help, mentioning payment (held)', $q$insert into public.care_offers (id,request_id,note,acks) values ('92000000-0000-0000-0000-000000000002','91000000-0000-0000-0000-000000000001','I can do it for 50 SAR a day',true)$q$);
+select t_true('the money offer is held', $q$select held_for = 'payment' from public.care_offers where id = '92000000-0000-0000-0000-000000000002'$q$);
+reset role; select set_config('request.jwt.claim.sub','',false);
+insert into public.care_requests (id,owner_id,species,start_date,end_date,city,district,needs,acks) select ('93000000-0000-0000-0000-00000000000'||g)::uuid,'84000000-0000-0000-0000-000000000004','cat',current_date,current_date+1,'jeddah','Al Rawdah','Feed the cat '||g,true from generate_series(1,6) g;
+set role authenticated; select set_config('request.jwt.claim.sub','82000000-0000-0000-0000-000000000002',false);
+select t_ok('4 more offers by H (5 today)', $q$insert into public.care_offers (request_id,note,acks) select ('93000000-0000-0000-0000-00000000000'||g)::uuid,'Happy to help',true from generate_series(1,4) g$q$);
+select t_no('6th offer of the day refused', $q$insert into public.care_offers (request_id,note,acks) values ('93000000-0000-0000-0000-000000000005','Happy to help',true)$q$, 'rate_limit');
+select set_config('request.jwt.claim.sub','81000000-0000-0000-0000-000000000001',false);
+select t_true('the owner sees the clean offer but not the held one', $q$select count(*) = 1 from public.care_offers where request_id = '91000000-0000-0000-0000-000000000001'$q$);
+select t_no('no chat before an offer is accepted', $q$insert into public.pair_messages (care_id,to_id,body) values ('91000000-0000-0000-0000-000000000001','82000000-0000-0000-0000-000000000002','Hello')$q$, 'row-level security');
+select set_config('request.jwt.claim.sub','84000000-0000-0000-0000-000000000004',false);
+select t_no('a stranger cannot accept an offer on someone else''s request', $q$select public.accept_care_offer('92000000-0000-0000-0000-000000000001')$q$, 'not your request');
+select set_config('request.jwt.claim.sub','81000000-0000-0000-0000-000000000001',false);
+select t_ok('the owner accepts ONE offer', $q$select public.accept_care_offer('92000000-0000-0000-0000-000000000001')$q$);
+select t_true('request matched, the offer accepted', $q$select (select status from public.care_requests where id = '91000000-0000-0000-0000-000000000001') = 'matched' and (select status from public.care_offers where id = '92000000-0000-0000-0000-000000000001') = 'accepted'$q$);
+select t_no('a second offer cannot be accepted', $q$select public.accept_care_offer('92000000-0000-0000-0000-000000000002')$q$, 'already accepted');
+select t_ok('the owner opens the chat and shares a map pin', $q$insert into public.pair_messages (care_id,to_id,body,lat,lng) values ('91000000-0000-0000-0000-000000000001','82000000-0000-0000-0000-000000000002','Meet at the park gate first',24.76,46.60)$q$);
+select t_no('the owner cannot write to the other neighbour about it', $q$insert into public.pair_messages (care_id,to_id,body) values ('91000000-0000-0000-0000-000000000001','83000000-0000-0000-0000-000000000003','Hello')$q$, 'row-level security');
+select set_config('request.jwt.claim.sub','82000000-0000-0000-0000-000000000002',false);
+select t_true('the accepted helper reads the request and the chat with the pin', $q$select (select count(*) from public.care_requests where id = '91000000-0000-0000-0000-000000000001') = 1 and (select count(*) = 1 and bool_and(lat = 24.76) from public.pair_messages where care_id = '91000000-0000-0000-0000-000000000001')$q$);
+select t_ok('the helper replies', $q$insert into public.pair_messages (id,care_id,to_id,body) values ('94000000-0000-0000-0000-000000000001','91000000-0000-0000-0000-000000000001','81000000-0000-0000-0000-000000000001','See you there at 5')$q$);
+select t_no('the same chat text twice within 10 minutes refused', $q$insert into public.pair_messages (care_id,to_id,body) values ('91000000-0000-0000-0000-000000000001','81000000-0000-0000-0000-000000000001','See you there at 5')$q$, 'duplicate_message');
+select set_config('request.jwt.claim.sub','83000000-0000-0000-0000-000000000003',false);
+select t_true('the neighbour who was not chosen sees no chat and no longer sees the request', $q$select (select count(*) from public.pair_messages) = 0 and (select count(*) from public.care_requests where id = '91000000-0000-0000-0000-000000000001') = 0$q$);
+select t_no('a person who did not receive a chat message cannot report it', $q$insert into public.item_reports (item_kind,item_id,reason) values ('chat','94000000-0000-0000-0000-000000000001','spam')$q$, 'only messages you received');
+reset role; set role anon; select set_config('request.jwt.claim.sub','',false);
+select t_true('a visitor sees no chats and the matched request is no longer public', $q$select (select count(*) from public.pair_messages) = 0 and (select count(*) from public.care_requests where id = '91000000-0000-0000-0000-000000000001') = 0$q$);
+reset role; set role authenticated; select set_config('request.jwt.claim.sub','81000000-0000-0000-0000-000000000001',false);
+select t_ok('the owner reports a chat message they received', $q$insert into public.item_reports (item_kind,item_id,reason) values ('chat','94000000-0000-0000-0000-000000000001','test report')$q$);
+select t_ok('the owner marks it done with a thank-you note', $q$select public.finish_care('91000000-0000-0000-0000-000000000001', true, 'Thank you so much!')$q$);
+select t_true('done, with the closing date set (retention clock)', $q$select status = 'done' and closed_at is not null and thank_note = 'Thank you so much!' from public.care_requests where id = '91000000-0000-0000-0000-000000000001'$q$);
+select set_config('request.jwt.claim.sub','dddddddd-0000-0000-0000-000000000004',false);
+select t_true('a moderator sees held care requests and offers', $q$select (select count(*) from public.care_requests where held_for is not null) = 2 and (select count(*) from public.care_offers where held_for is not null) = 1$q$);
+select t_true('a moderator reads a reported chat message only', $q$select count(*) = 1 and bool_and(id = '94000000-0000-0000-0000-000000000001') from public.pair_messages$q$);
+select t_ok('a moderator approves a held request', $q$update public.care_requests set held_for = null where id = '91000000-0000-0000-0000-000000000003'$q$);
+-- Adoption
+select set_config('request.jwt.claim.sub','81000000-0000-0000-0000-000000000001',false);
+select t_no('a listing needs the acknowledgements', $q$insert into public.adoption_listings (species,temperament,city,district) values ('cat','Calm','riyadh','Hittin')$q$, 'acks');
+select t_ok('owner lists a cat for free adoption with an own-bucket photo', $q$insert into public.adoption_listings (id,species,pet_name,temperament,city,district,acks,photos,photo_hashes) values ('95000000-0000-0000-0000-000000000001','cat','Simba','Calm and friendly','riyadh','Hittin',true,
+  array['https://bpgplywscvfwfqdhwgfk.supabase.co/storage/v1/object/public/pet-photos/81000000-0000-0000-0000-000000000001/a1.jpg'],array['ffee00112233aabb'])$q$);
+select t_no('a listing photo outside the own folder is refused', $q$insert into public.adoption_listings (species,temperament,city,district,acks,photos) values ('cat','Calm','riyadh','Hittin',true,array['https://evil.example/x.jpg'])$q$, 'bad_photo_url');
+select t_ok('a listing asking for a rehoming fee and delivery is accepted ...', $q$insert into public.adoption_listings (id,species,temperament,city,district,acks) values ('95000000-0000-0000-0000-000000000002','dog','Rehoming fee 300 SAR, delivery possible','riyadh','Olaya',true)$q$);
+select t_true('... and held for review', $q$select held_for = 'payment' from public.adoption_listings where id = '95000000-0000-0000-0000-000000000002'$q$);
+select t_ok('3rd listing this month (a monkey: held as wild)', $q$insert into public.adoption_listings (id,species,temperament,city,district,acks) values ('95000000-0000-0000-0000-000000000003','rodent','Baby monkey, very playful','riyadh','Olaya',true)$q$);
+select t_true('the monkey listing is held as wild', $q$select held_for = 'wild' from public.adoption_listings where id = '95000000-0000-0000-0000-000000000003'$q$);
+select t_ok('the lister deletes the held listings', $q$delete from public.adoption_listings where id in ('95000000-0000-0000-0000-000000000002','95000000-0000-0000-0000-000000000003')$q$);
+select t_no('4th listing in a month refused, deleted ones count', $q$insert into public.adoption_listings (species,temperament,city,district,acks) values ('cat','Calm','riyadh','Hittin',true)$q$, 'rate_limit');
+select set_config('request.jwt.claim.sub','84000000-0000-0000-0000-000000000004',false);
+select t_ok('another person lists a pet using the same photo fingerprint', $q$insert into public.adoption_listings (id,species,temperament,city,district,acks,photo_hashes) values ('95000000-0000-0000-0000-000000000004','cat','Sweet kitten','jeddah','Al Rawdah',true,array['ffee00112233aabb'])$q$);
+select t_true('the reused photo is flagged for moderators', $q$select photo_reused from public.adoption_listings where id = '95000000-0000-0000-0000-000000000004'$q$);
+select t_true('a listing with a new photo is not flagged', $q$select not photo_reused from public.adoption_listings where id = '95000000-0000-0000-0000-000000000001'$q$);
+select set_config('request.jwt.claim.sub','81000000-0000-0000-0000-000000000001',false);
+select t_no('the lister cannot apply for their own pet', $q$insert into public.adoption_applications (listing_id,home_type,acks) values ('95000000-0000-0000-0000-000000000001','house',true)$q$, 'own listing');
+select set_config('request.jwt.claim.sub','82000000-0000-0000-0000-000000000002',false);
+select t_no('an application needs the acknowledgements', $q$insert into public.adoption_applications (listing_id,home_type) values ('95000000-0000-0000-0000-000000000001','house')$q$, 'acks');
+select t_ok('H applies (apartment, no other pets, experience)', $q$insert into public.adoption_applications (id,listing_id,home_type,other_pets,experience,acks) values ('96000000-0000-0000-0000-000000000001','95000000-0000-0000-0000-000000000001','apartment','none','Grew up with cats',true)$q$);
+select set_config('request.jwt.claim.sub','83000000-0000-0000-0000-000000000003',false);
+select t_ok('J applies too', $q$insert into public.adoption_applications (id,listing_id,home_type,acks) values ('96000000-0000-0000-0000-000000000002','95000000-0000-0000-0000-000000000001','house',true)$q$);
+select t_true('an applicant sees only their own application', $q$select count(*) = 1 from public.adoption_applications$q$);
+reset role; select set_config('request.jwt.claim.sub','',false);
+insert into public.adoption_listings (id,owner_id,species,temperament,city,district,acks) select ('97000000-0000-0000-0000-00000000000'||g)::uuid,'84000000-0000-0000-0000-000000000004','cat','Calm '||g,'jeddah','Al Rawdah',true from generate_series(1,6) g;
+set role authenticated; select set_config('request.jwt.claim.sub','83000000-0000-0000-0000-000000000003',false);
+select t_ok('J applies 4 more times (5 today)', $q$insert into public.adoption_applications (listing_id,home_type,acks) select ('97000000-0000-0000-0000-00000000000'||g)::uuid,'house',true from generate_series(1,4) g$q$);
+select t_no('6th application of the day refused', $q$insert into public.adoption_applications (listing_id,home_type,acks) values ('97000000-0000-0000-0000-000000000005','house',true)$q$, 'rate_limit');
+select set_config('request.jwt.claim.sub','81000000-0000-0000-0000-000000000001',false);
+select t_true('the lister reads both applications', $q$select count(*) = 2 from public.adoption_applications where listing_id = '95000000-0000-0000-0000-000000000001'$q$);
+select t_ok('the lister chooses ONE applicant', $q$select public.choose_adopter('96000000-0000-0000-0000-000000000001')$q$);
+select t_true('chosen / not chosen ("found a home") and the listing is matched', $q$select (select status from public.adoption_applications where id = '96000000-0000-0000-0000-000000000001') = 'chosen' and (select status from public.adoption_applications where id = '96000000-0000-0000-0000-000000000002') = 'not_chosen' and (select status from public.adoption_listings where id = '95000000-0000-0000-0000-000000000001') = 'matched'$q$);
+select t_ok('the lister writes to the chosen adopter', $q$insert into public.pair_messages (adoption_id,to_id,body) values ('95000000-0000-0000-0000-000000000001','82000000-0000-0000-0000-000000000002','Come and meet Simba on Friday')$q$);
+select t_no('the lister cannot write to the applicant who was not chosen', $q$insert into public.pair_messages (adoption_id,to_id,body) values ('95000000-0000-0000-0000-000000000001','83000000-0000-0000-0000-000000000003','Hi')$q$, 'row-level security');
+select set_config('request.jwt.claim.sub','83000000-0000-0000-0000-000000000003',false);
+select t_true('the applicant who was not chosen still sees the listing status ("found a home") but no chat', $q$select (select status from public.adoption_listings where id = '95000000-0000-0000-0000-000000000001') = 'matched' and (select count(*) from public.pair_messages) = 0$q$);
+select set_config('request.jwt.claim.sub','81000000-0000-0000-0000-000000000001',false);
+select t_ok('the lister marks the pet adopted', $q$select public.finish_adoption('95000000-0000-0000-0000-000000000001', true)$q$);
+select t_true('adopted, with the closing date set', $q$select status = 'adopted' and closed_at is not null from public.adoption_listings where id = '95000000-0000-0000-0000-000000000001'$q$);
+select set_config('request.jwt.claim.sub','dddddddd-0000-0000-0000-000000000004',false);
+select t_true('a moderator sees the photo-reuse flag', $q$select count(*) = 1 from public.adoption_listings where photo_reused$q$);
+-- Vets & health
+select set_config('request.jwt.claim.sub','82000000-0000-0000-0000-000000000002',false);
+select t_ok('a signed-in person suggests a clinic (clinic phone allowed in the phone field)', $q$insert into public.vet_places (id,name,type,city,district,lat,lng,phone,status) values ('98000000-0000-0000-0000-000000000001','Example Vet Clinic','vet','riyadh','Hittin',24.76,46.60,'011 000 0000','approved')$q$);
+select t_true('a suggestion always waits for a moderator', $q$select status = 'pending' from public.vet_places where id = '98000000-0000-0000-0000-000000000001'$q$);
+select t_no('a phone number in the clinic name is refused', $q$insert into public.vet_places (name,type,city,lat,lng) values ('Vet 0551234567','vet','riyadh',24.7,46.6)$q$, 'phone_in_text');
+select set_config('request.jwt.claim.sub','84000000-0000-0000-0000-000000000004',false);
+select t_true('others do not see a suggestion before approval', $q$select count(*) = 0 from public.vet_places$q$);
+select set_config('request.jwt.claim.sub','dddddddd-0000-0000-0000-000000000004',false);
+select t_ok('a moderator approves the suggestion', $q$update public.vet_places set status = 'approved' where id = '98000000-0000-0000-0000-000000000001'$q$);
+reset role; set role anon; select set_config('request.jwt.claim.sub','',false);
+select t_true('an approved place is public', $q$select count(*) = 1 from public.vet_places where id = '98000000-0000-0000-0000-000000000001'$q$);
+reset role; set role authenticated; select set_config('request.jwt.claim.sub','84000000-0000-0000-0000-000000000004',false);
+select t_no('a rating of 6 stars refused', $q$insert into public.vet_ratings (place_id,stars) values ('osm-node-1',6)$q$, 'stars');
+select t_ok('a person rates a place 4 stars with a comment', $q$insert into public.vet_ratings (place_id,stars,comment) values ('osm-node-1',4,'Kind staff, clean clinic')$q$);
+select t_no('a second rating by the same person for the same place refused (one per person)', $q$insert into public.vet_ratings (place_id,stars) values ('osm-node-1',2)$q$, 'duplicate key|unique');
+select t_ok('changing your own rating is allowed', $q$insert into public.vet_ratings (place_id,stars,comment) values ('osm-node-1',5,'Even better the second time') on conflict (place_id,user_id) do update set stars = excluded.stars, comment = excluded.comment$q$);
+select t_true('still one rating, now 5 stars', $q$select count(*) = 1 and bool_and(stars = 5) from public.vet_ratings where place_id = 'osm-node-1'$q$);
+select t_no('a phone number in a rating comment refused', $q$update public.vet_ratings set comment = 'call 055 123 4567' where place_id = 'osm-node-1'$q$, 'phone_in_text');
+select set_config('request.jwt.claim.sub','83000000-0000-0000-0000-000000000003',false);
+select t_ok('an abusive comment with a money request is saved ...', $q$insert into public.vet_ratings (place_id,stars,comment) values ('osm-node-1',1,'Stupid idiots, they took my money')$q$);
+select t_true('... held, and seen only by its writer', $q$select count(*) = 2 and count(*) filter (where held_for is not null) = 1 from public.vet_ratings where place_id = 'osm-node-1'$q$);
+select t_no('nobody can change someone else''s rating', $q$update public.vet_ratings set stars = 1 where user_id = '84000000-0000-0000-0000-000000000004' returning 1/0$q$, 'division by zero|row-level security');
+reset role; set role anon; select set_config('request.jwt.claim.sub','',false);
+select t_true('a visitor sees only ratings that are not held', $q$select count(*) = 1 from public.vet_ratings where place_id = 'osm-node-1'$q$);
+-- Reports, export, deletion, retention
+reset role; set role authenticated; select set_config('request.jwt.claim.sub','84000000-0000-0000-0000-000000000004',false);
+select t_ok('reporting a rating', $q$insert into public.item_reports (item_kind,item_id,reason) values ('rating','x','Fake review')$q$);
+select t_true('the reporter reads their own report, not others''', $q$select count(*) = 1 from public.item_reports$q$);
+reset role; select set_config('request.jwt.claim.sub','',false);
+select t_true('item reports count with post reports (10 a day together)', $q$insert into public.flags (case_id, reporter_id, reason) select '11111111-0000-0000-0000-000000000002','84000000-0000-0000-0000-000000000004','x' from generate_series(1,9); select true$q$);
+set role authenticated; select set_config('request.jwt.claim.sub','84000000-0000-0000-0000-000000000004',false);
+select t_no('11th report of the day (post + item reports) refused', $q$insert into public.item_reports (item_kind,item_id,reason) values ('rating','y','Fake')$q$, 'rate_limit');
+select set_config('request.jwt.claim.sub','82000000-0000-0000-0000-000000000002',false);
+select t_true('"Download my data" can read my care offers, applications, chats, suggestions and ratings', $q$select (select count(*) from public.care_offers where helper_id = auth.uid()) >= 1 and (select count(*) from public.adoption_applications where applicant_id = auth.uid()) = 1
+  and (select count(*) from public.pair_messages) >= 2 and (select count(*) from public.vet_places where suggested_by = auth.uid()) = 1$q$);
+select t_ok('H deletes their account', $q$select public.delete_my_account()$q$);
+reset role; select set_config('request.jwt.claim.sub','',false);
+select t_true('account deletion removes offers, applications and chats; an approved place stays without the person', $q$select (select count(*) from public.care_offers where helper_id = '82000000-0000-0000-0000-000000000002') = 0
+  and (select count(*) from public.adoption_applications where applicant_id = '82000000-0000-0000-0000-000000000002') = 0
+  and (select count(*) from public.pair_messages where from_id = '82000000-0000-0000-0000-000000000002' or to_id = '82000000-0000-0000-0000-000000000002') = 0
+  and (select suggested_by is null from public.vet_places where id = '98000000-0000-0000-0000-000000000001')$q$);
+select t_true('retention job: requests close after their end date; closed items deleted 365 days after closing; chats and reports after 365 days', $q$select count(*) = 1 and bool_and(schedule = '57 3 * * *'
+  and command like '%end_date < current_date%' and command like '%care_requests where status in (''done'',''closed'',''hidden'') and closed_at < now() - interval ''365 days''%'
+  and command like '%adoption_listings where status in (''adopted'',''closed'',''hidden'') and closed_at < now() - interval ''365 days''%'
+  and command like '%pair_messages where created_at < now() - interval ''365 days''%' and command like '%item_reports where created_at%') from cron.job where jobname = 'lpf-more-retention'$q$);
+select t_true('the retention job closes a request after its end date and deletes it 365 days after closing', $q$update public.care_requests set start_date = current_date - 10, end_date = current_date - 5 where id = '93000000-0000-0000-0000-000000000006';
+  update public.care_requests set status = 'closed' where status in ('open','matched') and end_date < current_date;
+  update public.care_requests set closed_at = now() - interval '366 days' where id = '93000000-0000-0000-0000-000000000006';
+  delete from public.care_requests where status in ('done','closed','hidden') and closed_at < now() - interval '365 days';
+  select not exists (select 1 from public.care_requests where id = '93000000-0000-0000-0000-000000000006')$q$);
+select t_true('adoption photos are kept by the photo clean-up while a listing uses them', $q$update public.lpf_settings set value = (now() - interval '1 hour')::text where key = 'photo_cleanup_last';
+  insert into storage.objects (bucket_id, name, created_at) values ('pet-photos','81000000-0000-0000-0000-000000000001/a1.jpg', now() - interval '5 days');
+  set local role service_role; select not exists (select 1 from public.photo_cleanup_batch(1000) p where p = '81000000-0000-0000-0000-000000000001/a1.jpg')$q$);
+reset role;
+select t_true('deleting a listing queues its photo files', $q$delete from public.adoption_listings where id = '95000000-0000-0000-0000-000000000001'; select exists (select 1 from public.photo_removals where path = '81000000-0000-0000-0000-000000000001/a1.jpg')$q$);
 reset role;
