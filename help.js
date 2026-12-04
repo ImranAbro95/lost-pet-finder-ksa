@@ -11,7 +11,7 @@ const GO = {
   browseLost: ["#browse-lost", "See lost pets", "الحيوانات المفقودة"], browseFound: ["#browse-found", "See found pets", "الحيوانات التي وُجدت"],
   poster: ["#poster", "Make a poster", "اصنع ملصقاً"], mine: ["#mine", "My posts", "منشوراتي"], account: ["#account", "My account", "حسابي"],
   privacy: ["#privacy", "Privacy notice", "إشعار الخصوصية"], terms: ["#terms", "Terms", "الشروط"], signin: ["#signin", "Sign in", "تسجيل الدخول"],
-  more: ["#more", "More", "المزيد"], care: ["#care", "Pet care", "رعاية الحيوانات"], careNew: ["#care-new", "Ask for pet care", "اطلب رعاية لحيوانك"],
+  more: ["#more", "Services", "الخدمات"], care: ["#care", "Pet care", "رعاية الحيوانات"], careNew: ["#care-new", "Ask for pet care", "اطلب رعاية لحيوانك"],
   adopt: ["#adopt", "Adopt", "التبني"], adoptNew: ["#adopt-new", "List a pet for adoption", "اعرض حيواناً للتبني"],
   vets: ["#vets", "Find a vet", "ابحث عن طبيب بيطري"], emergency: ["#emergency", "Pet emergency", "طوارئ الحيوانات"], tips: ["#tips", "Health tips", "نصائح صحية"],
   help: ["#help", "Help page", "صفحة المساعدة"]

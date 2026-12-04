@@ -351,9 +351,10 @@ export const RIYADH_DISTRICTS = [
   ["Al Mughrizat", "المغرزات"], ["Al Taawun", "التعاون"], ["Al Nafal", "النفل"], ["King Abdullah District", "حي الملك عبدالله"], ["Al Janadriyah", "الجنادرية"]
 ];
 
-// v1.18: "More" (Pet care, Adopt, Vets & health, Help). Same keys in both languages.
+// v1.18: "Services", formerly "More" (Pet care, Adopt, Vets & health, Help). Same keys in both languages.
 Object.assign(STRINGS.en, {
-  navMore: "More", moreTitle: "More", moreSub: "Free extras for pet owners: neighbours helping with pet care, free adoption, vets and health, and help.",
+  navMore: "Services", moreTitle: "Services", homeMoreTitle: "Care, adoption and vets", homeMoreSub: "Free for every pet owner: help from neighbours, a new home for a pet, and clinics near you.",
+  moreSub: "Free extras for pet owners: neighbours helping with pet care, free adoption, vets and health, and help.",
   moreFree: "Everything here is free. Never pay anyone through, or because of, this site.", emergencyBtn: "Pet emergency",
   careTitle: "Pet care", careSub: "Neighbours look after each other's pets, for free",
   adoptTitle: "Adopt", adoptSub: "Give a pet a new home or adopt one, free only",
@@ -461,7 +462,8 @@ Object.assign(STRINGS.en, {
   rk_care: "Care request", rk_offer: "Care offer", rk_adoption: "Adoption listing", rk_application: "Adoption application", rk_chat: "Chat message", rk_rating: "Rating", rk_vet_place: "Place"
 });
 Object.assign(STRINGS.ar, {
-  navMore: "المزيد", moreTitle: "المزيد", moreSub: "خدمات مجانية إضافية لأصحاب الحيوانات: رعاية بين الجيران، وتبنٍّ مجاني، وأطباء وصحة، ومساعدة.",
+  navMore: "الخدمات", moreTitle: "الخدمات", homeMoreTitle: "الرعاية والتبني والأطباء", homeMoreSub: "مجاناً لكل أصحاب الحيوانات: مساعدة من الجيران، وبيت جديد لحيوان، وعيادات قريبة منك.",
+  moreSub: "خدمات مجانية إضافية لأصحاب الحيوانات: رعاية بين الجيران، وتبنٍّ مجاني، وأطباء وصحة، ومساعدة.",
   moreFree: "كل شيء هنا مجاني. لا تدفع لأحد عبر هذا الموقع أو بسببه أبداً.", emergencyBtn: "طوارئ الحيوانات",
   careTitle: "رعاية الحيوانات", careSub: "الجيران يعتنون بحيوانات بعضهم مجاناً",
   adoptTitle: "التبني", adoptSub: "امنح حيواناً بيتاً جديداً أو تبنَّ واحداً، مجاناً فقط",
