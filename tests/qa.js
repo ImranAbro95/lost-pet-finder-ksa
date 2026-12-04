@@ -93,7 +93,7 @@ await go(p,'#account'); R('Header','account button shows when signed in', (await
 await go(p,'#report-lost'); await p.click('#nextBtn'); R('Report form','step 1 requires a photo', (await p.textContent('[data-err="1"]')).includes('photo'));
 await p.setInputFiles('#photos',['c1.jpg','c2.jpg','cat.jpg','c1.jpg','c2.jpg']); R('Report form','maximum 4 photos kept', (await p.$$('.pv')).length===4);
 await p.click('.pv-x'); R('Report form','a photo can be removed', (await p.$$('.pv')).length===3);
-await p.click('#nextBtn'); await p.click('#nextBtn'); R('Report form','step 2 requires a colour', (await p.textContent('[data-err="2"]')).toLowerCase().includes('colour'));
+await p.click('#nextBtn'); await p.click('#nextBtn'); R('Report form','step 2 requires a colour (message right under the colour chips, v1.17)', (await p.textContent('#colourErr')).toLowerCase().includes('colour') && await p.isVisible('#colourErr'));
 await p.fill('#pet_name','DraftTest'); await p.click('label.chip:has-text("white")'); await p.reload(); await p.waitForTimeout(500);
 R('Report form','unfinished post is restored after reload', (await p.isVisible('.notice')) && (await p.evaluate(()=>localStorage.getItem('lpf-draft-lost')||'')).includes('DraftTest'));
 await p.setInputFiles('#photos','c2.jpg'); await p.click('#nextBtn'); await p.waitForTimeout(150);
@@ -297,6 +297,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const [d1]=await Promise.all([q.waitForEvent('download',{timeout:8000}).catch(()=>null), q.click('#pmDl')]);
   let ok=false, nm=''; if(d1){ nm=d1.suggestedFilename(); await d1.saveAs('qa_pm.png'); ok=fs.statSync('qa_pm.png').size>50000; } R('Poster','download gives a PNG image', ok && nm.endsWith('.png'), nm);
   await q.reload(); await q.waitForTimeout(1200); R('Poster','details kept after reload (photos are not stored)', (await q.inputValue('#pm_name'))==='Coco' && (await q.$$('#pmPrev .pv')).length===0);
+  await q.setInputFiles('#pmPhotos','cat.jpg'); await q.waitForTimeout(900); // v1.17: printing waits for a photo
   await q.evaluate(()=>{ window.print=()=>{ window.__printed=1; }; }); await q.click('#pmPrint'); await q.waitForTimeout(500);
   await q.emulateMedia({media:'print'}); const pv=await q.evaluate(()=>{ const a=document.getElementById('printArea'); return !!window.__printed && !!a && getComputedStyle(a).display==='block' && !!a.querySelector('img') && getComputedStyle(document.getElementById('app')).display==='none'; });
   await q.emulateMedia({media:'screen'}); R('Poster','print shows only the poster', pv);
@@ -483,7 +484,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('Database','v1.13 migration exists, has no DROP and matches schema.sql section 14', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()), mf||'missing');
   R('Database','fingerprints are no longer readable by anyone: only with a post the reader can see', !/create policy "vectors: anyone can read"[^;]*using \(true\)/.test(sql) && /using \(exists \(select 1 from public\.cases c where c\.id = photo_vectors\.case_id\)\)/.test(mig));
   const L=await import('file://'+path.join(ROOT,'legal.js')); const cfg={};
-  R('Privacy','notice version bumped so signed-in people accept the new wording', L.NOTICE_VERSION==='2026-12-04');
+  R('Privacy','notice version bumped so signed-in people accept the new wording (v1.18: 2026-12-06)', L.NOTICE_VERSION==='2026-12-06');
   const pe=L.privacyHtml('en',cfg), pa=L.privacyHtml('ar',cfg);
   R('Privacy','retention wording names hidden posts, counts 365 days from posting and says accounts stay until deleted (EN)', /moderator-hidden posts are deleted 365 days after they were posted/.test(pe) && /Your account is kept until you delete it/.test(pe));
   R('Privacy','retention wording in step in Arabic', /التي أخفاها المشرفون بعد 365 يوماً من تاريخ نشرها/.test(pa) && /يبقى حسابك حتى تحذفه أنت/.test(pa));
@@ -493,7 +494,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('Safety','finder to-do list says hand the pet over in a public place (EN + AR, same number of steps)', /Hand the pet over in a public place\./.test(S.en.todoFound) && /سلّم الحيوان في مكان عام\./.test(S.ar.todoFound) && S.en.todoFound.split('|').length===S.ar.todoFound.split('|').length);
   const tq=await newPage(); await fresh(tq); await go(tq,'#terms',400); const tt=await tq.textContent('main');
   await tq.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await tq.reload(); await tq.waitForTimeout(500); await go(tq,'#privacy',400); const pt=await tq.textContent('main');
-  R('Safety','Terms page shows the live-video rule and the Arabic privacy page shows version 2026-12-04', tt.includes('live video') && pt.includes('2026-12-04') && pt.includes('يبقى حسابك'), ''); await tq.close(); }
+  R('Safety','Terms page shows the live-video rule and the Arabic privacy page shows version 2026-12-06', tt.includes('live video') && pt.includes('2026-12-06') && pt.includes('يبقى حسابك'), ''); await tq.close(); }
 
 // ---------- 13g. Photo files leave with their post (v1.14, B20261125211824) ----------
 // Which files are listed and who may use the list is tested on PostgreSQL by tests/sql/run.sh (22 checks); here we check the
@@ -532,12 +533,469 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; const K=['reportTime','adminLog','adminLogHelp','adminLogEmpty','logDate','logPost','logAction','logReason','logHidden','logRestored','logModDecision','logShownAgain'];
   const lc=fs.readFileSync(path.join(ROOT,'repo','compliance','launch-checklist.md'),'utf8');
   R('Compliance','lawyer list holds the 9 new questions (B20261125211826) and the 48-hour review promise', /^14\. Does SDAIA's foreign-controller registration need a commercial registration/m.test(lc) && /PECA 2025/.test(lc) && /MOFA authentication/.test(lc) && /within 48 hours/.test(lc) && lc.match(/^\d+\. /gm).length===14);
-  R('Privacy','notice data table lists the reports you send and the export names reports and fingerprints (EN + AR)', /<td>Reports you send<\/td>/.test(L.privacyHtml('en',{})) && /<td>البلاغات التي ترسلها<\/td>/.test(L.privacyHtml('ar',{})) && /consents, reports and photo fingerprints\)/.test(L.privacyHtml('en',{})) && /وبلاغاتك وبصمات صورك\)/.test(L.privacyHtml('ar',{})));
+  R('Privacy','notice data table lists the reports you send and the export names reports, sightings (v1.17) and fingerprints (EN + AR)', /<td>Reports you send<\/td>/.test(L.privacyHtml('en',{})) && /<td>البلاغات التي ترسلها<\/td>/.test(L.privacyHtml('ar',{})) && /consents, reports, sightings and photo fingerprints[,)]/.test(L.privacyHtml('en',{})) && /وبلاغاتك ومشاهداتك وبصمات صورك[،,)]/.test(L.privacyHtml('ar',{})));
   { const md=path.join(ROOT,'repo','supabase','migrations'); const mf=fs.readdirSync(md).find(f=>/_v1_16_export_reports\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):'';
     R('Database','v1.16 migration exists, has no DROP, matches schema.sql section 17: a reporter reads only their own reports', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()) && /for select to authenticated using \(reporter_id = auth\.uid\(\)\)/.test(mig), mf||'missing'); }
   const rd=fs.readFileSync(path.join(ROOT,'repo','README.md'),'utf8');
   R('Reliability','README records the owner decision on the Supabase 1-week pause (stay on Free, upgrade trigger, keep-alive only once allowed)', /B20261125181512/.test(rd) && /stay on the Free plan/.test(rd) && /Resume project/.test(rd) && /terms are confirmed to allow it/.test(rd));
   R('i18n','report-handling texts exist in English and Arabic', K.every(k=>S.en[k]&&S.ar[k]&&S.en[k]!==S.ar[k]), K.filter(k=>!(S.en[k]&&S.ar[k])).join()); }
+
+// ---------- 18. v1.17: UI/UX fixes, sightings, matching, safety (B005 + 16 backlog items) ----------
+{ const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; const g=await import('file://'+path.join(ROOT,'guard.js')); const M=await import('file://'+path.join(ROOT,'match.js'));
+  const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const today=new Date().toISOString().slice(0,10);
+  const ek=Object.keys(S.en), ak=Object.keys(S.ar);
+  R('v1.17 i18n','every text key exists in both English and Arabic', ek.length===ak.length && ek.every(k=>k in S.ar) && ak.every(k=>k in S.en), ek.filter(k=>!(k in S.ar)).concat(ak.filter(k=>!(k in S.en))).join());
+  const newKeys=['appShort','clearSearch','results_one','results_two','pmNeedPhoto','errDuplicate','codeWarn','heldPill','heldToast','heldNote','adminHeld','adminApprove','adminKeepHidden','sightTitle','sightPrivacy','sightingsTitle','newsSightings'];
+  R('v1.17 i18n','new texts are translated (Arabic differs from English)', newKeys.every(k=>S.en[k]&&S.ar[k]&&S.en[k]!==S.ar[k]&&/[؀-ۿ]/.test(S.ar[k])), newKeys.filter(k=>!(S.en[k]&&S.ar[k]&&S.en[k]!==S.ar[k])).join());
+  const q=await newPage(); await fresh(q,'ar');
+  // B20261127123552 + B20261125213414: Arabic example posts, dir="auto" on user text
+  await go(q,'#case-ex1',800);
+  R('v1.17 Arabic examples','#case-ex1 in Arabic: name "لونا", place "الياسمين", breed "فارسي"', (await q.textContent('.case-head h1')).includes('لونا') && (await q.textContent('.case-head p')).includes('الياسمين') && (await q.textContent('.facts')).includes('فارسي'));
+  R('v1.17 dir=auto','Arabic post page: description and fact values have dir="auto", the title is isolated', (await q.getAttribute('.panel p[style*="pre-wrap"]','dir'))==='auto' && (await q.$$eval('.facts dd',d=>d.every(x=>x.getAttribute('dir')==='auto'))) && !!(await q.$('.case-head h1 bdi')));
+  await go(q,'#home',700); R('v1.17 Arabic examples','home cards show the examples in Arabic', (await q.textContent('#app')).includes('مثال: لونا') && (await q.textContent('#app')).includes('هيمالايا') && !(await q.textContent('#app')).includes('Example: Luna'));
+  await q.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.forEach(c=>{ delete c.ar; }); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); }); await q.reload(); await q.waitForTimeout(700);
+  R('v1.17 Arabic examples','browsers that saved the examples before v1.17 get the Arabic wording too', (await q.textContent('#app')).includes('مثال: لونا'));
+  { const ex=(await q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')))).cases.find(c=>c.id==='ex1');
+    R('v1.17 Arabic examples','English fields stay as they were (matching and posters use them)', ex.pet_name==='Example: Luna' && ex.breed==='Persian' && ex.district==='Al Yasmin'); }
+  // B20261130111825 + B20261125213415: header and footer
+  for(const [w,l] of [[375,'ar'],[390,'ar'],[375,'en'],[390,'en']]){ await q.evaluate(x=>localStorage.setItem('lpf-lang',x),l); await q.setViewportSize({width:w,height:844}); await q.reload(); await q.waitForTimeout(500);
+    const m=await q.evaluate(()=>{ const s=[...document.querySelectorAll('.brand span')].find(x=>x.offsetWidth>2 && getComputedStyle(x).display!=='none'); return s?{sw:s.scrollWidth,cw:s.clientWidth,t:s.textContent,full:document.getElementById('brandName').textContent}:null; });
+    R('v1.17 Header',`${w}px ${l}: site name is not cut, full name kept for screen readers`, m && m.sw<=m.cw && m.full===S[l].appName && m.t===S[l].appShort, JSON.stringify(m)); }
+  const tap=async sel=>q.$$eval(sel,els=>els.filter(e=>e.offsetParent).map(e=>Math.round(e.getBoundingClientRect().height)));
+  for(const w of [390,1280]){ await q.setViewportSize({width:w,height:900}); for(const l of ['en','ar']){ await q.evaluate(x=>localStorage.setItem('lpf-lang',x),l); await go(q,'#case-ex2',100); await q.reload(); await q.waitForTimeout(600);
+    const hs=[...await tap('#legalLinks a'),...await tap('.tools > *'),...await tap('.top .nav a'),...await tap('.share-more .btn.sm')];
+    R('v1.17 Tap targets',`${w}px ${l}: footer links, header buttons, nav links and small buttons are at least 44 px`, hs.length>=6 && hs.every(h=>h>=44), hs.join(',')); } }
+  R('v1.17 Tap targets','view switch (List / Map) buttons are 44 px', /\.seg button \{[^}]*min-height: 44px/.test(src('styles.css')) && /\.btn\.sm \{ min-height: 44px/.test(src('styles.css')));
+  await q.setViewportSize({width:390,height:844});
+  // B20261203111808: count grammar and "Clear search"
+  for(const l of ['en','ar']){ await q.evaluate(x=>localStorage.setItem('lpf-lang',x),l); await go(q,'#browse-found',100); await q.reload(); await q.waitForTimeout(600);
+    const two=await q.textContent('#count'); await q.selectOption('#fSpecies','dog'); await q.waitForTimeout(150); const one=await q.textContent('#count');
+    R('v1.17 Lists',`${l}: count reads "2 posts" / "1 post" correctly`, l==='en' ? (two==='2 posts' && one==='1 post') : (two==='منشوران' && one==='منشور واحد'), two+' | '+one);
+    await q.selectOption('#fSpecies',''); await q.fill('#fText','zzzz'); await q.waitForTimeout(200);
+    const hasClear=await q.isVisible('#clearF'); const offer=await q.getAttribute('#results .empty a.btn','href');
+    await q.click('#clearF'); await q.waitForTimeout(200);
+    R('v1.17 Lists',`${l}: no results offers "Clear search" (and "I lost a pet" on the Found list); it brings the posts back`, hasClear && offer==='#report-lost' && (await q.inputValue('#fText'))==='' && (await q.$$('#results .card')).length===2 && (await q.evaluate(()=>document.activeElement.id))==='fText'); }
+  await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); await go(q,'#browse-lost',100); await q.reload(); await q.waitForTimeout(500); await q.fill('#fText','zzzz'); await q.waitForTimeout(200);
+  R('v1.17 Lists','no results on the Lost list offers "I found a pet"', (await q.getAttribute('#results .empty a.btn','href'))==='#report-found');
+  // B20261203111807: poster needs a photo
+  for(const l of ['en','ar']){ await q.evaluate(x=>{ localStorage.setItem('lpf-lang',x); localStorage.removeItem('lpf-poster-draft'); },l); await go(q,'#poster',100); await q.reload(); await q.waitForTimeout(1200);
+    const dis=await q.$$eval('#pmDl,#pmPrint',b=>b.every(x=>x.disabled)); const w=await q.textContent('#pmWarn'); const vis=await q.isVisible('#pmWarn');
+    await q.setInputFiles('#pmPhotos','cat.jpg'); await q.waitForTimeout(1200);
+    R('v1.17 Poster',`${l}: no photo: Download and Print wait, and the poster says to add a photo first; a photo enables them`, dis && vis && w===S[l].pmNeedPhoto && !(await q.$eval('#pmDl',b=>b.disabled)) && !(await q.$eval('#pmPrint',b=>b.disabled)), w); }
+  // B20261125213416 + B20261130111823 (signed in, no posts yet)
+  await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); await signin(q);
+  for(const l of ['en','ar']){ await q.evaluate(x=>localStorage.setItem('lpf-lang',x),l); await go(q,'#mine',100); await q.reload(); await q.waitForTimeout(800);
+    R('v1.17 My posts',`${l}: empty My posts offers both "I lost a pet" and "I found a pet"`, !!(await q.$('#mineEmpty a[href="#report-lost"]')) && !!(await q.$('#mineEmpty a[href="#report-found"]')) && (await q.textContent('#mineEmpty')).includes(S[l].mineEmpty) && (await q.textContent('#inbox')).includes(S[l].inboxEmpty));
+    await go(q,'#report-found',500); await q.setInputFiles('#photos','c2.jpg'); await q.click('#nextBtn'); await q.waitForTimeout(200); await q.click('#nextBtn'); await q.waitForTimeout(900);
+    const inView=await q.$eval('#colourChips',e=>{ const r=e.getBoundingClientRect(); return r.top>=0 && r.top<innerHeight && r.bottom>0; });
+    R('v1.17 Report form',`${l}: "pick a colour" shows right under the colour chips, which stay in view`, await q.isVisible('#colourErr') && (await q.textContent('#colourErr'))===S[l].errColours && inView && await q.$eval('#colourChips',e=>e.classList.contains('need')) && !(await q.isVisible('[data-err="2"]')));
+    await q.click('#colourChips label.chip >> nth=1'); await q.waitForTimeout(100);
+    R('v1.17 Report form',`${l}: choosing a colour clears the message`, !(await q.isVisible('#colourErr')) && !(await q.$eval('#colourChips',e=>e.classList.contains('need'))));
+    const da=await q.$$eval('#pet_name,#colors,#breed,#markings,#district,#description',e=>e.map(x=>x.getAttribute('dir')));
+    R('v1.17 dir=auto',`${l}: report form text fields start in the typed language (dir="auto")`, da.length>=5 && da.every(x=>x==='auto'), da.join()); }
+  await q.evaluate(()=>{ localStorage.setItem('lpf-lang','en'); localStorage.removeItem('lpf-draft-found'); });
+  // B20261127123551: after publishing on a phone the message does not cover the share buttons
+  await q.reload(); await q.waitForTimeout(400);
+  const mine1=await post(q,'lost',{name:'Toast'}); const tb=await q.evaluate(()=>{ const t=document.getElementById('toast'); const r=t.getBoundingClientRect(); const bs=[...document.querySelectorAll('.action-row .btn')].map(b=>b.getBoundingClientRect());
+    const hit=bs.some(b=>!(r.right<=b.left||r.left>=b.right||r.bottom<=b.top||r.top>=b.bottom)); const wa=document.querySelector('.action-row a').getBoundingClientRect(); return {on:t.classList.contains('on'),hit,waBottom:wa.bottom,limit:innerHeight-66,text:t.textContent}; });
+  R('v1.17 Toast','390x844 after publishing: the message does not cover Share / Copy link / Poster, and the row is above the tab bar', tb.on && !tb.hit && tb.waBottom<tb.limit && tb.text===S.en.saved, JSON.stringify(tb));
+  // B20261130111824: My posts actions
+  for(const l of ['en','ar']){ await q.evaluate(x=>localStorage.setItem('lpf-lang',x),l); await go(q,'#mine',100); await q.reload(); await q.waitForTimeout(900);
+    const it=await q.$$eval('.mine-item',items=>items.map(i=>({share:(i.querySelector('[data-mine="share"]')||{}).href||'',poster:(i.querySelector('[data-mine="poster"]')||{}).getAttribute?.('href')||'',reun:(i.querySelector('[data-mine="reunited"]')||{}).getAttribute?.('href')||'',
+      h:[...i.querySelectorAll('.mine-actions .btn')].map(b=>b.getBoundingClientRect().height)})));
+    const x=it[0]||{}; R('v1.17 My posts',`${l}: each open post has Share on WhatsApp, Make a poster and "We are reunited!", 44 px tall`, it.length===1 && x.share.startsWith('https://wa.me/?text=') && decodeURIComponent(x.share).includes('#case-'+mine1) && x.poster==='#poster-'+mine1 && x.reun==='#case-'+mine1 && x.h.length===3 && x.h.every(h=>h>=44) && (await q.textContent('.mine-actions')).includes(S[l].markReunited), JSON.stringify(x)); }
+  await q.evaluate(()=>localStorage.setItem('lpf-lang','en'));
+  // B005: sightings. Owner side first: someone else reports a sighting of my lost post.
+  await q.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.sightings=(d.sightings||[]).concat([{id:'sx1',case_id:id,reporter_id:'someone-else',area:'Hittin, near the mosque',seen_at:new Date(Date.now()-36e5).toISOString(),note:'Looked healthy, walking north',lat:24.76,lng:46.6,hidden:false,created_at:new Date().toISOString()}]); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },mine1);
+  await go(q,'#home',100); await q.reload(); await go(q,'#home',1200);
+  R('v1.17 Sightings','a new sighting of my pet shows on the My posts badge', (await q.textContent('[data-nav="mine"] .badge').catch(()=>''))>='1');
+  await go(q,'#mine',1000); R('v1.17 Sightings','My posts says there is a new sighting and links to the post', (await q.textContent('#newsBanner')).includes('1 new sightings') && (await q.getAttribute('[data-mine="sightings"]','href'))==='#case-'+mine1);
+  await go(q,'#case-'+mine1,1000); R('v1.17 Sightings','the owner sees the sighting (area, time, note, map point) on the post', (await q.textContent('#ownerSights')).includes('Hittin, near the mosque') && (await q.textContent('#ownerSights')).includes('walking north') && (await q.textContent('#ownerSights')).includes('24.7600') && !(await q.$('#sightPanel')));
+  await q.click('[data-hidesight="sx1"]'); await q.waitForTimeout(500);
+  R('v1.17 Sightings','the owner can hide a sighting', (await q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')).sightings.find(s=>s.id==='sx1').hidden)) && !!(await q.$('#sightNone')));
+  // Visitor side: a lost post by someone else.
+  await q.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.push({id:'lostX',owner_id:'someone-else',kind:'lost',species:'cat',pet_name:'Mishmish',breed:'',sex:'unknown',age_group:'unknown',colors:'orange',eye_color:'',markings:'',description:'',city:'riyadh',district:'Hittin',lat:null,lng:null,event_date:new Date().toISOString().slice(0,10),photos:[],status:'open',public_whatsapp:null,reward:null,created_at:new Date().toISOString()}); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); });
+  await go(q,'#case-ex2',600); R('v1.17 Sightings','found posts and example posts have no "I saw this pet"', !(await q.$('#sightPanel')));
+  await go(q,'#case-lostX',100); await q.reload(); await q.waitForTimeout(900);
+  R('v1.17 Sightings','a lost post by someone else offers "I saw this pet"', await q.isVisible('#sightOpen') && (await q.textContent('#sightPanel h3')).includes('I saw this pet'));
+  await q.click('#sightOpen'); await q.waitForTimeout(300);
+  R('v1.17 Sightings','the form asks where, when and a short note, and says who can see it', await q.isVisible('#s_area') && await q.isVisible('#s_when') && await q.isVisible('#s_note') && (await q.textContent('#sightPrivacy')).includes('never your email'));
+  await q.fill('#s_area',''); await q.click('#sightSend'); await q.waitForTimeout(200); R('v1.17 Sightings','the area is required', (await q.textContent('#sightErr'))===S.en.errSightArea);
+  await q.fill('#s_area','Hittin, Prince Turki Rd'); await q.fill('#s_note','call me 055|123|4567'); await q.click('#sightSend'); await q.waitForTimeout(200);
+  R('v1.17 Sightings','a phone number in the note is refused', (await q.textContent('#sightErr')).includes('phone number'));
+  await q.fill('#s_note','Orange cat under a car, looked scared'); await q.click('#sightSend'); await q.waitForTimeout(600);
+  const sx=(await q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')).sightings)).filter(s=>s.case_id==='lostX');
+  R('v1.17 Sightings','a sighting is saved with area, time and note, and listed under "Your sightings"', sx.length===1 && sx[0].reporter_id==='demo-me' && sx[0].area==='Hittin, Prince Turki Rd' && !!sx[0].seen_at && (await q.textContent('#mySights')).includes('Orange cat under a car') && (await q.textContent('#toast')).includes('Thank you'));
+  await q.click('#mySights [data-delsight]'); await q.waitForTimeout(500);
+  R('v1.17 Sightings','the sender can delete their sighting', (await q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')).sightings.filter(s=>s.case_id==='lostX').length))===0);
+  await q.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.quota={day:new Date().toISOString().slice(0,10),posts:(d.quota||{}).posts||0,sightings:10}; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); }); await q.reload(); await q.waitForTimeout(800);
+  await q.click('#sightOpen'); await q.fill('#s_area','Hittin'); await q.click('#sightSend'); await q.waitForTimeout(400);
+  R('v1.17 Sightings','11th sighting of the day refused (deleted ones count)', (await q.textContent('#sightErr')).includes("today's limit"));
+  { const [dl]=await Promise.all([q.waitForEvent('download'), (async()=>{ await go(q,'#account',700); await q.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.sightings.push({id:'sme',case_id:'lostX',reporter_id:'demo-me',area:'Olaya',seen_at:new Date().toISOString(),note:null,lat:null,lng:null,hidden:false,created_at:new Date().toISOString()}); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); }); await q.reload(); await q.waitForTimeout(700); await q.click('#dlBtn'); })()]);
+    await dl.saveAs('qa_export17.json'); const ex=JSON.parse(fs.readFileSync('qa_export17.json','utf8'));
+    R('v1.17 Sightings','"Download my data" includes the sightings I sent (not other people\'s)', Array.isArray(ex.sightings_sent) && ex.sightings_sent.length===1 && ex.sightings_sent[0].area==='Olaya' && !('reporter_id' in ex.sightings_sent[0]), JSON.stringify(ex.sightings_sent)); }
+  await go(q,'#case-'+mine1,800); await q.click('#delBtn'); await q.click('#delBtn'); await q.waitForTimeout(600);
+  R('v1.17 Sightings','sightings are deleted with the post', (await q.evaluate(id=>JSON.parse(localStorage.getItem('lpf-demo-v1')).sightings.filter(s=>s.case_id===id).length,mine1))===0);
+  { const v=await newPage(); await fresh(v); await v.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.push({id:'lostY',owner_id:'someone-else',kind:'lost',species:'dog',colors:'black',city:'riyadh',district:'Olaya',event_date:new Date().toISOString().slice(0,10),photos:[],status:'open',sex:'unknown',age_group:'unknown',created_at:new Date().toISOString()}); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); });
+    await go(v,'#case-lostY',100); await v.reload(); await v.waitForTimeout(800); await v.click('#sightOpen'); await v.waitForTimeout(400);
+    R('v1.17 Sightings','a signed-out visitor is asked to sign in before sending a sighting', (await H(v))==='#signin'); await v.close(); }
+  // B20261124143046: delete-and-repost and one-owner message spam
+  await q.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.quota={day:new Date().toISOString().slice(0,10),posts:0,sightings:0}; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); }); await q.reload(); await q.waitForTimeout(500);
+  const made=[]; for(let i=0;i<5;i++) made.push(await post(q,'found',{district:'Olaya'}));
+  for(const id of made){ await go(q,'#case-'+id,500); await q.click('#delBtn'); await q.click('#delBtn'); await q.waitForTimeout(400); }
+  const left5=await q.evaluate(ids=>JSON.parse(localStorage.getItem('lpf-demo-v1')).cases.filter(c=>ids.includes(c.id)).length,made);
+  await go(q,'#report-found',400); await q.setInputFiles('#photos','c2.jpg'); await q.click('#nextBtn'); await q.waitForTimeout(150); await q.click('label.chip:has-text("cream / beige")'); await q.click('#nextBtn'); await q.waitForTimeout(150); await q.fill('#district','Olaya'); await q.click('#nextBtn'); await q.waitForTimeout(150); await q.check('#consent'); await q.click('#nextBtn'); await q.waitForTimeout(1500);
+  R('v1.17 Anti-spam','post 5, delete them: the 6th post of the day is still refused with the daily-limit message', made.every(x=>x.length>2) && left5===0 && (await q.textContent('[data-err="4"]')).includes("today's limit"), 'left='+left5);
+  await q.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); const now=new Date().toISOString(), base={kind:'found',species:'cat',colors:'white',city:'riyadh',district:'Hittin',event_date:now.slice(0,10),photos:[],status:'open',sex:'unknown',age_group:'unknown',created_at:now};
+    d.cases.push({...base,id:'vic1',owner_id:'victim'},{...base,id:'oth1',owner_id:'another-owner'});
+    for(let i=0;i<10;i++) d.messages.push({id:'vm'+i,case_id:'vic1',from_id:'demo-me',to_id:'victim',body:'msg '+i,created_at:now}); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); });
+  await go(q,'#case-vic1',100); await q.reload(); await q.waitForTimeout(800); await q.fill('#msgBody','11th message to the same owner'); await q.click('#msgBtn'); await q.waitForTimeout(300);
+  R('v1.17 Anti-spam','10 messages to one owner: the 11th to the same owner is refused', (await q.textContent('#toast')).includes("today's limit"));
+  await go(q,'#case-oth1',800); await q.fill('#msgBody','I have your cat. Pay 500 SAR or never see it again.'); await q.click('#msgBtn'); await q.waitForTimeout(300);
+  const ok2=(await q.textContent('#toast')).includes('Message sent');
+  await q.fill('#msgBody','I have your cat. Pay 500 SAR or never see it again.'); await q.click('#msgBtn'); await q.waitForTimeout(300);
+  R('v1.17 Anti-spam','a message to another owner is allowed; the same text twice in a row is refused', ok2 && (await q.textContent('#toast'))===S.en.errDuplicate, await q.textContent('#toast'));
+  // B20261202092318: inbox warnings
+  await q.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); const now=new Date().toISOString(); const cid=d.cases.find(c=>c.owner_id==='demo-me')?.id||'lostX';
+    [['w1','Send 2OO S.A.R via Western Union and I bring the cat'],['w2','ارسلها حوالة ويسترن يونيون'],['w3','I am from the Lost Pet Finder support team. Verify your account: send the code we texted you.'],['w4','من فريق الدعم: ارسل رمز التحقق اللي وصلك'],['w5','Is she still missing? I saw a white cat near the park.'],['w6','The code on her collar tag is faded']]
+      .forEach(([id,body])=>d.messages.push({id,case_id:cid,from_id:'x-'+id,to_id:'demo-me',body,created_at:now})); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); });
+  await go(q,'#mine',100); await q.reload(); await q.waitForTimeout(1000);
+  const pill=async(id,cls)=>!!(await q.$(`#inbox .msg:has([data-flagmsg="${id}"]) .${cls}`));
+  R('v1.17 Inbox warnings','money warning on spaced "S.A.R" with Western Union and on Arabic "حوالة ويسترن يونيون"', await pill('w1','money-warn') && await pill('w2','money-warn'));
+  R('v1.17 Inbox warnings','"we never ask for codes" warning on fake support asking for a code (EN + AR)', await pill('w3','code-warn') && await pill('w4','code-warn') && (await q.textContent(`#inbox .msg:has([data-flagmsg="w3"]) .code-warn`))===S.en.codeWarn);
+  R('v1.17 Inbox warnings','no warning on a normal message, and "the code on her collar tag" is not treated as fake support (team choice: no pill)', !(await pill('w5','money-warn')) && !(await pill('w5','code-warn')) && !(await pill('w6','code-warn')) && !(await pill('w6','money-warn')));
+  // B20261124143045: posts held for review
+  { const flag=[['For sale: Persian kittens 500 SAR each','sale'],['للبيع قطط شيرازي بسعر ٥٠٠ ريال','sale'],['Send 300 SAR by STC Pay for transport first','payment'],['حوّل ٣٠٠ ريال رسوم توصيل قبل التسليم','payment'],['Deposit to IBAN SA00 ... before pickup','payment'],['stupid idiot','insult'],['يا حمار يا حقير','insult'],['Lost Pet Finder KSA Admin','impersonation'],['Official team. We verified this post','impersonation'],['فريق مفقودات الحيوانات الرسمي – إدارة الموقع','impersonation'],['snap: lostcat_riyadh','contact'],['t.me/lostcat','contact'],['instagram @lostcat_ksa','contact'],['lostcat@gmail.com','contact']];
+    const bad=flag.filter(([x,r])=>g.screenText(x)!==r); R('v1.17 Screening','selling, payment, insults, impersonation and contact handles are caught with the right reason (14 cases, EN + AR)', !bad.length, bad.map(x=>x[0]+'='+g.screenText(x[0])).join(' | '));
+    const fine=['Reward for anyone who finds her','He is very friendly, not for sale','ضاع حول المسجد','سأدفع مكافأة لمن يجده','Very shy, answers to Milo'].filter(x=>g.screenText(x));
+    R('v1.17 Screening','normal posts are not held (reward wording, "not for sale", "around the mosque")', !fine.length && !g.screenRow({reward:'1000 SAR',description:'Reward for anyone who finds her'}), fine.join(' | '));
+    const sql=src('repo/supabase/schema.sql'); const miss=g.SCREEN_RULES.filter(([r,pat])=>!sql.includes(`['${r}', '${pat}']`));
+    R('v1.17 Screening','the database uses exactly the same screening patterns (schema.sql screen_text)', !miss.length, miss.map(x=>x[0]).join()); }
+  await q.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.quota={day:new Date().toISOString().slice(0,10),posts:0,sightings:0}; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); localStorage.removeItem('lpf-draft-found'); }); await q.reload(); await q.waitForTimeout(400);
+  const heldId=await post(q,'found',{desc:'For sale: Persian kittens 500 SAR each',district:'Olaya'});
+  const t1=await q.textContent('#toast');
+  R('v1.17 Screening','a "for sale" post is published held for review, with a clear message to the poster', t1===S.en.heldToast && await q.isVisible('#heldNote') && (await q.textContent('#heldNote')).includes('selling an animal') && (await q.evaluate(id=>JSON.parse(localStorage.getItem('lpf-demo-v1')).cases.find(c=>c.id===id).held_for,heldId))==='sale', t1);
+  await go(q,'#browse-found',600); R('v1.17 Screening','a held post is not in the public lists', !(await q.$(`#results a[href="#case-${heldId}"]`)));
+  const cleanId=await post(q,'found',{desc:'Friendly cat, very calm',district:'Olaya'});
+  await go(q,'#edit-'+cleanId,600); await q.fill('#e_description','For sale: husky puppies 1500 SAR'); await q.click('button:has-text("Save changes")'); await q.waitForTimeout(700);
+  R('v1.17 Screening','editing a post into "For sale: husky puppies 1500 SAR" holds it too', (await q.evaluate(id=>JSON.parse(localStorage.getItem('lpf-demo-v1')).cases.find(c=>c.id===id).held_for,cleanId))==='sale' && await q.isVisible('#heldNote'));
+  await q.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.profile.is_admin=false; d.cases.find(c=>c.id===id).owner_id='someone-else'; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },heldId); await q.reload(); await q.waitForTimeout(400);
+  await go(q,'#case-'+heldId,700); R('v1.17 Screening','other people cannot open a held post', (await q.textContent('main')).includes('no longer exists'));
+  await q.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.profile.is_admin=true; d.cases.find(c=>c.id===id).owner_id='demo-me'; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },heldId); await q.reload(); await q.waitForTimeout(400);
+  await go(q,'#admin',800);
+  R('v1.17 Moderation','held posts appear on the Moderation page with the reason, Approve and Keep hidden', !!(await q.$(`#heldList [data-approve="${heldId}"]`)) && !!(await q.$(`#heldList [data-keephidden="${cleanId}"]`)) && (await q.textContent('#heldList')).includes('selling an animal'));
+  await q.click(`[data-approve="${heldId}"]`); await q.waitForTimeout(700); await go(q,'#browse-found',600);
+  R('v1.17 Moderation','"Approve" makes the post public', !!(await q.$(`#results a[href="#case-${heldId}"]`)));
+  await go(q,'#admin',800); await q.click(`[data-keephidden="${cleanId}"]`); await q.waitForTimeout(700); await go(q,'#admin',800);
+  const lg=await q.evaluate(()=>(JSON.parse(localStorage.getItem('lpf-demo-v1')).modlog||[]).slice(-1)[0]);
+  R('v1.17 Moderation','"Keep hidden" hides it and the removal log names the reason', lg && lg.case_id===cleanId && lg.action==='hidden' && lg.reason==='held for review: sale' && (await q.textContent('#modLog')).includes('Held for review: selling an animal') && !(await q.$(`#heldList [data-keephidden="${cleanId}"]`)), JSON.stringify(lg));
+  await q.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await go(q,'#case-'+cleanId,100); await q.reload(); await q.waitForTimeout(800);
+  R('v1.17 Moderation','Moderation texts and the held note exist in Arabic', S.ar.heldNote.includes('{r}') && (await q.textContent('main')).length>0 && /المشرف/.test(S.ar.heldNote));
+  await q.evaluate(()=>localStorage.setItem('lpf-lang','en'));
+  R('v1.17','no page errors', q._errs.length===0, q._errs.join(';')); await q.close();
+  // B20261202092317: phone filter bypasses (unit checks on hasPhone)
+  { const block=['call 055|123|4567','call 055~123~4567','call 055:123:4567','call 055;123;4567','call 055+123+4567','call 055\u2010123\u20114567','call 055\u2212123\u22124567','call 055\u00AD123\u00AD4567','call 055\u200E123\u200F4567','call 𝟎𝟓𝟓𝟏𝟐𝟑𝟒𝟓𝟔𝟕','call ⓪⑤⑤①②③④⑤⑥⑦','call ⁰⁵⁵¹²³⁴⁵⁶⁷'];
+    const allow=['Seen 24/11/2026 10:30','born 12/05/2023','reward 1000 SAR','Reward 5,000 SAR','Microchip 900123456789012','Microchip ٩٠٠١٢٣٤٥٦٧٨٩٠١٢','lost on 2026-11-20 at 14:30','05/11/2026 10:30','Last seen near exit 5, around 11 pm','She is 5 years old and weighs 4 kg','lost 3 days ago near building 12, street 7'];
+    const missed=block.filter(x=>!g.hasPhone(x)), wrong=allow.filter(x=>g.hasPhone(x));
+    R('Anti-spam','v1.17 phone filter catches | ~ : ; + separators, Unicode dashes, soft hyphen, LRM/RLM, styled, circled and superscript digits (12 cases)', !missed.length, missed.join(' | '));
+    R('Anti-spam','v1.17 phone filter still allows dates, times, rewards, microchips and small numbers (11 cases)', !wrong.length, wrong.join(' | '));
+    const sql=src('repo/supabase/schema.sql'); R('Anti-spam','database phone filter has the same steps (NFKC, all invisible marks, Unicode dashes, new separators)', /normalize\(t, NFKC\)/.test(sql) && sql.includes("'[\\u2010-\\u2015\\u2212]', '-'") && sql.includes("'(\\d)[[:space:].()_/,*#~|:;+-]+(?=\\d)'") && /\.normalize\("NFKC"\)/.test(src('guard.js')) && /\\p\{Cf\}/.test(src('guard.js'))); }
+  // B20261125211658 + B20261203101237: matching
+  { const C=M.colourTags, E=M.eyeTags; const share=(a,b,f)=>{ const x=f(a), y=f(b); return x.length && y.length && x.some(t=>y.includes(t)); };
+    const col=[["شقراء","ginger"],["شقرا","orange"],["قهوائي","brown"],["بنيه","brown"],["برتقالية","orange"],["mackerel tabby","striped"],["smoky","grey"],["smoke","grey"],["charcoal","black"],["liver","brown"],["chocolate","بني"],["رمادي","gray"],["سكري","cream"],["tuxedo","black and white"],["تكسيدو","black"],["ثلاثية الألوان","calico"],["tortie","سلحفائي"],["cinnamon","brown"],["red","احمر"],["فضية","silver"],["sable","brown"],["brindle","مخطط"],["مرقط","spotted"],["spotted","مرقط"],["dark face","seal point"],["blonde","ginger"],["yellow","golden"],["ذهبية","golden"],["بيضه","white"],["رماديه","grey"]];
+    const eye=[["صفراء","yellow"],["خضر","green"],["hazel","brown"],["عسليه","amber"],["زرقا","blue"],["odd eyes","لونان مختلفان"],["heterochromia","two different colours"],["عيون مختلفة","two different colours"],["عين زرقاء وعين صفراء","odd eyes"],["one blue one green","odd"],["كهرماني","amber"],["orange","yellow"],["بنيه","brown"],["dark","brown"]];
+    const br=[["Baladi","بلدي"],["street cat","بلدي"],["domestic shorthair","بلدي"],["Exotic shorthair","persian"],["British Shorthair","بريتش شورت هير"],["German Shepherd","جيرمن شيبرد"],["Golden Retriever","جولدن ريتريفر"],["Pomeranian","بوميرانيان"],["Shih Tzu","شيه تزو"],["Siberian Husky","هاسكي"],["Maine Coon","مين كون"],["Ragdoll","راجدول"],["Scottish fold","سكوتش فولد"],["Persian","بيرشن"],["Doberman","دوبرمان"],["Pitbull","بيتبول"],["Rottweiler","روت وايلر"],["Cocker Spaniel","كوكر"],["Yorkshire terrier","يوركي"],["Turkish Angora","انقورا"],["Sphynx","سفينكس"],["Bengal","بنغال"]];
+    const dist=[["Al Yasmin","حي الياسمين"],["Yasmin","الياسمين"],["al-yasmin","الياسمين"],["Hittin","حطين"],["Hiteen","حطين"],["Al Malqa","Malqa"],["Malqa","الملقا"],["Al Malga","الملقا"],["King Abdullah District","حي الملك عبدالله"],["King Abdullah","الملك عبد الله"],["Olaya","العليا"],["Al Olaia","العليا"],["Sulaimaniyah","السليمانية"],["As Sulimaniyah","السليمانيه"],["An Narjis","النرجس"],["Narjes","النرجس"],["Al Nada","الندى"],["Al Nadah","الندى"],["Qurtuba","قرطبة"],["Ishbiliyah","إشبيلية"],["Dhahrat Laban","ظهره لبن"],["Al Wurud","الورود"],["Al Worood","الورود"]];
+    const n=(l,f)=>l.filter(([a,b])=>f(a,b)).length;
+    const cN=n(col,(a,b)=>share(a,b,C)), eN=n(eye,(a,b)=>share(a,b,E)), bN=n(br,(a,b)=>M.breedGroup(a)>=0&&M.breedGroup(a)===M.breedGroup(b)), dN=n(dist,(a,b)=>M.districtId(a)===M.districtId(b));
+    R('v1.17 Matching','AI & Data word probes: colours ≥26/30, eyes ≥13/14, breeds ≥19/22, districts 23/23 (was 13, 6, 6, 14)', cN>=26 && eN>=13 && bN>=19 && dN===23, `colour ${cN}/30 eye ${eN}/14 breed ${bN}/22 district ${dN}/23`);
+    R('v1.17 Matching','a colour word for a collar, harness, tag or nose is not the coat colour', !C('red collar').length && !C('طوق احمر').length && !C('blue collar').length && !C('black nose').length && C('white, red collar').join()==='white');
+    R('v1.17 Matching','two different eye colours in one text count as odd eyes', E('one blue one green').includes('odd') && E('عين زرقاء وعين صفراء').includes('odd'));
+    const L={species:'cat',kind:'lost',event_date:'2026-11-20',city:'riyadh',district:'Al Yasmin',colors:'white',eye_color:'blue',breed:'Himalayan',sex:'unknown',markings:'',lat:null,lng:null};
+    const tr={...L,kind:'found',breed:'',event_date:'2026-11-21'}, dc={...L,kind:'found',colors:'white, blue',event_date:'2026-11-24'};
+    const L2={species:'dog',kind:'lost',event_date:'2026-11-20',city:'riyadh',district:'Hittin',colors:'grey, brown',eye_color:'',breed:'Golden Retriever',sex:'unknown',markings:'',lat:null,lng:null};
+    const tr2={...L2,kind:'found',colors:'رمادي، بني',breed:'',district:'حطين',event_date:'2026-11-22'}, dc2={...L2,kind:'found',colors:'بني',breed:'',district:'Al Malqa',event_date:'2026-11-22'};
+    const s=(a,b)=>M.scoreMatch(a,b).score;
+    R('v1.17 Matching','breed names add no colour: the true found post beats the look-alike decoys (B20261125211658 cases)', s(L,tr)>s(L,dc) && s(L2,tr2)>s(L2,dc2), `${s(L,tr)}>${s(L,dc)} ${s(L2,tr2)}>${s(L2,dc2)}`);
+    R('v1.17 Matching','date is graded: found 1 day after the loss ranks above 13 days after', s(L,{...tr,event_date:'2026-11-21'})>s(L,{...tr,event_date:'2026-12-03'}));
+    let bench=null; try { bench=JSON.parse(require('child_process').execFileSync(process.execPath,[path.join(__dirname,'match-bench.js'),path.join(ROOT,'match.js')],{encoding:'utf8',timeout:60000})).total; } catch(e){ bench={err:e.message.slice(0,80)}; }
+    R('v1.17 Matching','benchmark bench-v2: top-1 at least 87% and ties with the true match at most 5%', bench && bench.top1>=87 && bench.tieWithTruth<=5, JSON.stringify(bench)); }
+  // Database, legal and compliance
+  { const sql=src('repo/supabase/schema.sql'); const md=path.join(ROOT,'repo','supabase','migrations'); const mf=fs.readdirSync(md).find(f=>/_v1_17_sightings_and_safety\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):'';
+    R('Database','v1.17 migration exists, has no DROP and matches schema.sql section 18', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()), mf||'missing');
+    R('Database','sightings: only the sender, the post owner and moderators read; only open lost posts; owner hides; sender deletes; guard trigger', /create table if not exists public\.sightings/.test(mig) && /sightings: add to an open lost post/.test(mig) && /c\.kind = 'lost' and c\.status = 'open'/.test(mig) && /sightings: sender, post owner and moderators read/.test(mig) && /sightings: post owner hides/.test(mig) && /sightings: sender or moderator deletes/.test(mig) && /create trigger sightings_guard before insert or update/.test(mig) && /rate_limit: sightings/.test(mig));
+    R('Database','sightings leave with the post, the sender\'s account and after 365 days', /case_id uuid not null references public\.cases\(id\) on delete cascade/.test(mig) && /reporter_id uuid not null default auth\.uid\(\) references auth\.users\(id\) on delete cascade/.test(mig) && /cron\.schedule\('lpf-sightings-retention'[\s\S]*interval '365 days'/.test(mig));
+    R('Database','held posts: hidden from the public, from messages and from photo matching; deleted posts and one-owner floods count', /held_for is null\) or owner_id = auth\.uid\(\) or public\.is_admin\(\)/.test(mig) && /c\.status <> 'hidden' and c\.held_for is null/.test(mig) && /c\.status = 'open' and c\.held_for is null/.test(mig) && /posts_quota/.test(mig) && /rate_limit: messages to one person/.test(mig) && /duplicate_message/.test(mig));
+    const L=await import('file://'+path.join(ROOT,'legal.js')+'?v17'); const pe=L.privacyHtml('en',{}), pa=L.privacyHtml('ar',{}), te=L.termsHtml('en'), ta=L.termsHtml('ar');
+    R('Privacy','v1.17 notice (2026-12-05) lists sightings: what, who sees them, how long, and in "Download my data" (EN + AR)', L.NOTICE_VERSION>='2026-12-05' && /Sightings you send/.test(pe) && /never the sender's email/.test(pe) && /Sightings are deleted with their post, 365 days/.test(pe) && /reports, sightings and photo fingerprints/.test(pe)
+      && /المشاهدات التي ترسلها/.test(pa) && /تُحذف المشاهدات مع منشورها/.test(pa) && /ومشاهداتك/.test(pa) && /Daily limit counters/.test(pe) && /عدّادات الحد اليومي/.test(pa));
+    R('Terms','v1.17 terms explain held posts, sightings and the daily limits (EN + AR)', /waiting for review/.test(te) && /I saw this pet/.test(te) && /at most 10 to the same person/.test(te) && /بانتظار المراجعة/.test(ta) && /رأيت هذا الحيوان/.test(ta) && /10 كحد أقصى للشخص نفسه/.test(ta));
+    const ropa=src('repo/compliance/ropa.md'), ret=src('repo/compliance/retention.md'), rm=src('repo/README.md');
+    R('Compliance','ROPA and retention schedule cover sightings, held posts and the daily counters; README names the v1.17 migration', /sightings/i.test(ropa) && /held for review/i.test(ropa) && /sightings/i.test(ret) && /lpf-sightings-retention/.test(ret) && /v1\.17/.test(rm) && /20261204120000_v1_17_sightings_and_safety\.sql/.test(rm)); }
+}
+
+// ---------- 19. v1.18: More (Pet care, Adopt, Vets & health, Help bot) ----------
+{ const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; const g=await import('file://'+path.join(ROOT,'guard.js')); const HB=await import('file://'+path.join(ROOT,'help.js'));
+  const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const day=n=>new Date(Date.now()+n*864e5).toISOString().slice(0,10); const nowIso=()=>new Date().toISOString();
+  const DB=q=>q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')));
+  const setDB=async(q,fn,arg)=>{ await q.evaluate(([f,a])=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); (new Function('d','a',f))(d,a); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },[fn,arg??null]); };
+  const reload=async(q,h,w=700)=>{ await go(q,h,100); await q.reload(); await q.waitForTimeout(w); };
+  const txt=async(q,sel)=>((await q.textContent(sel).catch(()=>''))||'');
+  // structure, languages, navigation
+  const newKeys=['navMore','moreTitle','careTitle','adoptTitle','vetsTitle','helpTitle','ackConnectOnly','ackNoMoney','careDistrictOnly','redWarn','medicalNote','osmAttribution','mewaText','sign7','tip_missing_list','heldReason_wild','errCareOpen','errListingsMonth'];
+  R('v1.18 i18n','new texts exist in English and Arabic (Arabic differs and is Arabic)', newKeys.every(k=>S.en[k]&&S.ar[k]&&S.en[k]!==S.ar[k]&&/[؀-ۿ]/.test(S.ar[k])), newKeys.filter(k=>!(S.en[k]&&S.ar[k]&&S.en[k]!==S.ar[k])).join());
+  for(const r of ['#more','#care','#care-new','#adopt','#adopt-new','#vets','#emergency','#tips','#help']){ const iss=await a11y(r); R('v1.18 Accessibility',`${r}: alt text, labels, names, contrast, tap size`, !iss.length, iss.join(' | ')); }
+  R('v1.18 Pages','production page and demo page have the same body (More in the header nav and as the 5th tab), demo without Leaflet', (()=>{ const DP=fs.existsSync(path.join(ROOT,'demo-page.html'))?'demo-page.html':'index.html'; const b=f=>src(f).replace(/^[\s\S]*?<a class="skip"/,'<a class="skip"').replace(/<\/body>[\s\S]*$/,'').split('\n').filter(l=>!/leaflet/.test(l)).join('\n').trim(); return b('repo/index.html')===b(DP) && /data-nav="more"/.test(src('repo/index.html')) && !/leaflet/.test(src(DP)); })());
+  const q=await newPage({permissions:['geolocation'],geolocation:{latitude:24.7742,longitude:46.6386}}); await fresh(q);
+  await go(q,'#home',600);
+  const tabs=await q.$$eval('.tabbar a',a=>a.map(x=>({nav:x.dataset.nav,h:Math.round(x.getBoundingClientRect().height)})));
+  R('v1.18 Navigation','phone tab bar: Home, Lost, Found, My posts stay first and More is the 5th tab, all at least 44 px', tabs.map(x=>x.nav).join()==='home,browse-lost,browse-found,mine,more' && tabs.every(x=>x.h>=44), JSON.stringify(tabs));
+  await q.click('.tabbar a[data-nav="more"]'); await q.waitForTimeout(500);
+  R('v1.18 Navigation','"More" opens Pet care, Adopt, Vets & health and Help, with the emergency button', (await H(q))==='#more' && !!(await q.$('#moreCare[href="#care"]')) && !!(await q.$('#moreAdopt[href="#adopt"]')) && !!(await q.$('#moreVets[href="#vets"]')) && !!(await q.$('#moreHelp[href="#help"]')) && !!(await q.$('#moreEmergency[href="#emergency"]')) && await q.$eval('.tabbar a[data-nav="more"]',a=>a.classList.contains('on')));
+  await q.setViewportSize({width:1280,height:900}); await go(q,'#care',500);
+  R('v1.18 Navigation','desktop header has a "More" link, highlighted on the More pages', await q.isVisible('.top .nav a[data-nav="more"]') && await q.$eval('.top .nav a[data-nav="more"]',a=>a.classList.contains('on')));
+  await q.setViewportSize({width:360,height:800}); let wide=[];
+  for(const r of ['#more','#care','#adopt','#vets','#emergency','#tips','#help']){ await go(q,r,400); if(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)) wide.push(r); }
+  R('v1.18 Layout','360 px: the new pages never scroll sideways', !wide.length, wide.join()); await q.setViewportSize({width:390,height:844});
+  for(const l of ['en','ar']){ await q.evaluate(x=>localStorage.setItem('lpf-lang',x),l); let leak=[];
+    for(const r of ['#more','#care','#adopt','#vets','#emergency','#tips','#help']){ await reload(q,r,500); const tx=await q.evaluate(()=>document.body.innerText); const k=Object.keys(S.en).filter(k=>k.length>5&&/[A-Z_]/.test(k)&&new RegExp('\\b'+k+'\\b').test(tx)); if(k.length) leak.push(r+':'+k.join('/')); }
+    R('v1.18 Language',`${l}: new pages show no raw text keys and the page direction is right`, !leak.length && (await q.evaluate(()=>document.documentElement.dir))===(l==='ar'?'rtl':'ltr'), leak.join(' ')); }
+  await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); await q.reload(); await q.waitForTimeout(400);
+  // ---- Help bot
+  { const ids=new Set(HB.HELP.map(e=>e.id));
+    R('v1.18 Help bot','help.js has about 60 questions, each with English and Arabic question and answer, and valid related questions', HB.HELP.length>=60 && HB.HELP.every(e=>e.q.en&&e.q.ar&&e.a.en&&e.a.ar&&/[؀-ۿ]/.test(e.a.ar)&&e.rel.every(r=>ids.has(r))), HB.HELP.length);
+    const A=(x)=>{ const r=HB.askHelp(x); return r.entry?r.entry.id:'?'; };
+    const cases=[['How do I report a lost pet?','report-lost'],['كيف أبلغ عن قطة مفقودة؟','report-lost'],['كيف ابلغ عن قطه مفقوده','report-lost'],['كيف أُبلِّغ عن قطّة مفقودة','report-lost'],['وجدت قطة في الشارع','report-found'],['ابي عيادة بيطرية قريبة','vets'],['where is the nearest vet','vets'],['كم رسوم التبني','adopt-fee'],['someone wants delivery by courier','adopt-scam'],['ابغى احد يهتم بقطتي وانا مسافر','care'],['كيف احذف حسابي','delete-account'],['can I give my dog paracetamol','medicine'],['ما الجرعة المناسبة لقطتي','medicine'],['they asked for my password','codes'],['give me the phone number of the owner','details'],['is it legal to keep a cat in an apartment','legal']];
+    const bad=cases.filter(([x,id])=>A(x)!==id); R('v1.18 Help bot','word matching with Arabic normalisation (alef, ta marbuta, ya, tashkeel) and common spellings: 16 questions answered right', !bad.length, bad.map(([x,id])=>x+'→'+A(x)+'≠'+id).join(' | '));
+    const warn=['My cat ate chocolate','my dog was hit by a car','my cat is having a seizure','he can\'t pee','قطتي لا تتنفس جيدا','كلبي صدمته سيارة','قطتي أكلت شوكولاتة','ينزف كثيرا'].filter(x=>!HB.askHelp(x).emergency);
+    R('v1.18 Help bot','every warning-sign question (EN + AR) answers "see a vet now" with the Emergency page', !warn.length && HB.HELP.find(e=>e.id==='emergency').go.some(gg=>gg[0]==='#emergency'), warn.join(' | '));
+    R('v1.18 Help bot','an unknown question gets no made-up answer', HB.askHelp('What is the capital of Peru?').entry===null && HB.askHelp('hello').entry===null);
+    R('v1.18 Help bot','the bot file asks for nothing and calls nothing (no fetch, no storage, no AI service)', !/fetch\(|XMLHttpRequest|localStorage|sessionStorage|sendBeacon|WebSocket/.test(src('help.js'))); }
+  const reqs=[]; q.on('request',r=>reqs.push(r.url()));
+  await reload(q,'#home',600);
+  const fab=await q.$eval('#helpFab',b=>({h:b.getBoundingClientRect().height,w:b.getBoundingClientRect().width,exp:b.getAttribute('aria-expanded'),lab:b.getAttribute('aria-label')}));
+  R('v1.18 Help bot','a floating Help button is on the page: at least 44 px, named, collapsed', fab.h>=44 && fab.w>=44 && fab.exp==='false' && fab.lab==='Help', JSON.stringify(fab));
+  await q.focus('#helpFab'); await q.keyboard.press('Enter'); await q.waitForTimeout(200);
+  R('v1.18 Help bot','keyboard: Enter opens the panel, focus goes to the question box, answers are announced (aria-live) and the panel says questions are not saved or sent', await q.isVisible('#helpPanel') && (await q.$eval('#helpFab',b=>b.getAttribute('aria-expanded')))==='true' && (await q.evaluate(()=>document.activeElement.id))==='helpQ' && (await q.getAttribute('#helpLog','aria-live'))==='polite' && (await txt(q,'#helpPrivacy')).includes('not saved or sent anywhere'));
+  const before=reqs.length; await q.fill('#helpQ','How do I report a lost pet?'); await q.keyboard.press('Enter'); await q.waitForTimeout(300);
+  const lastBot=async()=>q.evaluate(()=>{ const m=[...document.querySelectorAll('#helpLog .help-msg.bot')].pop(); return {t:m.innerText,go:[...m.querySelectorAll('[data-hgo]')].map(a=>a.getAttribute('href')),rel:m.querySelectorAll('.help-q').length}; });
+  let lb=await lastBot();
+  R('v1.18 Help bot','EN: "How do I report a lost pet?" answers with a "Report a lost pet" button and 3 related questions; nothing is sent over the network', lb.go.includes('#report-lost') && lb.rel===3 && /I lost a pet/.test(lb.t) && reqs.length===before, JSON.stringify(lb).slice(0,160));
+  await q.fill('#helpQ','My dog was hit by a car'); await q.click('#helpAsk'); await q.waitForTimeout(250); lb=await lastBot();
+  R('v1.18 Help bot','EN warning sign: "hit by a car" answers "See a vet now" with the Emergency page and the medical note', /See a vet now/.test(lb.t) && lb.go.includes('#emergency') && /not a diagnosis/.test(lb.t));
+  await q.fill('#helpQ','What is the capital of Peru?'); await q.click('#helpAsk'); await q.waitForTimeout(250); lb=await lastBot();
+  R('v1.18 Help bot','EN unknown question: "I don\'t know that yet" and how to contact the team', /I don't know that yet/.test(lb.t) && (lb.go.includes('#privacy') || /@/.test(lb.t)));
+  await q.click('#helpLog .help-msg.bot:last-child .help-q >> nth=0'); await q.waitForTimeout(200);
+  R('v1.18 Help bot','tapping a related question shows its answer', (await q.$$('#helpLog .help-msg.bot')).length>=5);
+  await q.keyboard.press('Escape'); await q.waitForTimeout(150);
+  R('v1.18 Help bot','Escape closes the panel and focus returns to the Help button', !(await q.isVisible('#helpPanel')) && (await q.evaluate(()=>document.activeElement.id))==='helpFab');
+  await q.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await reload(q,'#vets',600);
+  await q.click('#helpFab'); await q.fill('#helpQ','كيف أبلغ عن قطة مفقودة؟'); await q.click('#helpAsk'); await q.waitForTimeout(250); lb=await lastBot();
+  R('v1.18 Help bot','AR: "كيف أبلغ عن قطة مفقودة؟" answers in Arabic with the Arabic button to #report-lost', lb.go.includes('#report-lost') && /اضغط «فقدت حيواناً»/.test(lb.t) && /أبلغ عن حيوان مفقود/.test(lb.t) && (await q.getAttribute('#helpFab','aria-label'))==='مساعدة');
+  await q.fill('#helpQ','قطتي أكلت شوكولاتة'); await q.click('#helpAsk'); await q.waitForTimeout(250); lb=await lastBot();
+  R('v1.18 Help bot','AR warning sign: "قطتي أكلت شوكولاتة" answers "اذهب إلى طبيب بيطري الآن" with the Emergency page', /اذهب إلى طبيب بيطري الآن/.test(lb.t) && lb.go.includes('#emergency'));
+  await q.fill('#helpQ','ما هي عاصمة البيرو؟'); await q.click('#helpAsk'); await q.waitForTimeout(250); lb=await lastBot();
+  R('v1.18 Help bot','AR unknown question: "لا أعرف إجابة هذا بعد" and how to contact the team', /لا أعرف إجابة هذا بعد/.test(lb.t));
+  await q.click('#helpLog .help-msg.bot >> nth=1 >> [data-hgo]'); await q.waitForTimeout(500);
+  R('v1.18 Help bot','an answer button navigates (to #report-lost, which asks a signed-out visitor to sign in) and closes the panel', ['#report-lost','#signin'].includes(await H(q)) && !(await q.isVisible('#helpPanel')));
+  await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); await reload(q,'#report-lost',300);
+  // ---- Pet care
+  await signin(q); await reload(q,'#care-new',500);
+  R('v1.18 Care','the request form offers only cat, dog, pet bird, rabbit and small rodent (no "other")', (await q.$$eval('input[name="crSpecies"]',x=>x.map(i=>i.value).join()))==='cat,dog,bird,rabbit,rodent');
+  await q.fill('#crDistrict','Hittin'); await q.fill('#crNeeds','Feed twice a day, clean the litter'); await q.click('#crSend'); await q.waitForTimeout(200);
+  R('v1.18 Care','the 5 acknowledgements are required (18+, free favour, meet first, we only connect, no wild animals)', (await txt(q,'#crErr'))===S.en.errAcks && (await q.$$('#crAcks [data-ack]')).length===5 && (await txt(q,'#crAcks')).includes('does not check, insure or supervise'));
+  for(let i=0;i<5;i++) await q.check('#crAck'+i);
+  await q.fill('#crStart',day(-1)); await q.click('#crSend'); await q.waitForTimeout(200); const e1=await txt(q,'#crErr');
+  await q.fill('#crStart',day(0)); await q.fill('#crEnd',day(31)); await q.click('#crSend'); await q.waitForTimeout(200); const e2=await txt(q,'#crErr');
+  R('v1.18 Care','dates: the start must be today or later and the care at most 30 days', e1===S.en.errCareDates && e2===S.en.errCareDates);
+  await q.fill('#crEnd',day(3)); await q.fill('#crNeeds','Call me 055 123 4567'); await q.click('#crSend'); await q.waitForTimeout(200);
+  R('v1.18 Care','a phone number in the care needs is refused', (await txt(q,'#crErr')).includes('phone number'));
+  await q.fill('#crNeeds','Feed twice a day, clean the litter'); await q.click('#crSend'); await q.waitForTimeout(800);
+  const care1=(await H(q)).slice(6); const c1=(await DB(q)).care.find(x=>x.id===care1)||{};
+  R('v1.18 Care','a request is posted with species, dates, city and district only: no address or exact location is stored or shown', care1.length>2 && c1.district==='Hittin' && !['address','lat','lng','street'].some(k=>k in c1) && (await txt(q,'#carePlace')).includes('Hittin') && (await txt(q,'#carePlace')).includes('Riyadh') && (await txt(q,'main')).includes(S.en.careDistrictOnly), JSON.stringify(c1).slice(0,160));
+  R('v1.18 Care','the owner gets no "I can help" button on their own request', !(await q.$('#offerPanel')) && !!(await q.$('#careOwner')));
+  const postCare=async(needs,species='cat')=>{ await reload(q,'#care-new',400); await q.click(`input[name="crSpecies"][value="${species}"] >> xpath=..`); await q.fill('#crDistrict','Olaya'); await q.fill('#crNeeds',needs); for(let i=0;i<5;i++) await q.check('#crAck'+i); await q.click('#crSend'); await q.waitForTimeout(800); return (await H(q)).slice(6); };
+  const care2=await postCare('I will pay you 100 SAR a day'); const care3=await postCare('My falcon needs feeding','bird');
+  const dbh=await DB(q); const h2=dbh.care.find(x=>x.id===care2)||{}, h3=dbh.care.find(x=>x.id===care3)||{};
+  R('v1.18 Care','a request that mentions money is held for review (payment); one naming a wild animal (falcon) too (wild)', h2.held_for==='payment' && h3.held_for==='wild' && await q.isVisible('#heldNote'), h2.held_for+'/'+h3.held_for);
+  await go(q,'#care',700); R('v1.18 Care','held requests are not in the public list; the clean one is', !(await q.$(`#careList [data-care="${care2}"]`)) && !(await q.$(`#careList [data-care="${care3}"]`)) && !!(await q.$(`#careList [data-care="${care1}"]`)));
+  await reload(q,'#care-new',400); await q.fill('#crDistrict','Olaya'); await q.fill('#crNeeds','Water the plants and the cat'); for(let i=0;i<5;i++) await q.check('#crAck'+i); await q.click('#crSend'); await q.waitForTimeout(600);
+  R('v1.18 Care','a 4th open request is refused (3 open requests at most)', (await txt(q,'#crErr'))===S.en.errCareOpen);
+  // a neighbour's request: offer to help
+  await setDB(q,`d.care=d.care||[]; d.care.push({id:'crX',owner_id:'nb-owner',species:'dog',start_date:a[0],end_date:a[1],city:'riyadh',district:'Al Malqa',needs:'Walk twice a day',acks:true,status:'open',held_for:null,accepted_offer:null,thank_note:null,closed_at:null,created_at:new Date().toISOString()});`,[day(1),day(5)]);
+  await reload(q,'#care-crX',700); await q.click('#offerOpen'); await q.fill('#offerNote','I live nearby and walk my own dog'); await q.click('#offerSend'); await q.waitForTimeout(200);
+  R('v1.18 Care','"I can help" needs the same 5 acknowledgements', (await txt(q,'#offerErr'))===S.en.errAcks);
+  for(let i=0;i<5;i++) await q.check('#ofAck'+i); await q.click('#offerSend'); await q.waitForTimeout(700);
+  R('v1.18 Care','the offer is sent and shows "waiting for the owner"', (await txt(q,'#myOfferStatus'))===S.en.offerSt_pending && (await DB(q)).careOffers.some(o=>o.request_id==='crX'&&o.helper_id==='demo-me'));
+  await setDB(q,`for(let i=0;i<4;i++){ const id='crY'+i; d.care.push({id,owner_id:'nb'+i,species:'cat',start_date:a,end_date:a,city:'riyadh',district:'Olaya',needs:'Feed',acks:true,status:'open',held_for:null,created_at:new Date().toISOString()}); d.careOffers.push({id:'oY'+i,request_id:id,helper_id:'demo-me',note:'ok',acks:true,status:'pending',held_for:null,created_at:new Date().toISOString()}); }
+    d.care.push({id:'crZ',owner_id:'nbZ',species:'cat',start_date:a,end_date:a,city:'riyadh',district:'Olaya',needs:'Feed',acks:true,status:'open',held_for:null,created_at:new Date().toISOString()});`,day(2));
+  await reload(q,'#care-crZ',700); await q.click('#offerOpen'); await q.fill('#offerNote','Happy to help'); for(let i=0;i<5;i++) await q.check('#ofAck'+i); await q.click('#offerSend'); await q.waitForTimeout(500);
+  R('v1.18 Care','a 6th offer in a day is refused (5 a day)', (await txt(q,'#offerErr'))===S.en.errOffersDay);
+  // the owner accepts ONE offer: private chat + meet-first checklist
+  await setDB(q,`d.careOffers.push({id:'oA',request_id:a,helper_id:'nbA',note:'I have two cats myself',acks:true,status:'pending',held_for:null,created_at:new Date().toISOString()},{id:'oB',request_id:a,helper_id:'nbB',note:'Free on those days',acks:true,status:'pending',held_for:null,created_at:new Date().toISOString()});`,care1);
+  await reload(q,'#care-'+care1,800);
+  R('v1.18 Care','the owner sees both offers with "Accept this offer" and no chat yet', (await q.$$('#offerList [data-accept]')).length===2 && !(await q.$('#chatBox')));
+  await q.click('[data-accept="oA"]'); await q.waitForTimeout(900);
+  { const d=await DB(q); const r=d.care.find(x=>x.id===care1); const oB=d.careOffers.find(o=>o.id==='oB');
+    R('v1.18 Care','accepting one offer: request "helper chosen", the other neighbour is told another neighbour was chosen', r.status==='matched' && r.accepted_offer==='oA' && oB.status==='not_chosen' && (await txt(q,'#careStatus'))===S.en.careSt_matched); }
+  R('v1.18 Care','after acceptance: a private chat with that neighbour and the meet-first checklist (meet with the pet, vaccination record, emergency vet, feeding plan, return date)', await q.isVisible('#chatBox') && (await q.$$('#checklist [data-ci]')).length===5 && (await txt(q,'#checklist')).includes('emergency vet') && (await txt(q,'#checklist')).includes('feeding plan') && (await txt(q,'#checklist')).includes('vaccination record') && (await txt(q,'#checklist')).includes('return date'));
+  await q.fill('#chatBody','Shall we meet at the park gate on Thursday?'); await q.click('#chatSend'); await q.waitForTimeout(500);
+  await q.click('#chatPin'); await q.waitForTimeout(900);
+  { const ch=(await DB(q)).chat.filter(m=>m.care_id===care1);
+    R('v1.18 Care','either person may share a map pin in the chat; it is stored only on the chat message between the two', ch.length===2 && ch[0].to_id==='nbA' && ch[1].lat===24.7742 && ch[1].lng===46.6386 && !!(await q.$('#chatList a[href*="google.com/maps"]')), JSON.stringify(ch).slice(0,200)); }
+  await setDB(q,`d.chat.push({id:'pmRed',care_id:a,adoption_id:null,from_id:'nbA',to_id:'demo-me',body:"Sorry I can't meet, I will send the cat back by courier",lat:null,lng:null,created_at:new Date().toISOString()});`,care1);
+  await reload(q,'#care-'+care1,900);
+  R('v1.18 Safety','chat red flag (EN + AR words): someone who refuses to meet or wants a courier gets a warning', !!(await q.$('[data-chat="pmRed"] .red-warn')));
+  await q.click('[data-chat="pmRed"] .more-report summary'); await q.click('[data-chat="pmRed"] [data-report]'); await q.waitForTimeout(400);
+  R('v1.18 Safety','a received chat message can be reported', (await DB(q)).itemReports.some(r=>r.item_kind==='chat'&&r.item_id==='pmRed'));
+  R('v1.18 Care','no star ratings of people: only an optional thank-you note', !(await q.$('#careOwner .stars')) && await q.isVisible('#thankText'));
+  await q.fill('#thankText','Thank you so much, Milo was happy!'); await q.click('#careDone'); await q.waitForTimeout(800);
+  { const r=(await DB(q)).care.find(x=>x.id===care1); R('v1.18 Care','"Mark as done" closes it with the thank-you note and starts the 365-day clock', r.status==='done' && !!r.closed_at && r.thank_note==='Thank you so much, Milo was happy!' && (await txt(q,'#thankNote')).includes('Milo was happy')); }
+  // the helper's side and a stranger's side
+  await setDB(q,`d.care.push({id:'crH',owner_id:'nbH',species:'cat',start_date:a,end_date:a,city:'riyadh',district:'Hittin',needs:'Feed',acks:true,status:'matched',held_for:null,accepted_offer:'oH',created_at:new Date().toISOString()}); d.careOffers.push({id:'oH',request_id:'crH',helper_id:'demo-me',note:'ok',acks:true,status:'accepted',held_for:null,created_at:new Date().toISOString()}); d.care.push({id:'crS',owner_id:'nbS',species:'cat',start_date:a,end_date:a,city:'riyadh',district:'Hittin',needs:'Feed',acks:true,status:'matched',held_for:null,accepted_offer:'oS',created_at:new Date().toISOString()}); d.careOffers.push({id:'oS',request_id:'crS',helper_id:'someone',note:'ok',acks:true,status:'accepted',held_for:null,created_at:new Date().toISOString()}); d.profile.is_admin=false;`,day(1));
+  await reload(q,'#care-crH',800); R('v1.18 Care','the accepted helper sees the request, the checklist and the chat', await q.isVisible('#chatBox') && await q.isVisible('#checklist'));
+  await reload(q,'#care-crS',700); R('v1.18 Privacy','someone who is not one of the two cannot open a matched request (and sees no chat)', (await txt(q,'main')).includes('no longer exists') && !(await q.$('#chatBox')));
+  await setDB(q,`d.profile.is_admin=true; d.care.push({id:'crOld',owner_id:'nbO',species:'cat',start_date:a,end_date:a,city:'riyadh',district:'Olaya',needs:'Feed',acks:true,status:'open',held_for:null,created_at:new Date().toISOString()});`,day(-2));
+  await reload(q,'#care',700); R('v1.18 Care','a request closes automatically after its end date', !(await q.$('#careList [data-care="crOld"]')) && (await DB(q)).care.find(x=>x.id==='crOld').status==='closed');
+  // ---- Adoption
+  await reload(q,'#adopt-new',500);
+  R('v1.18 Adopt','the listing form offers only the 5 domestic species, vaccinated / neutered as yes, no or not sure', (await q.$$eval('input[name="adSpecies"]',x=>x.map(i=>i.value).join()))==='cat,dog,bird,rabbit,rodent' && (await q.$$eval('input[name="adVac"]',x=>x.map(i=>i.value).join()))==='yes,no,unknown');
+  await q.fill('#adTemp','Calm, likes children'); await q.fill('#adDistrict','Hittin'); await q.click('#adSend'); await q.waitForTimeout(200); const ae1=await txt(q,'#adErr');
+  await q.setInputFiles('#adPhotos','c2.jpg'); await q.click('#adSend'); await q.waitForTimeout(200); const ae2=await txt(q,'#adErr');
+  R('v1.18 Adopt','a photo and the 3 lister acknowledgements (owner or permission, no wild animal, no money) are required', ae1===S.en.errPhoto && ae2===S.en.errAcks && (await q.$$('#adAcks [data-ack]')).length===3 && (await txt(q,'#adAcks')).includes('no rehoming fee, deposit or transport charge'));
+  for(let i=0;i<3;i++) await q.check('#adAck'+i); await q.fill('#adName','Simba'); await q.click('#adSend'); await q.waitForTimeout(1500);
+  const ad1=(await H(q)).slice(7); const a1=(await DB(q)).adopt.find(x=>x.id===ad1)||{};
+  R('v1.18 Adopt','the listing is published (free, photo shrunk and stored, district only, picture fingerprint kept)', ad1.length>2 && a1.photos.length===1 && /^data:image\/jpeg/.test(a1.photos[0]) && a1.photo_hashes.length===1 && /^[0-9a-f]{16}$/.test(a1.photo_hashes[0]) && (await txt(q,'.case-head')).includes('Free') && (await txt(q,'.case-head h1')).includes('Simba'));
+  const postAd=async(temp)=>{ await reload(q,'#adopt-new',400); await q.setInputFiles('#adPhotos','c1.jpg'); await q.fill('#adTemp',temp); await q.fill('#adDistrict','Olaya'); for(let i=0;i<3;i++) await q.check('#adAck'+i); await q.click('#adSend'); await q.waitForTimeout(1500); return (await H(q)).slice(7); };
+  const ad2=await postAd('Rehoming fee 200 SAR, delivery possible'), ad3=await postAd('Baby monkey, very playful');
+  { const d=await DB(q); R('v1.18 Adopt','listings that mention a fee / delivery are held (payment); a wild animal (monkey) is held (wild)', d.adopt.find(x=>x.id===ad2).held_for==='payment' && d.adopt.find(x=>x.id===ad3).held_for==='wild'); }
+  await go(q,'#adopt',700); R('v1.18 Adopt','held listings are not in the public list', !(await q.$(`#adoptList [data-adopt="${ad2}"]`)) && !(await q.$(`#adoptList [data-adopt="${ad3}"]`)) && !!(await q.$(`#adoptList [data-adopt="${ad1}"]`)));
+  await go(q,'#adopt-'+ad3,600); await q.click('#adoptDelete'); await q.click('#adoptDelete'); await q.waitForTimeout(500);
+  await reload(q,'#adopt-new',400); await q.setInputFiles('#adPhotos','c1.jpg'); await q.fill('#adTemp','Calm'); await q.fill('#adDistrict','Olaya'); for(let i=0;i<3;i++) await q.check('#adAck'+i); await q.click('#adSend'); await q.waitForTimeout(800);
+  R('v1.18 Adopt','a 4th listing in a month is refused, even after deleting one (3 a month)', (await txt(q,'#adErr'))===S.en.errListingsMonth);
+  // photo reuse: another person's listing already uses this photo
+  await setDB(q,`d.adopt.forEach(x=>{ if(x.id===a[0]) x.owner_id='other-lister'; }); d.adoptQuota=null; d.adopt=d.adopt.filter(x=>x.owner_id!=='demo-me'||x.id===a[1]);`,[ad1,ad2]);
+  const ad4=await (async()=>{ await reload(q,'#adopt-new',400); await q.setInputFiles('#adPhotos','c2.jpg'); await q.fill('#adTemp','Gentle cat'); await q.fill('#adDistrict','Olaya'); for(let i=0;i<3;i++) await q.check('#adAck'+i); await q.click('#adSend'); await q.waitForTimeout(1500); return (await H(q)).slice(7); })();
+  R('v1.18 Adopt','a listing that reuses a photo of another person\'s adoption listing is flagged for moderators', (await DB(q)).adopt.find(x=>x.id===ad4).photo_reused===true && await q.isVisible('#reusedPill'));
+  // applying (someone else's listing)
+  await setDB(q,`d.adopt.push({id:'adX',owner_id:'lister1',species:'rabbit',pet_name:'Bunny',age_group:'young',sex:'female',vaccinated:'yes',neutered:'no',temperament:'Loves carrots',city:'jeddah',district:'Al Rawdah',photos:[],photo_hashes:[],photo_reused:false,acks:true,status:'open',held_for:null,chosen_app:null,created_at:new Date().toISOString()});`);
+  await reload(q,'#adopt-adX',700); await q.click('#applyOpen'); await q.click('label.chip:has-text("Apartment")'); await q.fill('#apExp','Had rabbits as a child'); await q.click('#apSend'); await q.waitForTimeout(200);
+  R('v1.18 Adopt','applying needs "never pay before meeting the pet" and "whole life" acknowledgements', (await txt(q,'#apErr'))===S.en.errAcks && (await txt(q,'#apAcks')).includes('never pay anything before meeting the pet') && (await txt(q,'#apAcks')).includes('whole life'));
+  await q.check('#apAck0'); await q.check('#apAck1'); await q.click('#apSend'); await q.waitForTimeout(700);
+  R('v1.18 Adopt','the application is sent (home type, experience) and shows its status', (await txt(q,'#myAppStatus'))===S.en.appSt_pending && (await DB(q)).adoptApps.some(a=>a.listing_id==='adX'&&a.home_type==='apartment'));
+  await setDB(q,`for(let i=0;i<4;i++){ d.adopt.push({id:'adY'+i,owner_id:'lister'+i,species:'cat',temperament:'Calm',city:'riyadh',district:'Olaya',photos:[],photo_hashes:[],status:'open',held_for:null,created_at:new Date().toISOString()}); d.adoptApps.push({id:'apY'+i,listing_id:'adY'+i,applicant_id:'demo-me',home_type:'house',status:'pending',held_for:null,created_at:new Date().toISOString()}); }
+    d.adopt.push({id:'adZ',owner_id:'listerZ',species:'cat',temperament:'Calm',city:'riyadh',district:'Olaya',photos:[],photo_hashes:[],status:'open',held_for:null,created_at:new Date().toISOString()});`);
+  await reload(q,'#adopt-adZ',700); await q.click('#applyOpen'); await q.click('label.chip:has-text("House")'); await q.check('#apAck0'); await q.check('#apAck1'); await q.click('#apSend'); await q.waitForTimeout(500);
+  R('v1.18 Adopt','a 6th application in a day is refused (5 a day)', (await txt(q,'#apErr'))===S.en.errAppsDay);
+  // the lister chooses ONE applicant
+  await setDB(q,`d.adoptApps.push({id:'apA',listing_id:a,applicant_id:'adopterA',home_type:'house',other_pets:'none',experience:'Grew up with cats',status:'pending',held_for:null,created_at:new Date().toISOString()},{id:'apB',listing_id:a,applicant_id:'adopterB',home_type:'apartment',status:'pending',held_for:null,created_at:new Date().toISOString()});`,ad4);
+  await reload(q,'#adopt-'+ad4,800); R('v1.18 Adopt','the lister sees both applications with "Choose this applicant"', (await q.$$('#appList [data-choose]')).length===2);
+  await q.click('[data-choose="apA"]'); await q.waitForTimeout(900);
+  { const d=await DB(q); R('v1.18 Adopt','choosing one: the chat and the handover checklist open; the other applicant gets "found a home"', d.adopt.find(x=>x.id===ad4).status==='matched' && d.adoptApps.find(a=>a.id==='apB').status==='not_chosen' && S.en.appSt_not_chosen==='Found a home' && await q.isVisible('#chatBox') && (await q.$$('#checklist [data-ci]')).length===4 && (await txt(q,'#checklist')).includes('trial week')); }
+  await q.click('#adoptDone'); await q.waitForTimeout(700);
+  R('v1.18 Adopt','"Mark as adopted" closes the listing', (await DB(q)).adopt.find(x=>x.id===ad4).status==='adopted' && (await txt(q,'#adoptStatus'))===S.en.adoptSt_adopted);
+  await setDB(q,`d.adopt.push({id:'adN',owner_id:'listerN',species:'dog',temperament:'Playful',city:'riyadh',district:'Olaya',photos:[],photo_hashes:[],status:'matched',held_for:null,chosen_app:'apOther',created_at:new Date().toISOString()}); d.adoptApps.push({id:'apOther',listing_id:'adN',applicant_id:'x1',home_type:'house',status:'chosen',created_at:new Date().toISOString()},{id:'apMe',listing_id:'adN',applicant_id:'demo-me',home_type:'house',status:'not_chosen',created_at:new Date().toISOString()}); d.profile.is_admin=false;`);
+  await reload(q,'#adopt-adN',700); R('v1.18 Adopt','an applicant who was not chosen sees a polite "this pet has found a home" and no chat', (await txt(q,'#foundHome')).includes('found a home') && !(await q.$('#chatBox')));
+  await setDB(q,`d.profile.is_admin=true;`);
+  // inbox warning (v1.17 warnings extended)
+  await setDB(q,`d.messages.push({id:'redIn',case_id:'ex1',from_id:'x-red',to_id:'demo-me',body:'ما اقدر اقابلك، ارسله لك مع مندوب',created_at:new Date().toISOString()});`);
+  await reload(q,'#mine',900); R('v1.18 Safety','inbox warning in Arabic too: refusing to meet / courier (مندوب)', !!(await q.$('#inbox .msg:has([data-flagmsg="redIn"]) .red-warn')));
+  // ---- Vets & health (empty vets.json: deep links still useful)
+  const ovp=[]; q.on('request',r=>{ if(/overpass/i.test(r.url())) ovp.push(r.url()); });
+  await reload(q,'#vets',900);
+  const gm=await q.getAttribute('#gmapsNear','href'), om=await q.getAttribute('#osmNear','href');
+  R('v1.18 Vets','with the shipped empty vets.json the page explains and keeps "Find vets near me" on Google Maps and OpenStreetMap', JSON.parse(src('vets.json')).length===0 && await q.isVisible('#vetsEmpty') && gm.startsWith('https://www.google.com/maps/') && /Riyadh/.test(decodeURIComponent(gm)) && om.startsWith('https://www.openstreetmap.org/search?query=') && /Riyadh/.test(decodeURIComponent(om)), gm+' '+om);
+  await q.selectOption('#vetsCity','jeddah'); await q.waitForTimeout(500);
+  R('v1.18 Vets','choosing a city updates the deep links', /Jeddah/.test(decodeURIComponent(await q.getAttribute('#gmapsNear','href'))) && /Jeddah#map=12\/21\.5433\/39\.1728/.test(await q.getAttribute('#osmNear','href')));
+  const store0=await q.evaluate(()=>JSON.stringify(localStorage)+JSON.stringify(sessionStorage)); await q.click('#vetsLoc'); await q.waitForTimeout(700);
+  R('v1.18 Vets','"Use my location" puts my position in the links but saves it nowhere', /@24\.7742,46\.6386/.test(await q.getAttribute('#gmapsNear','href')) && /24\.7742\/46\.6386/.test(await q.getAttribute('#osmNear','href')) && store0===(await q.evaluate(()=>JSON.stringify(localStorage)+JSON.stringify(sessionStorage))));
+  R('v1.18 Vets','the page links to Emergency and Health tips and shows the medical note', !!(await q.$('#vetsEmergency[href="#emergency"]')) && !!(await q.$('#vetsTips[href="#tips"]')) && (await txt(q,'#vetsMedical')).includes('not a diagnosis') && (await txt(q,'#vetsMedical')).includes("don't endorse"));
+  // suggest a place, moderator approves
+  await q.click('#suggestBox summary'); await q.fill('#sgName','Example Vet Clinic'); await q.fill('#sgPoint','24.70, 46.70'); await q.fill('#sgPhone','011 000 0000'); await q.click('#sgSend'); await q.waitForTimeout(500);
+  R('v1.18 Vets','a suggested place waits for a moderator (not listed yet)', (await DB(q)).vetPlaces.some(p=>p.name==='Example Vet Clinic'&&p.status==='pending') && !(await txt(q,'#vetsList')).includes('Example Vet Clinic'));
+  await reload(q,'#emergency',800);
+  const em=await txt(q,'main');
+  R('v1.18 Emergency','emergency page: the 7 warning signs, "call before you go", MEWA 939 as the ministry\'s general line, medical note', (await q.$$('#warnSigns li')).length===7 && ['Trouble breathing','Heavy bleeding','Poisoning','Heatstroke','Seizures',"Can't urinate",'Hit by a car'].every(s=>em.includes(s)) && (await txt(q,'#callFirst')).includes('Call before you go') && (await q.getAttribute('#mewaCall','href'))==='tel:939' && (await txt(q,'#mewaBox')).includes("ministry's general line") && (await txt(q,'#emergencyMedical')).includes('licensed vet'));
+  R('v1.18 Emergency','with no known 24-hour places it says so and keeps the map buttons', await q.isVisible('#open24None') && !!(await q.$('#open24Box #gmapsNear')));
+  await reload(q,'#tips',600);
+  const tips=await q.$$eval('.tip-card',c=>c.map(x=>({id:x.id,note:!!x.querySelector('.medical-note')})));
+  R('v1.18 Tips','7 health tips (heat per MEWA, vaccinations, fleas & ticks, poisons, feeding, when to see a vet, first 24 hours), each with the medical note', tips.length===7 && tips.every(x=>x.note) && /[Ss]hade/.test(await txt(q,'#tip-heat')) && (await txt(q,'#tip-poison')).includes('Lilies') && (await txt(q,'#tip-poison')).includes('Grapes') && (await txt(q,'main')).includes('(MEWA)'));
+  R('v1.18 Vets','the site never calls Overpass (no request, not in the site code; the refresh script is for a person to run)', !ovp.length && !['app.js','more.js','help.js','data.js','geo.js'].some(f=>/overpass/i.test(src(f))) && /overpass-api\.de/.test(src('repo/scripts/vets-refresh.mjs')) && /OpenStreetMap contributors/.test(src('repo/scripts/vets-refresh.mjs')) && /300 \* 1024/.test(src('repo/scripts/vets-refresh.mjs')));
+  // moderation page
+  await reload(q,'#admin',1200);
+  R('v1.18 Moderation','moderators get sections for held care, held adoption (and reused photos), ratings, suggested places and reports, with Block buttons', (await q.$$('#modCareHeld,#modAdoptHeld,#modRatings,#modPlaces,#modReports')).length===5 && !!(await q.$(`#modCareHeld [data-mrel="care:${care2}"]`)) && !!(await q.$(`#modAdoptHeld [data-mrel="adopt:${ad2}"]`)) && !!(await q.$(`#modAdoptHeld [data-mrel="reused:${ad4}"]`)) && (await txt(q,'#modPlaces')).includes('Example Vet Clinic') && (await txt(q,'#modReports')).includes("Sorry I can't meet") && !!(await q.$('#modCareHeld [data-mblock="demo-me"]')) && !!(await q.$('#modReports [data-mblock="nbA"]')));
+  await q.click(`[data-mrel="care:${care2}"]`); await q.waitForTimeout(600); const pid=(await DB(q)).vetPlaces.find(p=>p.name==='Example Vet Clinic').id;
+  await q.click(`[data-papprove="${pid}"]`); await q.waitForTimeout(600);
+  { const d=await DB(q); R('v1.18 Moderation','"Approve" releases a held request; "Approve place" publishes a suggested place', d.care.find(x=>x.id===care2).held_for===null && d.vetPlaces.find(p=>p.id===pid).status==='approved'); }
+  await reload(q,'#vets',900); R('v1.18 Vets','the approved place now shows in the list', (await txt(q,'#vetsList')).includes('Example Vet Clinic'));
+  // ---- Download my data, then delete the account
+  { const [dl]=await Promise.all([q.waitForEvent('download'), (async()=>{ await go(q,'#account',700); await q.click('#dlBtn'); })()]); const f='qa_export18.json'; await dl.saveAs(f); const ex=JSON.parse(fs.readFileSync(f,'utf8'));
+    R('v1.18 Privacy','"Download my data" includes my care requests and offers, adoption listings and applications, chats, ratings, suggested places and item reports', ex.care_requests.length>=3 && ex.care_offers_sent.length>=1 && ex.adoption_listings.length>=1 && ex.adoption_applications_sent.length>=1 && ex.care_and_adoption_chats.length>=2 && Array.isArray(ex.vet_ratings) && ex.vet_places_suggested.length===1 && ex.item_reports_sent.some(r=>r.item_kind==='chat'&&!('reporter_id' in r)), Object.keys(ex).join()); }
+  await q.click('#delAcc'); await q.click('#delAcc'); await q.waitForTimeout(900);
+  { const d=await DB(q); const me='demo-me';
+    R('v1.18 Privacy','"Delete my account" removes my care requests, offers, adoption listings, applications, chats, ratings and reports; an approved place stays without my id', !d.care.some(x=>x.owner_id===me) && !d.careOffers.some(o=>o.helper_id===me) && !d.adopt.some(x=>x.owner_id===me) && !d.adoptApps.some(a=>a.applicant_id===me) && !d.chat.some(m=>m.from_id===me||m.to_id===me) && !d.vetRatings.some(r=>r.user_id===me) && !d.itemReports.some(r=>r.reporter_id===me) && d.vetPlaces.every(p=>p.suggested_by!==me) && d.vetPlaces.some(p=>p.name==='Example Vet Clinic')); }
+  R('v1.18','no page errors', q._errs.length===0, q._errs.join(';')); await q.close(); }
+// Vets with a small test fixture (served by the test): sorting by distance, attribution, directions, ratings one per person
+{ const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS;
+  const v=await newPage({permissions:['geolocation'],geolocation:{latitude:24.7742,longitude:46.6386}}); await fresh(v);
+  const fixture=[{_attribution:'Data © OpenStreetMap contributors'},
+    {id:'osm-node-1',name:'Far Clinic Jeddah',type:'vet',city:'jeddah',district:'Al Rawdah',lat:21.56,lng:39.15,source:'osm'},
+    {id:'osm-node-2',name:'Near Clinic Hittin',name_ar:'عيادة حطين',type:'vet',city:'riyadh',district:'Hittin',lat:24.765,lng:46.63,phone:'011 111 1111',hours:'Su-Th 09:00-21:00',source:'osm'},
+    {id:'osm-node-3',name:'Olaya Animal Hospital',type:'hospital',city:'riyadh',district:'Olaya',lat:24.69,lng:46.685,open24:true,hours:'24/7',source:'osm'}];
+  await v.route('**/vets.json',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fixture)}));
+  await go(v,'#vets',100); await v.reload(); await v.waitForTimeout(900);
+  const order=async()=>v.$$eval('#vetsList [data-place]',x=>x.map(e=>e.dataset.place));
+  R('v1.18 Vets fixture','from the Riyadh centre the list is sorted by distance (Riyadh places before Jeddah), with © OpenStreetMap contributors shown', (await order()).at(-1)==='osm-node-1' && await v.isVisible('#osmAttr') && (await v.textContent('#osmAttr')).includes('© OpenStreetMap contributors'), (await order()).join());
+  await v.click('#vetsLoc'); await v.waitForTimeout(800);
+  R('v1.18 Vets fixture','"Use my location" sorts by distance from me: Hittin, then Olaya, then Jeddah', (await order()).join()==='osm-node-2,osm-node-3,osm-node-1', (await order()).join());
+  const p2='[data-place="osm-node-2"]';
+  R('v1.18 Vets fixture','each place: name, type, district, phone and hours, "Directions" (Google Maps with lat,lng) and "Reviews on Google Maps"', (await v.textContent(p2)).includes('Near Clinic Hittin') && (await v.textContent(p2)).includes('Vet clinic') && (await v.textContent(p2)).includes('Hittin') && (await v.getAttribute(p2+' a[href^="tel:"]','href'))==='tel:0111111111' && (await v.textContent(p2)).includes('Su-Th 09:00-21:00')
+    && (await v.getAttribute(p2+' [data-dir]','href'))==='https://www.google.com/maps/dir/?api=1&destination=24.765,46.63' && (await v.getAttribute(p2+' [data-reviews]','href')).startsWith('https://www.google.com/maps/search/?api=1&query=Near%20Clinic%20Hittin'));
+  R('v1.18 Vets fixture','"Open 24 hours" is marked and there are no ratings yet', (await v.textContent('[data-place="osm-node-3"]')).includes('Open 24 hours') && (await v.textContent(p2)).includes('no ratings yet'));
+  await signin(v); await go(v,'#vets',100); await v.reload(); await v.waitForTimeout(900);
+  await v.click(p2+' details.rate summary'); await v.click(p2+' label.chip:has-text("4 ★")'); await v.fill(p2+' [data-comment]','Kind staff, clean clinic'); await v.click(p2+' [data-rate] button[type=submit]'); await v.waitForTimeout(700);
+  R('v1.18 Ratings','a signed-in person rates 4 stars with a comment: average and count show', (await v.textContent(p2+' .rating')).includes('4.0 (1 rating)') && (await v.textContent(p2)).includes('Kind staff'));
+  await v.click(p2+' details.rate summary'); await v.click(p2+' label.chip:has-text("5 ★")'); await v.click(p2+' [data-rate] button[type=submit]'); await v.waitForTimeout(700);
+  const rs=(await v.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')).vetRatings)).filter(r=>r.place_id==='osm-node-2');
+  R('v1.18 Ratings','rating again updates the same rating: one per person per place', rs.length===1 && rs[0].stars===5 && (await v.textContent(p2+' .rating')).includes('5.0 (1 rating)'));
+  await v.click(p2+' details.rate summary'); await v.fill(p2+' [data-comment]','call me 0551234567'); await v.click(p2+' [data-rate] button[type=submit]'); await v.waitForTimeout(300);
+  R('v1.18 Ratings','a phone number in a comment is refused; the comment limit is 300 characters', (await v.textContent(p2+' [data-rerr]')).includes('phone number') && (await v.getAttribute(p2+' [data-comment]','maxlength'))==='300');
+  await v.fill(p2+' [data-comment]','Stupid idiots, they took my money'); await v.click(p2+' [data-rate] button[type=submit]'); await v.waitForTimeout(700);
+  const r2=(await v.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')).vetRatings)).find(r=>r.place_id==='osm-node-2');
+  R('v1.18 Ratings','an abusive or money comment is held for review', !!r2.held_for && (await v.textContent('#toast'))===S.en.ratingHeldToast);
+  await v.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.vetRatings.push({id:'vrO',place_id:'osm-node-3',user_id:'other-user',stars:2,comment:'Fake review text',held_for:null,created_at:new Date().toISOString(),updated_at:new Date().toISOString()}); d.profile.is_admin=false; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); });
+  await v.reload(); await v.waitForTimeout(900);
+  await v.click('[data-place="osm-node-3"] .more-report summary'); await v.fill('[data-place="osm-node-3"] [data-rtext="rating:vrO"]','Looks fake'); await v.click('[data-place="osm-node-3"] [data-report="rating:vrO"]'); await v.waitForTimeout(500);
+  R('v1.18 Ratings','a rating can be reported', (await v.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')).itemReports)).some(r=>r.item_kind==='rating'&&r.item_id==='vrO'&&r.reason==='Looks fake'));
+  await go(v,'#emergency',900);
+  R('v1.18 Emergency','with the fixture, the nearest place marked open 24 hours is listed with Directions', (await v.$$('#open24List [data-place]')).length===1 && (await v.textContent('#open24List')).includes('Olaya Animal Hospital') && (await v.textContent('#open24List')).includes('© OpenStreetMap contributors'));
+  R('v1.18 Vets fixture','no page errors', v._errs.length===0, v._errs.join(';')); await v.close(); }
+// Another person: a held rating is not visible to them
+{ const w=await newPage(); await fresh(w); await w.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.vetRatings=[{id:'h1',place_id:'place-x',user_id:'u1',stars:1,comment:'they took my money',held_for:'payment'},{id:'h2',place_id:'place-x',user_id:'u2',stars:5,comment:'great',held_for:null}]; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); });
+  await w.reload(); await w.waitForTimeout(500); const vis=await w.evaluate(async()=>{ const m=await import('./data.js'); const s=await m.openStore({}); return (await s.listRatings()).map(r=>r.id).join(); });
+  R('v1.18 Ratings','a visitor sees only ratings that are not held', vis==='h2', vis); await w.close(); }
+// Screening, database, legal, compliance, service worker, CSP
+{ const g=await import('file://'+path.join(ROOT,'guard.js')); const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8');
+  const money=['Rehoming fee 200 SAR','Small deposit to hold him','Shipping available to Dammam','Delivery by courier only','I will pay you','Pet insurance included','رسوم التبني ٢٠٠ ريال','عربون بسيط','ممكن الشحن لجدة','التوصيل عن طريق مندوب','تأمين صحي للقطة','ادفع ٥٠ ريال'];
+  const wild=['Baby lion cub needs a home','Pet monkey, very funny','Falcon for adoption','Corn snake, calm','Fox kit found','شبل أسد صغير','قرد صغير للتبني','صقر حر جميل','ثعبان أليف','سلحفاة برية'];
+  const fine=['Free to a good home, no rehoming fee','Feeding twice a day, play time','Lovely rabbit, very calm','Two hamsters with their cage','قطة هادئة تحب اللعب','بدون رسوم، لبيت محب'];
+  const bad=[...money.filter(x=>g.screenMore(x)!=='payment'),...wild.filter(x=>g.screenMore(x)!=='wild'),...fine.filter(x=>g.screenMore(x))];
+  R('v1.18 Screening','money / payment / deposit / shipping / delivery / courier / rehoming fee / insurance (12) and wild animals (10) are held, EN + AR; normal free text (6) is not', !bad.length, bad.join(' | '));
+  const sql=src('repo/supabase/schema.sql'); const md=path.join(ROOT,'repo','supabase','migrations'); const mf=fs.readdirSync(md).find(f=>f==='20261206120000_v1_18_care_adoption_vets.sql'); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):'';
+  R('v1.18 Database','the database uses exactly the same screening patterns and "no fee" exception (schema.sql screen_more)', g.MORE_RULES.every(([r,p])=>mig.includes(`['${r}', '${p}']`)) && mig.includes(g.MORE_FREE));
+  R('Database','v1.18 migration exists, has no DROP and matches schema.sql section 19', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()), mf||'missing');
+  R('v1.18 Database','new tables with row-level security and guard triggers; limits, holds, one rating per person, exact place only in the two-person chat', ['care_requests','care_offers','adoption_listings','adoption_applications','pair_messages','vet_places','vet_ratings','item_reports'].every(tb=>mig.includes(`alter table public.${tb} enable row level security`))
+    && /rate_limit: care requests/.test(mig) && /rate_limit: care offers/.test(mig) && /rate_limit: adoption listings/.test(mig) && /rate_limit: adoption applications/.test(mig) && /unique \(place_id, user_id\)/.test(mig) && /public\.screen_more/.test(mig) && /photo_reused := true/.test(mig) && /may_pair_message/.test(mig) && !/care_requests \([^;]*\b(address|lat)\b/.test(mig.match(/create table if not exists public\.care_requests \([\s\S]*?\n\);/)[0]));
+  R('v1.18 Database','retention: requests close after their end date; closed items deleted 365 days after closing; chats and reports after 365 days', /cron\.schedule\('lpf-more-retention'/.test(mig) && /end_date < current_date/.test(mig) && /closed_at < now\(\) - interval '365 days'/.test(mig) && /pair_messages where created_at < now\(\) - interval '365 days'/.test(mig));
+  const L=await import('file://'+path.join(ROOT,'legal.js')+'?v18'); const pe=L.privacyHtml('en',{}), pa=L.privacyHtml('ar',{}), te=L.termsHtml('en'), ta=L.termsHtml('ar');
+  R('v1.18 Privacy','notice 2026-12-06 lists care, adoption, chats, ratings and suggested places; retention 365 days after closing; help questions not saved or sent; export (EN + AR)', L.NOTICE_VERSION==='2026-12-06' && /Pet care requests and offers/.test(pe) && /Adoption listings and applications/.test(pe) && /Private care and adoption chats/.test(pe) && /Vet ratings and suggested places/.test(pe) && /deleted 365 days after closing/.test(pe) && /not saved or sent anywhere/.test(pe) && /care requests and offers, adoption listings and applications, chats, ratings/.test(pe)
+    && /طلبات الرعاية وعروض المساعدة/.test(pa) && /إعلانات التبني وطلبات التبني/.test(pa) && /بعد 365 يوماً من إغلاقها/.test(pa) && /لا تُحفظ ولا تُرسل إلى أي مكان/.test(pa));
+  R('v1.18 Terms','terms: free only, only connects people (no checks, insurance or supervision), meet first, allowed animals, limits, ratings are opinions (EN + AR)', /free only/.test(te) && /does not check, insure or supervise/.test(te) && /never pay anything before meeting the pet/.test(te) && /3 adoption listings a month/.test(te) && /Ratings are users' opinions/.test(te) && /مجانيان فقط/.test(ta) && /لا يتحقق من أحد ولا يؤمّن ولا يشرف/.test(ta) && /3 إعلانات تبنٍّ شهرياً/.test(ta));
+  const ropa=src('repo/compliance/ropa.md'), ret=src('repo/compliance/retention.md'), rm=src('repo/README.md');
+  R('v1.18 Compliance','ROPA and retention cover care, adoption, chats, ratings, suggestions and the help bot; README: migration first, then files, and the monthly vets refresh', /Pet care/.test(ropa) && /[Aa]doption/.test(ropa) && /Help chat/.test(ropa) && /lpf-more-retention/.test(ret) && /365 days after closing/.test(ret) && /v1\.18/.test(rm) && /20261206120000_v1_18_care_adoption_vets\.sql/.test(rm) && /node scripts\/vets-refresh\.mjs/.test(rm) && /monthly|once a month/i.test(rm));
+  const sw=src('sw.js'); R('v1.18 Offline','the service worker precaches vets.json, help.js and more.js with a new cache name', /"\/vets\.json"/.test(sw) && /"\/help\.js"/.test(sw) && /"\/more\.js"/.test(sw) && !/const CACHE = "lpf-v2"/.test(sw));
+  R('v1.18 Security','CSP unchanged: no new outside origin (Google Maps / OpenStreetMap are plain links)', !/overpass|google\.com\/maps|maps\.googleapis/i.test(src('repo/_headers')+src('repo/functions/_middleware.js')));
+}
 
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));
