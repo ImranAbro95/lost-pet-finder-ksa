@@ -1,7 +1,7 @@
 // Text in English and Arabic. Add a key in both languages when you add text to the site.
 export const STRINGS = {
   en: {
-    appName: "Lost Pet Finder", appShort: "Pet Finder", countryLabel: "Country", countrySet: "Showing posts in {c}",
+    appName: "Lost Pet Finder", appShort: "Pet Finder", countryLabel: "Country", countrySet: "Showing posts in {c}", countryIn: "Pets in {c}", countryChange: "Change", countryTitle: "Choose your country", countryHelp: "We picked this from your phone's time zone. Posts, cities and the privacy notice follow it.", countryOther: "Different country…", countryCancel: "Cancel",
     tagline: "Lost or found a pet in Saudi Arabia, the UAE or Pakistan? Post it here and we search for matches every hour.",
     navHome: "Home", navLost: "Lost pets", navFound: "Found pets", navMine: "My posts",
     iLost: "I lost a pet", iFound: "I found a pet",
@@ -160,7 +160,7 @@ export const STRINGS = {
     accountShort: "Account", signinShort: "Sign in / Sign up", newItems: "{n} new", newsLine: "Since your last visit: {m} new messages and {p} new posts that may match yours."
   },
   ar: {
-    appName: "مفقودات الحيوانات الأليفة", appShort: "مفقودات الحيوانات", countryLabel: "الدولة", countrySet: "تُعرض الآن منشورات {c}",
+    appName: "مفقودات الحيوانات الأليفة", appShort: "مفقودات الحيوانات", countryLabel: "الدولة", countrySet: "تُعرض الآن منشورات {c}", countryIn: "الحيوانات في {c}", countryChange: "تغيير", countryTitle: "اختر دولتك", countryHelp: "اخترناها من المنطقة الزمنية لهاتفك. المنشورات والمدن وسياسة الخصوصية تتبعها.", countryOther: "دولة أخرى…", countryCancel: "إلغاء",
     tagline: "فقدت حيوانك الأليف أو لقيت حيواناً في السعودية أو الإمارات أو باكستان؟ انشره هنا ونبحث عن تطابق كل ساعة.",
     navHome: "الرئيسية", navLost: "حيوانات مفقودة", navFound: "حيوانات معثور عليها", navMine: "منشوراتي",
     iLost: "فقدت حيواني", iFound: "لقيت حيواناً",

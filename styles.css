@@ -92,11 +92,26 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .lang, .tsize { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--r-pill);
   padding: 0 12px; min-height: 44px; min-width: 44px; justify-content: center; font: inherit; font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
 .lang:hover, .tsize:hover { border-color: var(--brand); }
-/* v1.24 country picker (Saudi Arabia, UAE, Pakistan): at the top of Home and the lost / found lists */
-.country-pick { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--muted); margin: 0 0 12px; }
-.country-pick .ic { width: 18px; height: 18px; }
-.country-pick select { min-height: 44px; font: inherit; font-size: 16px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 14px; cursor: pointer; }
-.country-pick select:hover { border-color: var(--brand); }
+/* v1.26 country: chosen automatically; a quiet "Pets in … · Change" line opens a small sheet */
+.country-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: var(--fs-sm); color: var(--muted); margin: 8px 0 0; }
+.country-line .ic { width: 16px; height: 16px; flex: none; }
+.linkish { background: none; border: 0; padding: 0 4px; min-height: 44px; font: inherit; color: var(--brand); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.linkish:hover { text-decoration-thickness: 2px; }
+.count-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; }
+.count-row .count { margin: 0; }
+.count-row .country-line { margin: 0; }
+#countryFoot .country-line { margin: 0 0 8px; }
+dialog.sheet { border: 0; padding: 0; border-radius: var(--r-panel); background: var(--surface); color: var(--ink); width: min(420px, calc(100vw - 32px)); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+dialog.sheet::backdrop { background: rgba(8, 30, 34, .45); }
+.sheet-in { display: flex; flex-direction: column; gap: 12px; padding: 20px; margin: 0; }
+.sheet-in h2 { margin: 0; font-size: var(--fs-lg); }
+.sheet-in p { margin: 0; }
+.sheet-opts { display: flex; flex-direction: column; gap: 8px; }
+.sheet-opt { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-md); font-weight: 500; cursor: pointer; text-align: start; }
+.sheet-opt:hover { border-color: var(--brand); }
+.sheet-opt.on { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 8%, var(--surface)); }
+.sheet-opt .ic { width: 20px; height: 20px; color: var(--brand); }
+@media (max-width: 480px) { dialog.sheet { margin: auto auto 0; width: 100vw; max-width: 100vw; border-radius: var(--r-panel) var(--r-panel) 0 0; } .sheet-in { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); } }
 .demo-bar { background: var(--warn-soft); color: var(--warn); text-align: center; font-size: var(--fs-xs); padding: 6px 16px; line-height: 1.45; border-bottom: 1px solid color-mix(in srgb, var(--warn) 18%, transparent); }
 
 /* Buttons: one shape, colour by meaning (teal = do, coral = lost, green = found) */
