@@ -25,11 +25,11 @@ function parse(item) {
   };
 }
 
-// Search a typed address or place inside Saudi Arabia. Returns up to 5 places.
-export async function searchPlaces(q, lang) {
+// Search a typed address or place inside the chosen country (v1.24: sa, ae or pk). Returns up to 5 places.
+export async function searchPlaces(q, lang, country = "sa") {
   const text = String(q || "").trim();
   if (text.length < 2) return [];
-  const url = `${BASE}/search?format=jsonv2&addressdetails=1&limit=5&countrycodes=sa&accept-language=${lang === "ar" ? "ar,en" : "en,ar"}&q=${encodeURIComponent(text)}`;
+  const url = `${BASE}/search?format=jsonv2&addressdetails=1&limit=5&countrycodes=${encodeURIComponent(/^(sa|ae|pk)$/.test(country) ? country : "sa")}&accept-language=${lang === "ar" ? "ar,en" : "en,ar"}&q=${encodeURIComponent(text)}`;
   const data = await politeFetch(url);
   return (Array.isArray(data) ? data : []).map(parse).filter(p => isFinite(p.lat) && isFinite(p.lng));
 }
@@ -46,7 +46,7 @@ const norm = s => String(s || "").toLowerCase().replace(/^al[\s-]/, "").replace(
 export function matchCity(cityName, cities) {
   const n = norm(cityName);
   if (!n) return null;
-  const hit = cities.find(c => c.id !== "other" && [c.en, c.ar, c.id].some(x => { const m = norm(x); return m && (n.includes(m) || m.includes(n)); }));
+  const hit = cities.find(c => !String(c.id).startsWith("other") && [c.en, c.ar, c.id].some(x => { const m = norm(x); return m && (n.includes(m) || m.includes(n)); }));
   return hit ? hit.id : null;
 }
 

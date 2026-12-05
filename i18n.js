@@ -1,8 +1,8 @@
 // Text in English and Arabic. Add a key in both languages when you add text to the site.
 export const STRINGS = {
   en: {
-    appName: "Lost Pet Finder KSA", appShort: "Pet Finder KSA",
-    tagline: "Lost or found a pet in Saudi Arabia? Post it here and we search for matches every hour.",
+    appName: "Lost Pet Finder", appShort: "Pet Finder", countryLabel: "Country", countrySet: "Showing posts in {c}",
+    tagline: "Lost or found a pet in Saudi Arabia, the UAE or Pakistan? Post it here and we search for matches every hour.",
     navHome: "Home", navLost: "Lost pets", navFound: "Found pets", navMine: "My posts",
     iLost: "I lost a pet", iFound: "I found a pet",
     lostSub: "Post photos and where you last saw them", foundSub: "Post a photo; the owner may be searching now",
@@ -113,7 +113,7 @@ export const STRINGS = {
     todoTitle: "What to do now",
     todoLost: "Share this page in your WhatsApp, Telegram and neighbourhood groups.|Print the poster and put it up near where your pet was last seen: mosques, supermarkets, vet clinics, building entrances.|Call or visit nearby vet clinics and pet shops and show them the photo.|Search at quiet times (early morning, late night), call softly, and check under cars and in stairwells.|Leave water and something that smells of you outside your door.|Come back every day: new found-pet posts are matched with yours automatically.|Never pay anyone before you see your pet on a live video.",
     todoFound: "Keep the animal safe indoors with water. Don't give it away quickly: the owner may be searching.|Ask a vet clinic to check for a microchip.|Share this page in local WhatsApp, Telegram and Facebook groups.|Print the poster for the building entrance and nearby shops.|Check your matches and the lost pets list every day.|Before handing it over, ask the owner for photos or videos of the pet at home.|Hand the pet over in a public place.",
-    heroTitle: "Let's bring them home", heroLine: "Post a lost or found pet in two minutes. We show you the likely matches.", heroSub: "Lost or found a pet in Saudi Arabia? Post it in two minutes. We compare every lost and found post and show you the likely matches.",
+    heroTitle: "Let's bring them home", heroLine: "Post a lost or found pet in two minutes. We show you the likely matches.", heroSub: "Lost or found a pet in Saudi Arabia, the UAE or Pakistan? Post it in two minutes. We compare every lost and found post and show you the likely matches.",
     trustFree: "Free", trustNoSignup: "Browse without signing in", trustPrivate: "Your number stays private",
     statLost: "pets missing", statFound: "pets found", statReunited: "back home",
     recentFoundSub: "Is one of these yours? Open it to see more photos.", recentLostSub: "Have you seen one of them? A quick message can help.",
@@ -137,7 +137,7 @@ export const STRINGS = {
     signinGoogle: "Continue with Google", signinNew: "New here? The same button creates your free account in a few seconds. No new password needed.", createTitle: "Create your account", signinShort2: "Sign in / Sign up", signinBrowse: "We only use your Google email to sign you in. It is never shown to anyone.", signinPrivacyPre: "Before signing in, you can read our",
     terms: "Terms", errSignin: "Sign-in didn't work. Please try again.",
     consentTitle: "Before you post", consentIntro: "In short, here is how we handle your data:",
-    consentPoints: "Your posts (photos, area, date) are public so people can help.|Your email is never shown. Messages are private.|We never sell your data or use it for adverts.|Data is stored on servers outside Saudi Arabia, with the safeguards the law requires.|You can download, edit or delete your data at any time.",
+    consentPoints: "Your posts (photos, area, date) are public so people can help.|Your email is never shown. Messages are private.|We never sell your data or use it for adverts.|Data is stored on servers outside your country, with the safeguards the law requires.|You can download, edit or delete your data at any time.",
     readPrivacy: "Read the full Privacy notice", readTerms: "Read the Terms",
     consentPrivacy: "I have read the Privacy notice and agree to my data being used as it describes.", consentTerms: "I agree to the Terms.", consentAdult: "I am 18 or older.",
     consentAgree: "Agree and continue", consentNo: "Not now", consentNeedAll: "Please tick all three boxes to continue.",
@@ -160,8 +160,8 @@ export const STRINGS = {
     accountShort: "Account", signinShort: "Sign in / Sign up", newItems: "{n} new", newsLine: "Since your last visit: {m} new messages and {p} new posts that may match yours."
   },
   ar: {
-    appName: "مفقودات الحيوانات الأليفة", appShort: "مفقودات الحيوانات",
-    tagline: "فقدت حيوانك الأليف أو لقيت حيواناً في السعودية؟ انشره هنا ونبحث عن تطابق كل ساعة.",
+    appName: "مفقودات الحيوانات الأليفة", appShort: "مفقودات الحيوانات", countryLabel: "الدولة", countrySet: "تُعرض الآن منشورات {c}",
+    tagline: "فقدت حيوانك الأليف أو لقيت حيواناً في السعودية أو الإمارات أو باكستان؟ انشره هنا ونبحث عن تطابق كل ساعة.",
     navHome: "الرئيسية", navLost: "حيوانات مفقودة", navFound: "حيوانات معثور عليها", navMine: "منشوراتي",
     iLost: "فقدت حيواني", iFound: "لقيت حيواناً",
     lostSub: "انشر الصور وآخر مكان شوهد فيه", foundSub: "انشر صورة؛ صاحبه قد يبحث عنه الآن",
@@ -272,7 +272,7 @@ export const STRINGS = {
     todoTitle: "ماذا تفعل الآن",
     todoLost: "شارك هذه الصفحة في قروبات واتساب وتيليجرام والحي.|اطبع الإعلان وعلقه قرب آخر مكان شوهد فيه: المساجد، البقالات، العيادات البيطرية، مداخل العمائر.|اتصل أو زر العيادات البيطرية ومحلات الحيوانات القريبة وأرهم الصورة.|ابحث في الأوقات الهادئة (الفجر وآخر الليل)، ناده بصوت هادئ، وتفقد تحت السيارات وفي الدرج.|ضع ماء وشيئاً عليه رائحتك عند باب البيت.|ارجع كل يوم: نطابق منشورات العثور الجديدة مع منشورك تلقائياً.|لا تدفع لأي أحد قبل أن ترى حيوانك في فيديو مباشر.",
     todoFound: "أبقِ الحيوان في مكان آمن داخل البيت مع الماء، ولا تعطه لأحد بسرعة: صاحبه قد يبحث عنه.|اطلب من عيادة بيطرية فحص وجود شريحة إلكترونية.|شارك هذه الصفحة في قروبات واتساب وتيليجرام وفيسبوك المحلية.|اطبع الإعلان وعلقه عند مدخل العمارة والمحلات القريبة.|تابع التطابقات وقائمة الحيوانات المفقودة كل يوم.|قبل التسليم، اطلب من صاحبه صوراً أو فيديو للحيوان في بيته.|سلّم الحيوان في مكان عام.",
-    heroTitle: "لنُرجعهم إلى البيت", heroLine: "انشر عن حيوان مفقود أو معثور عليه في دقيقتين، ونعرض لك التطابقات المحتملة.", heroSub: "فقدت حيوانك الأليف أو لقيت حيواناً في السعودية؟ انشره في دقيقتين. نقارن كل منشورات الفقدان والعثور ونعرض لك التطابقات المحتملة.",
+    heroTitle: "لنُرجعهم إلى البيت", heroLine: "انشر عن حيوان مفقود أو معثور عليه في دقيقتين، ونعرض لك التطابقات المحتملة.", heroSub: "فقدت حيوانك الأليف أو لقيت حيواناً في السعودية أو الإمارات أو باكستان؟ انشره في دقيقتين. نقارن كل منشورات الفقدان والعثور ونعرض لك التطابقات المحتملة.",
     trustFree: "مجاني", trustNoSignup: "تصفح بدون تسجيل دخول", trustPrivate: "رقمك يبقى خاصاً",
     statLost: "حيوان مفقود", statFound: "حيوان معثور عليه", statReunited: "عادوا لأهلهم",
     recentFoundSub: "هل أحدها لك؟ افتحه لترى صوراً أكثر.", recentLostSub: "هل رأيت أحدها؟ رسالة قصيرة قد تساعد.",
@@ -296,7 +296,7 @@ export const STRINGS = {
     signinGoogle: "المتابعة باستخدام Google", signinNew: "جديد هنا؟ نفس الزر ينشئ حسابك المجاني في ثوانٍ، بدون كلمة مرور جديدة.", createTitle: "أنشئ حسابك", signinShort2: "دخول / تسجيل", signinBrowse: "نستخدم بريدك في Google لتسجيل الدخول فقط، ولا يظهر لأي أحد.", signinPrivacyPre: "قبل الدخول يمكنك قراءة",
     terms: "الشروط", errSignin: "تعذر تسجيل الدخول. حاول مرة أخرى.",
     consentTitle: "قبل أن تنشر", consentIntro: "باختصار، هكذا نتعامل مع بياناتك:",
-    consentPoints: "منشوراتك (الصور والحي والتاريخ) عامة ليساعدك الناس.|بريدك لا يظهر أبداً، والرسائل خاصة.|لا نبيع بياناتك ولا نستخدمها للإعلانات.|تُحفظ البيانات على خوادم خارج المملكة مع الضمانات التي يتطلبها النظام.|يمكنك تنزيل بياناتك أو تعديلها أو حذفها في أي وقت.",
+    consentPoints: "منشوراتك (الصور والحي والتاريخ) عامة ليساعدك الناس.|بريدك لا يظهر أبداً، والرسائل خاصة.|لا نبيع بياناتك ولا نستخدمها للإعلانات.|تُحفظ البيانات على خوادم خارج بلدك مع الضمانات التي يتطلبها النظام.|يمكنك تنزيل بياناتك أو تعديلها أو حذفها في أي وقت.",
     readPrivacy: "اقرأ سياسة الخصوصية كاملة", readTerms: "اقرأ الشروط",
     consentPrivacy: "قرأت سياسة الخصوصية وأوافق على استخدام بياناتي كما توضح.", consentTerms: "أوافق على الشروط.", consentAdult: "عمري 18 سنة أو أكثر.",
     consentAgree: "أوافق وأتابع", consentNo: "ليس الآن", consentNeedAll: "ضع علامة على المربعات الثلاثة للمتابعة.",
@@ -320,23 +320,80 @@ export const STRINGS = {
   }
 };
 
-export const CITIES = [
-  { id: "riyadh", en: "Riyadh", ar: "الرياض", lat: 24.7136, lng: 46.6753 },
-  { id: "diriyah", en: "Ad Diriyah", ar: "الدرعية", lat: 24.7367, lng: 46.5753 },
-  { id: "kharj", en: "Al-Kharj", ar: "الخرج", lat: 24.1556, lng: 47.3120 },
-  { id: "jeddah", en: "Jeddah", ar: "جدة", lat: 21.5433, lng: 39.1728 },
-  { id: "makkah", en: "Makkah", ar: "مكة المكرمة", lat: 21.3891, lng: 39.8579 },
-  { id: "madinah", en: "Madinah", ar: "المدينة المنورة", lat: 24.5247, lng: 39.5692 },
-  { id: "dammam", en: "Dammam", ar: "الدمام", lat: 26.4207, lng: 50.0888 },
-  { id: "khobar", en: "Al Khobar", ar: "الخبر", lat: 26.2172, lng: 50.1971 },
-  { id: "dhahran", en: "Dhahran", ar: "الظهران", lat: 26.2361, lng: 50.0393 },
-  { id: "qassim", en: "Buraydah / Qassim", ar: "بريدة / القصيم", lat: 26.3592, lng: 43.9818 },
-  { id: "taif", en: "Taif", ar: "الطائف", lat: 21.2854, lng: 40.4183 },
-  { id: "abha", en: "Abha", ar: "أبها", lat: 18.2465, lng: 42.5117 },
-  { id: "tabuk", en: "Tabuk", ar: "تبوك", lat: 28.3835, lng: 36.5662 },
-  { id: "hail", en: "Hail", ar: "حائل", lat: 27.5114, lng: 41.7208 },
-  { id: "other", en: "Other city", ar: "مدينة أخرى", lat: 24.7136, lng: 46.6753 }
+// v1.24 Countries (owner request 2026-12-05: Saudi Arabia, UAE, Pakistan). Each city belongs to one country; posts are
+// listed and matched only within the visitor's chosen country. "tz" lets us guess the country from the device's time zone
+// (no location or IP is used). "dial" is the phone country code used for WhatsApp links.
+export const COUNTRIES = [
+  { id: "sa", en: "Saudi Arabia", ar: "السعودية", short: { en: "Saudi", ar: "السعودية" }, dial: "966", tz: ["Asia/Riyadh"], lat: 24.7136, lng: 46.6753, other: "other" },
+  { id: "ae", en: "United Arab Emirates", ar: "الإمارات", short: { en: "UAE", ar: "الإمارات" }, dial: "971", tz: ["Asia/Dubai"], lat: 25.2048, lng: 55.2708, other: "other-ae" },
+  { id: "pk", en: "Pakistan", ar: "باكستان", short: { en: "Pakistan", ar: "باكستان" }, dial: "92", tz: ["Asia/Karachi"], lat: 24.8607, lng: 67.0011, other: "other-pk" }
 ];
+
+export const CITIES = [
+  { id: "riyadh", en: "Riyadh", ar: "الرياض", country: "sa", lat: 24.7136, lng: 46.6753 },
+  { id: "diriyah", en: "Ad Diriyah", ar: "الدرعية", country: "sa", lat: 24.7367, lng: 46.5753 },
+  { id: "kharj", en: "Al-Kharj", ar: "الخرج", country: "sa", lat: 24.1556, lng: 47.3120 },
+  { id: "jeddah", en: "Jeddah", ar: "جدة", country: "sa", lat: 21.5433, lng: 39.1728 },
+  { id: "makkah", en: "Makkah", ar: "مكة المكرمة", country: "sa", lat: 21.3891, lng: 39.8579 },
+  { id: "madinah", en: "Madinah", ar: "المدينة المنورة", country: "sa", lat: 24.5247, lng: 39.5692 },
+  { id: "dammam", en: "Dammam", ar: "الدمام", country: "sa", lat: 26.4207, lng: 50.0888 },
+  { id: "khobar", en: "Al Khobar", ar: "الخبر", country: "sa", lat: 26.2172, lng: 50.1971 },
+  { id: "dhahran", en: "Dhahran", ar: "الظهران", country: "sa", lat: 26.2361, lng: 50.0393 },
+  { id: "qassim", en: "Buraydah / Qassim", ar: "بريدة / القصيم", country: "sa", lat: 26.3592, lng: 43.9818 },
+  { id: "taif", en: "Taif", ar: "الطائف", country: "sa", lat: 21.2854, lng: 40.4183 },
+  { id: "abha", en: "Abha", ar: "أبها", country: "sa", lat: 18.2465, lng: 42.5117 },
+  { id: "tabuk", en: "Tabuk", ar: "تبوك", country: "sa", lat: 28.3835, lng: 36.5662 },
+  { id: "hail", en: "Hail", ar: "حائل", country: "sa", lat: 27.5114, lng: 41.7208 },
+  { id: "other", en: "Other city", ar: "مدينة أخرى", country: "sa", lat: 24.7136, lng: 46.6753 },
+  { id: "dubai", en: "Dubai", ar: "دبي", country: "ae", lat: 25.2048, lng: 55.2708 },
+  { id: "abudhabi", en: "Abu Dhabi", ar: "أبوظبي", country: "ae", lat: 24.4539, lng: 54.3773 },
+  { id: "sharjah", en: "Sharjah", ar: "الشارقة", country: "ae", lat: 25.3463, lng: 55.4209 },
+  { id: "alain", en: "Al Ain", ar: "العين", country: "ae", lat: 24.2075, lng: 55.7447 },
+  { id: "ajman", en: "Ajman", ar: "عجمان", country: "ae", lat: 25.4052, lng: 55.5136 },
+  { id: "rak", en: "Ras Al Khaimah", ar: "رأس الخيمة", country: "ae", lat: 25.8007, lng: 55.9762 },
+  { id: "fujairah", en: "Fujairah", ar: "الفجيرة", country: "ae", lat: 25.1288, lng: 56.3265 },
+  { id: "uaq", en: "Umm Al Quwain", ar: "أم القيوين", country: "ae", lat: 25.5647, lng: 55.5552 },
+  { id: "other-ae", en: "Other city", ar: "مدينة أخرى", country: "ae", lat: 25.2048, lng: 55.2708 },
+  { id: "karachi", en: "Karachi", ar: "كراتشي", country: "pk", lat: 24.8607, lng: 67.0011 },
+  { id: "lahore", en: "Lahore", ar: "لاهور", country: "pk", lat: 31.5204, lng: 74.3587 },
+  { id: "islamabad", en: "Islamabad", ar: "إسلام آباد", country: "pk", lat: 33.6844, lng: 73.0479 },
+  { id: "rawalpindi", en: "Rawalpindi", ar: "راولبندي", country: "pk", lat: 33.5651, lng: 73.0169 },
+  { id: "faisalabad", en: "Faisalabad", ar: "فيصل آباد", country: "pk", lat: 31.4504, lng: 73.1350 },
+  { id: "multan", en: "Multan", ar: "ملتان", country: "pk", lat: 30.1575, lng: 71.5249 },
+  { id: "peshawar", en: "Peshawar", ar: "بيشاور", country: "pk", lat: 34.0151, lng: 71.5249 },
+  { id: "quetta", en: "Quetta", ar: "كويتا", country: "pk", lat: 30.1798, lng: 66.9750 },
+  { id: "hyderabad-pk", en: "Hyderabad", ar: "حيدر آباد", country: "pk", lat: 25.3960, lng: 68.3578 },
+  { id: "sialkot", en: "Sialkot", ar: "سيالكوت", country: "pk", lat: 32.4945, lng: 74.5229 },
+  { id: "gujranwala", en: "Gujranwala", ar: "غوجرانوالا", country: "pk", lat: 32.1877, lng: 74.1945 },
+  { id: "other-pk", en: "Other city", ar: "مدينة أخرى", country: "pk", lat: 30.3753, lng: 69.3451 }
+];
+
+// Country helpers. A post whose city is unknown (older data) counts as Saudi Arabia.
+export const countryById = id => COUNTRIES.find(c => c.id === id) || COUNTRIES[0];
+export const countryOf = cityId => countryById((CITIES.find(c => c.id === cityId) || {}).country).id;
+export const citiesIn = country => CITIES.filter(c => c.country === countryById(country).id);
+export function detectCountry() {
+  let tz = ""; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { /* optional */ }
+  const byTz = COUNTRIES.find(c => c.tz.includes(tz));
+  if (byTz) return byTz.id;
+  const langs = (typeof navigator !== "undefined" && (navigator.languages || [navigator.language])) || [];
+  for (const l of langs) { const r = String(l || "").split("-")[1]; const hit = r && COUNTRIES.find(c => c.id === r.toLowerCase()); if (hit) return hit.id; }
+  return "sa";
+}
+let currentCountry = null;
+export function getCountry() {
+  if (currentCountry) return currentCountry;
+  let saved = ""; try { saved = localStorage.getItem("lpf-country") || ""; } catch (e) { /* optional */ }
+  currentCountry = COUNTRIES.some(c => c.id === saved) ? saved : detectCountry();
+  return currentCountry;
+}
+export function setCountry(id) {
+  currentCountry = countryById(id).id;
+  try { localStorage.setItem("lpf-country", currentCountry); } catch (e) { /* optional */ }
+  return currentCountry;
+}
+// The first (largest) city of a country, used as the default in forms.
+export const defaultCity = country => citiesIn(country || getCountry())[0].id;
 
 // Common Riyadh districts, shown as suggestions (people can still type any area).
 export const RIYADH_DISTRICTS = [
@@ -621,4 +678,27 @@ Object.assign(STRINGS.ar, {
   act_adoption_application: "تقدّم للتبني", act_rating: "قيّم طبيباً بيطرياً", act_place_suggested: "اقترح مكاناً",
   act_privacy_accept: "وافق على سياسة الخصوصية", act_privacy_export: "نزّل بياناته", act_privacy_delete_post: "حذف منشوراً",
   act_privacy_delete_account: "حذف الحساب", act_privacy_withdraw: "سحب موافقة"
+});
+// v1.25 reunion stories (B008, owner decision 2026-11-27): opt-in, own consent, shown on Home while the post is reunited.
+Object.assign(STRINGS.en, {
+  storyTitle: "Reunion stories", storySub: "Pets that made it home, in their families' own words.",
+  storyShare: "Share your reunion story", storyHelp: "Tell others how your pet came home (10 to 400 characters). It gives hope to people who are still searching. No phone numbers, prices or contact details.",
+  storyLabel: "Your story", storyPhoto: "Show my pet's first photo with the story",
+  storyConsent: "I agree that this story (and the photo, if ticked) is shown to everyone on the home page and on this post, without my email or number. I can remove it at any time, and it is deleted with the post.",
+  storySend: "Publish my story", storyPublished: "Thank you! Your story is now on the home page.",
+  storyMine: "Your reunion story is shown on the home page while this post is marked reunited.", storyRemove: "Remove my story", storyRemoved: "Your story was removed.",
+  storyErrShort: "Please write between 10 and 400 characters.", storyErrConsent: "Please tick the agreement to publish your story.",
+  storyErrScreen: "Please keep the story about the reunion: no prices, payments, contact details or insults.", storyErrExists: "This post already has a story. Remove it first to write a new one.",
+  storyRead: "Open the post", storyModRemove: "Remove story (moderator)", storyOnPost: "Reunion story"
+});
+Object.assign(STRINGS.ar, {
+  storyTitle: "قصص العودة", storySub: "حيوانات عادت إلى بيوتها، بكلمات أصحابها.",
+  storyShare: "شارك قصة العودة", storyHelp: "أخبر الآخرين كيف عاد حيوانك (من 10 إلى 400 حرف). قصتك تمنح الأمل لمن لا يزال يبحث. بدون أرقام هواتف أو أسعار أو وسائل تواصل.",
+  storyLabel: "قصتك", storyPhoto: "أظهر الصورة الأولى لحيواني مع القصة",
+  storyConsent: "أوافق على عرض هذه القصة (والصورة إن اخترتها) للجميع في الصفحة الرئيسية وفي هذا المنشور، بدون بريدي أو رقمي. يمكنني حذفها في أي وقت، وتُحذف مع المنشور.",
+  storySend: "انشر قصتي", storyPublished: "شكراً! قصتك الآن في الصفحة الرئيسية.",
+  storyMine: "قصة عودتك معروضة في الصفحة الرئيسية ما دام هذا المنشور بحالة «عاد لأهله».", storyRemove: "احذف قصتي", storyRemoved: "حُذفت قصتك.",
+  storyErrShort: "يرجى كتابة ما بين 10 و400 حرف.", storyErrConsent: "يرجى وضع علامة الموافقة لنشر قصتك.",
+  storyErrScreen: "يرجى أن تكون القصة عن العودة فقط: بدون أسعار أو مدفوعات أو وسائل تواصل أو إساءة.", storyErrExists: "لهذا المنشور قصة بالفعل. احذفها أولاً لكتابة قصة جديدة.",
+  storyRead: "افتح المنشور", storyModRemove: "احذف القصة (مشرف)", storyOnPost: "قصة العودة"
 });

@@ -18,14 +18,14 @@ const GO = {
 };
 
 export const HELP = [
-  { id: "about", q: { en: "What is Lost Pet Finder KSA?", ar: "ما هو موقع مفقودات الحيوانات الأليفة؟" },
+  { id: "about", q: { en: "What is Lost Pet Finder?", ar: "ما هو موقع مفقودات الحيوانات الأليفة؟" },
     k: ["what is this site", "about", "what is lost pet finder", "ما هو الموقع", "عن الموقع", "ايش الموقع", "وش الموقع", "فكره الموقع"],
-    a: { en: "A free Arabic and English website where people in Saudi Arabia post lost and found pets. We compare every lost post with every found post and show likely matches. You can also find vets, health tips, neighbours for pet care, and free adoption.",
-      ar: "موقع مجاني بالعربية والإنجليزية ينشر فيه الناس في السعودية عن الحيوانات الأليفة المفقودة والتي وُجدت. نقارن كل بلاغ فقدان بكل حيوان وُجد ونعرض التطابقات المحتملة. وفيه أيضاً أطباء بيطريون ونصائح صحية ورعاية بين الجيران وتبنٍّ مجاني." },
+    a: { en: "A free Arabic and English website where people in Saudi Arabia, the UAE and Pakistan post lost and found pets. We compare every lost post with every found post and show likely matches. You can also find vets, health tips, neighbours for pet care, and free adoption.",
+      ar: "موقع مجاني بالعربية والإنجليزية ينشر فيه الناس في السعودية والإمارات وباكستان عن الحيوانات الأليفة المفقودة والتي وُجدت. نقارن كل بلاغ فقدان بكل حيوان وُجد ونعرض التطابقات المحتملة. وفيه أيضاً أطباء بيطريون ونصائح صحية ورعاية بين الجيران وتبنٍّ مجاني." },
     go: [GO.lost, GO.found, GO.more], rel: ["free", "how-match", "first24"] },
   { id: "free", q: { en: "Is it free?", ar: "هل الموقع مجاني؟" },
     k: ["free", "cost", "price", "how much", "charge", "مجاني", "مجانا", "بكم", "كم السعر", "تكلفه", "فلوس", "رسوم الموقع"],
-    a: { en: "Yes. Everything on Lost Pet Finder KSA is free: posting, messages, posters, pet care, adoption and the vet list. Nobody from the site will ever ask you for money.",
+    a: { en: "Yes. Everything on Lost Pet Finder is free: posting, messages, posters, pet care, adoption and the vet list. Nobody from the site will ever ask you for money.",
       ar: "نعم. كل شيء في الموقع مجاني: النشر والرسائل والملصقات والرعاية والتبني وقائمة الأطباء. لن يطلب منك أحد من الموقع أي مبلغ أبداً." },
     go: [GO.lost], rel: ["scam-money", "care-free", "adopt-fee"] },
   { id: "report-lost", q: { en: "How do I report a lost pet?", ar: "كيف أبلغ عن حيوان مفقود؟" },

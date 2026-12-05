@@ -1,4 +1,4 @@
-# Lost Pet Finder KSA – free setup guide
+# Lost Pet Finder – free setup guide
 
 A free website, in Arabic and English, where people in Saudi Arabia post lost and found pets and get matched.
 It runs on free plans only: **GitHub** (stores the code), **Supabase** (database, photos, sign-in) and **Cloudflare Pages** (puts the site online).
@@ -24,7 +24,7 @@ Until step 3 is done, the site runs in **demo mode**: everything you post is sav
 ## Step 2b – Turn on "Continue with Google" (10 minutes, free)
 
 1. Go to https://console.cloud.google.com → project picker at the top → **New project** → name `lost-pet-finder` → **Create**, then select it.
-2. Search for **Google Auth Platform** (it may be shown as **OAuth consent screen**) → **Get started**: app name "Lost Pet Finder KSA", user support email = your email, audience **External**, contact email = your email → **Create**.
+2. Search for **Google Auth Platform** (it may be shown as **OAuth consent screen**) → **Get started**: app name "Lost Pet Finder", user support email = your email, audience **External**, contact email = your email → **Create**.
 3. **Clients** → **Create client** → type **Web application**, name "Lost Pet Finder web".
    Under **Authorised redirect URIs** → **Add URI** → paste `https://YOUR-PROJECT.supabase.co/auth/v1/callback` (Supabase shows this exact address on its Google provider page, step 4). **Create**, then copy the **Client ID** and **Client secret**.
 4. In Supabase → **Authentication → Sign In / Providers → Google**: switch on, paste the Client ID and secret, **Save**.

@@ -1519,3 +1519,100 @@ end $$;
 
 revoke execute on function public.admin_overview(), public.admin_users(), public.admin_activity(uuid, integer) from public, anon;
 grant execute on function public.admin_overview(), public.admin_users(), public.admin_activity(uuid, integer) to authenticated;
+
+-- 22. v1.24 (owner request 2026-12-05): the UAE and Pakistan. No new tables; cities are text, so new city ids need nothing here.
+--     Same patterns as guard.js (keep in step): phone numbers now also catch UAE mobiles (+971 5x, 9715x) and Pakistani mobiles
+--     (03xx, 3xx, +92 3xx, 923xx); payment screening also catches AED / dirham / PKR / rupees / Rs, JazzCash, Easypaisa,
+--     SadaPay and NayaPay. Replaces has_phone (section 3), screen_text (section 17) and screen_more (section 19); earlier sections
+--     keep the older text so older migrations still match this file. Safe to re-run.
+create or replace function public.has_phone(t text) returns boolean language sql immutable set search_path = public as $$
+  select coalesce(public.phone_text(t) ~ '(^|\D)((\+|00)?(966|971)|0)?5\d{8}(\D|$)|(^|\D)((\+|00)?92|0)?3[0-4]\d{8}(\D|$)|(\+|(^|\D)00)\d{9,14}(\D|$)|(^|\D)0[1-9]\d{7,9}(\D|$)', false)
+$$;
+
+create or replace function public.screen_text(t text) returns text language plpgsql immutable set search_path = public as $$
+declare s text; r text[];
+begin
+  if t is null or btrim(t) = '' then return null; end if;
+  s := lower(translate(normalize(t, NFKC), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹إأآةى', '01234567890123456789اااهي'));
+  s := regexp_replace(s, '[\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F\u064B-\u065F\u0670\u0640]', '', 'g');
+  s := regexp_replace(s, 'not for sale|ليس للبيع|مو للبيع|غير للبيع', ' ', 'g');
+  foreach r slice 1 in array array[
+    ['sale', '(^|[^a-z0-9_])(for sale|on sale|selling|sell|price)([^a-z0-9_]|$)|للبيع|بسعر|ابيع|نبيع|سعره|سعرها'],
+    ['payment', '(^|[^a-z0-9_])(stc ?pay|urpay|iban|deposit|western union|moneygram|bank transfer|send money|transport fee|delivery fee|transfer fee|jazz ?cash|easy ?paisa|sadapay|nayapay)([^a-z0-9_]|$)|send [0-9]+ ?(sar|riyals?|aed|dirhams?|pkr|rs|rupees?)|تحويل|حول ?[0-9]|رسوم|ايبان|عربون|حواله|ويسترن'],
+    ['insult', '(^|[^a-z0-9_])(stupid|idiot|moron|fuck|fucking|shit|bitch|bastard|asshole)([^a-z0-9_]|$)|حقير|غبي|تافه|يا حمار|يا كلب|يلعن|ملعون'],
+    ['impersonation', '(^|[^a-z0-9_])(admin|administrator|moderator|official|verified|support team)([^a-z0-9_]|$)|اداره|مشرف|رسمي|الدعم'],
+    ['contact', '[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|(^|[^a-z0-9_])@[a-z0-9_.]{3,}|(t\.me|wa\.me|instagram\.com|snapchat\.com|tiktok\.com)/|(^|[^a-z0-9_])(snap|snapchat|insta|instagram|tiktok|telegram)([^a-z0-9_]|$)|سناب|انستا|انستقرام|تيك ?توك|تليجرام|تلقرام|تلغرام']] loop
+    if s ~ r[2] then return r[1]; end if;
+  end loop;
+  return null;
+end $$;
+
+create or replace function public.screen_more(t text) returns text language plpgsql immutable set search_path = public as $$
+declare s text; r text[];
+begin
+  if t is null or btrim(t) = '' then return null; end if;
+  s := lower(translate(normalize(t, NFKC), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹إأآةى', '01234567890123456789اااهي'));
+  s := regexp_replace(s, '[\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F\u064B-\u065F\u0670\u0640]', '', 'g');
+  s := regexp_replace(s, 'no (rehoming )?fees?|free of charge|without (any )?(fees?|payment|money)|no money|no payment|بدون (اي )?(رسوم|مقابل|فلوس|مبلغ)|لا يوجد رسوم|ما فيه رسوم', ' ', 'g');
+  foreach r slice 1 in array array[
+    ['wild', '(^|[^a-z0-9_])(lions?|lioness|tigers?|cheetahs?|leopards?|panthers?|jaguars?|pumas?|lynx|caracals?|monkeys?|apes?|baboons?|chimps?|chimpanzees?|gorillas?|falcons?|hawks?|eagles?|owls?|vultures?|snakes?|pythons?|cobras?|vipers?|foxes|fox|wolf|wolves|bears?|hyenas?|crocodiles?|alligators?|turtles?|tortoises?|lizards?|iguanas?|chameleons?|scorpions?|tarantulas?|deer|gazelles?|oryx|ibex)([^a-z0-9_]|$)|(^|[^ء-ي])(و|ب|ف|ل)?(ال)?(اسد|اسود الغاب|لبوه|نمر|نمور|شيتا|ببر|وشق|قرد|قرود|سعدان|بابون|شمبانزي|غوريلا|صقر|صقور|شاهين|نسر|نسور|عقاب|بوم|ثعبان|ثعابين|افعي|افاعي|كوبرا|ثعلب|ثعالب|ذئب|ذياب|دب|دببه|ضبع|تمساح|تماسيح|سلحفاه|سلاحف|سحليه|ورل|ضب|حرباء|عقرب|عقارب|غزال|غزلان|وعل)(ه|ات|ين|ان)?([^ء-ي]|$)'],
+    ['payment', '(^|[^a-z0-9_])(money|cash|pay|paid|paying|payment|payments|price|prices|fee|fees|rehoming fee|deposit|deposits|shipping|ship|shipped|delivery|deliver|delivered|courier|couriers|cargo|insurance|insured|sar|riyals?|aed|dirhams?|pkr|rs|rupees?|transfer|stc ?pay|iban|jazz ?cash|easy ?paisa)([^a-z0-9_]|$)|(^|[^ء-ي])(و|ب|ف|ل)?(ال)?(فلوس|مبلغ|سعر|رسوم|رسم|عربون|دفع|ادفع|يدفع|تدفع|مدفوع|شحن|توصيل|مندوب|تامين|ريال|درهم|دراهم|روبيه|كاش|تحويل|حواله|ايبان)(ه|ات|ين|ان)?([^ء-ي]|$)']] loop
+    if s ~ r[2] then return r[1]; end if;
+  end loop;
+  return public.screen_text(s);
+end $$;
+
+-- 23. v1.25 (backlog B008, owner decision 2026-11-27): reunion stories on the home page. No DROP; safe to re-run.
+--     The owner of a REUNITED post may share one short story (10-400 characters) and choose to show the post's first photo.
+--     Its own opt-in consent: the row records which consent wording was accepted (consent_version) and when (created_at);
+--     removing the story withdraws it. Everyone can read a story only while its post is reunited and not held for review
+--     (reopening the post takes it off the site); the owner and moderators always can. No phone numbers; text that the post
+--     screening would hold (sale, payment, insult, impersonation, contact details) is refused. Up to 5 stories a day per person.
+--     Deleted with the post (on delete cascade, so also by the 365-day retention job) and with the account.
+create table if not exists public.reunion_stories (
+  case_id uuid primary key references public.cases(id) on delete cascade,
+  owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  story text not null check (char_length(btrim(story)) between 10 and 400),
+  show_photo boolean not null default false,
+  consent_version text not null check (consent_version ~ '^story-[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+  created_at timestamptz not null default now()
+);
+create index if not exists reunion_stories_created_idx on public.reunion_stories (created_at desc);
+create index if not exists reunion_stories_owner_idx on public.reunion_stories (owner_id, created_at desc);
+alter table public.reunion_stories enable row level security;
+do $$ begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'reunion_stories' and policyname = 'stories: public while the post is reunited') then
+    create policy "stories: public while the post is reunited" on public.reunion_stories for select using (
+      owner_id = auth.uid() or public.is_admin()
+      or exists (select 1 from public.cases c where c.id = reunion_stories.case_id and c.status = 'reunited' and c.held_for is null)); end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'reunion_stories' and policyname = 'stories: owner of a reunited post adds') then
+    create policy "stories: owner of a reunited post adds" on public.reunion_stories for insert to authenticated with check (
+      owner_id = auth.uid() and public.can_post()
+      and exists (select 1 from public.cases c where c.id = reunion_stories.case_id and c.owner_id = auth.uid()
+                  and c.status = 'reunited' and c.held_for is null)); end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'reunion_stories' and policyname = 'stories: owner or moderator deletes') then
+    create policy "stories: owner or moderator deletes" on public.reunion_stories for delete to authenticated
+      using (owner_id = auth.uid() or public.is_admin()); end if;
+end $$;
+-- No update rule: to change a story, remove it and write a new one (so each consent stays tied to the text it covered).
+create or replace function public.guard_story() returns trigger language plpgsql security definer set search_path = public as $$
+declare why text;
+begin
+  new.story := btrim(new.story);
+  if auth.uid() is not null then new.created_at := now(); end if;
+  if public.has_phone(new.story) then
+    raise exception 'phone_in_text' using hint = 'Use private messages to share a number.';
+  end if;
+  why := public.screen_text(new.story);
+  if why is not null then raise exception 'story_screened: %', why; end if;
+  if auth.uid() is not null and not public.is_admin()
+     and (select count(*) from public.reunion_stories where owner_id = new.owner_id and created_at > now() - interval '24 hours') >= 5 then
+    raise exception 'rate_limit: stories' using hint = 'Up to 5 stories a day.';
+  end if;
+  return new;
+end $$;
+revoke execute on function public.guard_story() from public, anon, authenticated;
+do $$ begin
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.reunion_stories'::regclass and tgname = 'reunion_stories_guard') then
+    create trigger reunion_stories_guard before insert on public.reunion_stories for each row execute function public.guard_story(); end if;
+end $$;

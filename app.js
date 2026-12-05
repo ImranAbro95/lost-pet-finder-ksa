@@ -1,4 +1,4 @@
-import { STRINGS, CITIES, RIYADH_DISTRICTS } from "./i18n.js";
+import { STRINGS, CITIES, RIYADH_DISTRICTS, COUNTRIES, countryById, countryOf, citiesIn, getCountry, setCountry, defaultCity } from "./i18n.js";
 import { openStore, shrink } from "./data.js";
 import { scoreMatch } from "./match.js";
 import { computeFingerprints, missingWork, photoMatchPct, BASIC_MODEL } from "./ai.js";
@@ -22,7 +22,18 @@ const app = document.getElementById("app");
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const t = k => (STRINGS[lang] && STRINGS[lang][k] != null ? STRINGS[lang][k] : (STRINGS.en[k] != null ? STRINGS.en[k] : k));
 const safeImg = u => typeof u === "string" && (u.startsWith("https://") || u.startsWith("data:image/")) ? u : null;
-const city = id => CITIES.find(c => c.id === id) || CITIES.at(-1);
+const city = id => CITIES.find(c => c.id === id) || CITIES.find(c => c.id === countryById(getCountry()).other);
+// v1.24: posts are listed and matched only within one country (the visitor's choice, or the post's own country).
+const inCountry = (rows, cc = getCountry()) => rows.filter(r => countryOf(r.city) === cc);
+const cityOpts = (sel, withOther = true) => citiesIn(getCountry()).filter(c => withOther || c.id !== countryById(getCountry()).other)
+  .map(c => `<option value="${c.id}"${c.id === sel ? " selected" : ""}>${esc(c[lang] || c.en)}</option>`).join("");
+const districtOpts = () => getCountry() === "sa" ? RIYADH_DISTRICTS.map(x => `<option value="${esc(lang === "ar" ? x[1] : x[0])}">`).join("") : "";
+const dialOf = cityId => countryById(countryOf(cityId)).dial;
+const countryOptions = () => COUNTRIES.map(c => `<option value="${c.id}"${c.id === getCountry() ? " selected" : ""}>${esc(c.short[lang] || c.en)}</option>`).join("");
+// The country picker sits at the top of Home and the lost / found lists (the header has no room for it on phones or laptops).
+const countryPick = id => `<label class="country-pick" for="${id}">${icon("globe")}<span>${esc(t("countryLabel"))}</span><select id="${id}" data-country>${countryOptions()}</select></label>`;
+function changeCountry(id) { setCountry(id); setLang(lang); route(); toast(t("countrySet").replace("{c}", countryById(getCountry())[lang])); }
+document.addEventListener("change", e => { if (e.target && e.target.matches && e.target.matches("select[data-country]")) changeCountry(e.target.value); });
 const cityLabel = id => city(id)[lang] || city(id).en;
 const speciesWord = s => t(s) || s;
 // Share links: on the live site /p/<id> (gives chat apps a photo preview, then opens the post); in the demo, #case-<id>.
@@ -332,7 +343,7 @@ async function computeNews() {
   const sights = await store.sightingsForMe(mine.map(c => c.id)).catch(() => []);
   const fresh = new Set();
   for (const c of mine.filter(x => x.status === "open")) {
-    const others = await store.listCases({ kind: c.kind === "lost" ? "found" : "lost", species: c.species, limit: 200 });
+    const others = inCountry(await store.listCases({ kind: c.kind === "lost" ? "found" : "lost", species: c.species, limit: 200 }), countryOf(c.city));
     others.filter(o => (o.created_at || "") > seen).forEach(o => { const r = c.kind === "lost" ? scoreMatch(c, o) : scoreMatch(o, c); if (r && r.score >= 40) fresh.add(o.id); });
   }
   return { msgs: unread, posts: fresh.size, sightings: sights.filter(x => (x.created_at || "") > seen).length, sightsByCase: countBy(sights, "case_id") };
@@ -403,13 +414,15 @@ function wireInstall() {
 
 /* ---------- home ---------- */
 async function viewHome() {
-  const [lost, found, allLost, allFound] = await Promise.all([
-    store.listCases({ kind: "lost", limit: 8 }), store.listCases({ kind: "found", limit: 8 }),
-    store.listCases({ kind: "lost", limit: 1000 }), store.listCases({ kind: "found", limit: 1000 })]);
+  const [allLost, allFound] = (await Promise.all([
+    store.listCases({ kind: "lost", limit: 1000 }), store.listCases({ kind: "found", limit: 1000 })])).map(r => inCountry(r));
+  const lost = allLost.slice(0, 8), found = allFound.slice(0, 8);
   const reunited = store.countReunited ? await store.countReunited() : 0;
+  const stories = store.listStories ? (await store.listStories(12).catch(() => [])).filter(x => countryOf(x.case.city) === getCountry()).slice(0, 3) : [];
   app.innerHTML = `
   <section class="hero" aria-labelledby="heroTitle"><div class="hero-in">
     <div class="hero-text">
+      ${countryPick("countryHome")}
       <h1 id="heroTitle">${esc(t("heroTitle"))}</h1>
       <p class="lead">${esc(t("heroLine"))}</p>
       <div class="cta-grid">
@@ -427,6 +440,9 @@ async function viewHome() {
     <div class="stat found" role="listitem">${icon("heart")}<div><b>${allFound.length}</b><span>${esc(t("statFound"))}</span></div></div>
     <div class="stat reunited" role="listitem">${icon("sparkle")}<div><b>${reunited}</b><span>${esc(t("statReunited"))}</span></div></div>
   </div>
+  ${stories.length ? `<section class="stories" id="storiesHome" aria-labelledby="storiesTitle">
+    <div class="section-head"><div><h2 id="storiesTitle">${esc(t("storyTitle"))}</h2><p>${esc(t("storySub"))}</p></div></div>
+    <div class="story-grid">${stories.map(storyCardHtml).join("")}</div></section>` : ""}
   <section class="home-more" aria-labelledby="homeMoreTitle">
     <div class="section-head"><div><h2 id="homeMoreTitle">${esc(t("homeMoreTitle"))}</h2><p>${esc(t("homeMoreSub"))}</p></div></div>
     <div class="more-grid">${[["#care", "heart", "care", "homeCare"], ["#adopt", "home", "adopt", "homeAdopt"], ["#vets", "vet", "vets", "homeVets"], ["#help", "help", "help", "homeHelp"]]
@@ -448,7 +464,7 @@ async function viewHome() {
 
 /* ---------- poster maker (open to everyone; nothing leaves the browser) ---------- */
 const PM_KEY = "lpf-poster-draft";
-const waLink = phone => { const dg = String(phone || "").replace(/[^\d]/g, "").replace(/^00/, "").replace(/^0/, "966"); return dg.length >= 9 ? "https://wa.me/" + dg : ""; };
+const waLink = phone => { const dg = String(phone || "").replace(/[^\d]/g, "").replace(/^00/, "").replace(/^0/, countryById(getCountry()).dial); return dg.length >= 9 ? "https://wa.me/" + dg : ""; };
 
 async function viewPosterMaker(caseId) {
   const c = caseId ? await store.getCase(caseId) : null;
@@ -456,15 +472,15 @@ async function viewPosterMaker(caseId) {
   if (!c) { try { draft = JSON.parse(localStorage.getItem(PM_KEY) || "{}") || {}; } catch (e) { draft = {}; } }
   const st = c ? {
     kind: c.kind, species: c.species, name: c.pet_name || "", breed: c.breed || "", sex: c.sex || "unknown", colors: c.colors || "",
-    eyes: c.eye_color || "", marks: c.markings || "", note: "", city: c.city || "riyadh", district: c.district || "", date: c.event_date || today(),
+    eyes: c.eye_color || "", marks: c.markings || "", note: "", city: c.city || defaultCity(), district: c.district || "", date: c.event_date || today(),
     reward: c.reward || "", phone: c.public_whatsapp || "", qr: "post", size: "a4", plang: "both", theme: "auto", tear: !!c.public_whatsapp,
-  } : Object.assign({ kind: "lost", species: "cat", name: "", breed: "", sex: "unknown", colors: "", eyes: "", marks: "", note: "", city: "riyadh",
+  } : Object.assign({ kind: "lost", species: "cat", name: "", breed: "", sex: "unknown", colors: "", eyes: "", marks: "", note: "", city: defaultCity(),
     district: "", date: today(), reward: "", phone: "", qr: "whatsapp", size: "a4", plang: "both", theme: "auto", tear: true }, draft);
   let photos = c ? (c.photos || []).map(safeImg).filter(Boolean).slice(0, 3) : [];
   const chip = (name, value, label, checked) => `<label class="chip"><input type="radio" name="${name}" value="${esc(value)}"${checked ? " checked" : ""}><span>${esc(label)}</span></label>`;
   const optional = `<small class="opt">${esc(t("optional"))}</small>`;
   const inp = (id, label, extra = "") => `<label><span class="lbl">${esc(t(label))} ${optional}</span><input id="pm_${id}" value="${esc(st[id])}" dir="auto" ${extra}></label>`;
-  const districts = RIYADH_DISTRICTS.map(x => `<option value="${esc(lang === "ar" ? x[1] : x[0])}">`).join("");
+  const districts = districtOpts();
 
   app.innerHTML = `<div class="pm">
   <div class="form-intro ${esc(st.kind)}" id="pmIntro">${icon("poster")}<div><h1>${esc(t("pmTitle"))}</h1><p>${esc(t("pmSub"))}</p></div></div>
@@ -492,7 +508,7 @@ async function viewPosterMaker(caseId) {
       <label><span class="lbl">${esc(t("pmNote"))} ${optional}</span><textarea id="pm_note" maxlength="160" rows="2" dir="auto" placeholder="${esc(t("pmNotePh"))}">${esc(st.note)}</textarea></label>
     </fieldset>
     <fieldset class="panel"><legend>${esc(t("pmWhere"))}</legend>
-      <label>${esc(t("fCity"))}<select id="pm_city">${CITIES.map(x => `<option value="${x.id}"${x.id === st.city ? " selected" : ""}>${esc(x[lang])}</option>`).join("")}</select></label>
+      <label>${esc(t("fCity"))}<select id="pm_city">${citiesIn(countryOf(st.city)).map(x => `<option value="${x.id}"${x.id === st.city ? " selected" : ""}>${esc(x[lang])}</option>`).join("")}</select></label>
       <label>${esc(t("fDistrict"))}<input id="pm_district" list="pmdl" maxlength="60" dir="auto" value="${esc(st.district)}" autocomplete="off"><datalist id="pmdl">${districts}</datalist></label>
       <label>${esc(t("date"))}<input id="pm_date" type="date" value="${esc(st.date)}" max="${today()}"></label>
     </fieldset>
@@ -614,16 +630,16 @@ async function viewPosterMaker(caseId) {
 
 /* ---------- browse ---------- */
 async function viewBrowse(kind) {
-  const all = await store.listCases({ kind, limit: 500 });
+  const all = inCountry(await store.listCases({ kind, limit: 500 }));
   const speciesOpts = SPECIES.map(s => `<option value="${s}">${esc(speciesWord(s))}</option>`).join("");
-  const cityOpts = CITIES.map(c => `<option value="${c.id}">${esc(c[lang])}</option>`).join("");
   app.innerHTML = `
   <div class="page-head"><div><h1>${esc(t(kind === "lost" ? "navLost" : "navFound"))}</h1><p>${esc(t(kind === "lost" ? "browseLostSub" : "browseFoundSub"))}</p></div>
     <a class="btn ${kind}" href="#report-${kind}">${icon(kind === "lost" ? "search" : "heart")}${esc(t(kind === "lost" ? "iLost" : "iFound"))}</a></div>
+  ${countryPick("countryBrowse")}
   <div class="filters" role="search">
     <div class="search-field">${icon("search")}<input id="fText" type="search" placeholder="${esc(t("searchPh"))}" aria-label="${esc(t("searchPh"))}"></div>
     <select id="fSpecies" aria-label="${esc(t("fSpecies"))}"><option value="">${esc(t("allSpecies"))}</option>${speciesOpts}</select>
-    <select id="fCity" aria-label="${esc(t("fCity"))}"><option value="">${esc(t("allCities"))}</option>${cityOpts}</select>
+    <select id="fCity" aria-label="${esc(t("fCity"))}"><option value="">${esc(t("allCities"))}</option>${cityOpts("")}</select>
     <div class="seg" role="group" aria-label="${esc(t("viewAs"))}"><button class="on" id="vList" type="button" aria-pressed="true">${esc(t("listView"))}</button><button id="vMap" type="button" aria-pressed="false">${icon("pin")}${esc(t("mapView"))}</button></div>
   </div>
   <p class="count" id="count" aria-live="polite"></p>
@@ -662,7 +678,7 @@ function drawMap(box, rows) {
   if (!window.L) { box.hidden = true; return; }
   killMap();
   const withPin = rows.filter(c => typeof c.lat === "number" && typeof c.lng === "number");
-  const center = withPin[0] ? [withPin[0].lat, withPin[0].lng] : [24.7136, 46.6753];
+  const center = withPin[0] ? [withPin[0].lat, withPin[0].lng] : [countryById(getCountry()).lat, countryById(getCountry()).lng];
   activeMap = L.map(box).setView(center, 11);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(activeMap);
   const pts = [];
@@ -691,7 +707,7 @@ function viewReport(kind) {
   const chip = (name, value, label, type, checked) =>
     `<label class="chip"><input type="${type}" name="${name}" value="${esc(value)}"${checked ? " checked" : ""}><span>${esc(label)}</span></label>`;
   const opt = (v, label, sel) => `<option value="${v}"${sel ? " selected" : ""}>${esc(label)}</option>`;
-  const districts = RIYADH_DISTRICTS.map(x => `<option value="${esc(lang === "ar" ? x[1] : x[0])}">`).join("");
+  const districts = districtOpts();
   const optional = `<small class="opt">${esc(t("optional"))}</small>`;
   const colours = Array.isArray(draft.colourChips) ? draft.colourChips : [];
   const yest = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
@@ -742,7 +758,7 @@ function viewReport(kind) {
        <ul class="addr-res" id="addrRes" hidden></ul>
        <small class="muted">${esc(t("addrHelp"))}</small>
      </div>
-     <label>${esc(t("fCity"))}<select id="city">${CITIES.map(c => opt(c.id, c[lang], c.id === (d("city") || "riyadh"))).join("")}</select></label>
+     <label>${esc(t("fCity"))}<select id="city">${citiesIn(d("city") ? countryOf(d("city")) : getCountry()).map(c => opt(c.id, c[lang], c.id === (d("city") || defaultCity()))).join("")}</select></label>
      <label>${esc(t("fDistrict"))}<input id="district" list="dl" maxlength="80" dir="auto" value="${esc(d("district"))}" autocomplete="off"><datalist id="dl">${districts}</datalist></label>
      <label>${esc(t(lost ? "fDateLost" : "fDateFound"))}<input id="event_date" type="date" value="${esc(d("event_date") || today())}" max="${today()}"></label>
      <div class="chips"><button type="button" class="chip-btn" data-date="${today()}">${esc(t("today"))}</button><button type="button" class="chip-btn" data-date="${yest}">${esc(t("yesterday"))}</button></div>
@@ -814,7 +830,8 @@ function viewReport(kind) {
     if (!place) return;
     const dEl = document.getElementById("district");
     if (place.district && (force || !dEl.value.trim() || dEl.value.trim() === autoDistrict)) { dEl.value = place.district; autoDistrict = place.district; }
-    const cid = matchCity(place.cityName, CITIES) || matchCity(place.label, CITIES);
+    const here = citiesIn(document.getElementById("city") ? countryOf(document.getElementById("city").value) : getCountry());
+    const cid = matchCity(place.cityName, here) || matchCity(place.label, here);
     const cEl = document.getElementById("city");
     if (cid && cEl.value !== cid) cEl.value = cid;
     saveDraft();
@@ -835,7 +852,7 @@ function viewReport(kind) {
     if (q.length < 2) { addrMsg(t("addrShort")); return; }
     list.hidden = true; list.innerHTML = ""; addrMsg(t("addrSearching"));
     let res = [];
-    try { res = await searchPlaces(q, lang); } catch (e) { addrMsg(t("addrErr")); return; }
+    try { res = await searchPlaces(q, lang, document.getElementById("city") ? countryOf(document.getElementById("city").value) : getCountry()); } catch (e) { addrMsg(t("addrErr")); return; }
     if (!res.length) { addrMsg(t("addrNone")); return; }
     addrMsg(t("addrPick"));
     list.innerHTML = res.map((r, i) => `<li><button type="button" class="addr-opt" data-i="${i}">${icon("pin")}<span>${esc(r.label)}</span></button></li>`).join("");
@@ -968,7 +985,7 @@ async function viewCase(id) {
   const mine = !!store.uid && c.owner_id === store.uid;
   const photos = (c.photos || []).map(safeImg).filter(Boolean);
   const fact = (k, val) => val ? `<dt>${esc(t(k))}</dt><dd dir="auto">${esc(val)}</dd>` : "";
-  const waDigits = c.status === "open" ? (c.public_whatsapp || "").replace(/[^\d]/g, "").replace(/^0/, "966") : ""; // B20261125211823
+  const waDigits = c.status === "open" ? (c.public_whatsapp || "").replace(/[^\d]/g, "").replace(/^00/, "").replace(/^0/, dialOf(c.city)) : ""; // B20261125211823
   const link = caseLink(c.id);
   const shareText = shareTextOf(c);
   const sub = `${c.kind === "lost" ? t("lostIn") : t("foundIn")} ${placeLine(v)} · ${ago(c.event_date)}`;
@@ -1007,6 +1024,7 @@ async function viewCase(id) {
       ${v.description ? `<div class="panel"><h3>${esc(t("fDesc"))}</h3><p dir="auto" style="margin:0;white-space:pre-wrap">${esc(v.description)}</p></div>` : ""}
       ${mine && c.kind === "lost" ? `<div class="panel stack" id="ownerSights"><h3>${icon("pin")} ${esc(t("sightingsTitle"))}</h3><div class="list" id="sightList"></div></div>` : ""}
       ${canSight ? sightPanel(c) : ""}
+      ${c.status === "reunited" && !c.held_for && !c.example ? `<div id="storyBox" hidden></div>` : ""}
       ${mine ? ownerPanel(c) : (c.example ? "" : contactPanel(c, waDigits))}
       <p class="notice">${icon("shield")}<span>${esc(t("safety"))}</span></p>
     </div>
@@ -1029,6 +1047,7 @@ async function viewCase(id) {
   if (mine) wireOwner(c); else if (!c.example) wireContact(c);
   if (mine && c.kind === "lost") drawOwnerSightings(c);
   if (canSight) wireSighting(c);
+  if (c.status === "reunited" && !c.held_for && !c.example) await drawStory(c, mine);
   await drawMatches(c, mine);
 }
 
@@ -1043,7 +1062,7 @@ function sightingHtml(x, actions) {
 }
 function sightPanel(c) {
   const local = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
-  const districts = RIYADH_DISTRICTS.map(x => `<option value="${esc(lang === "ar" ? x[1] : x[0])}">`).join("");
+  const districts = districtOpts();
   return `<div class="panel stack" id="sightPanel"><h3>${icon("pin")} ${esc(t("sightTitle"))}</h3><p class="muted" style="margin:0">${esc(t("sightIntro"))}</p>
     <div><button class="btn found" id="sightOpen" type="button">${icon("pin")}${esc(t("sightBtn"))}</button></div>
     <form class="stack" id="sightForm" novalidate hidden>
@@ -1114,7 +1133,7 @@ async function drawOwnerSightings(c) {
   });
 }
 
-// Ready-made searches on other sites where people in Saudi Arabia post lost and found pets.
+// Ready-made searches on other sites where people in the post's country post lost and found pets (v1.24: Saudi Arabia, UAE, Pakistan).
 // Each link only opens that site's own search page in a new tab; nothing from the post is sent anywhere.
 const SP_WORDS = {
   cat: { lostAr: "قطة مفقودة", foundAr: "قطة معثور عليها", en: "cat" },
@@ -1125,19 +1144,28 @@ const SP_WORDS = {
 function otherSiteLinks(c) {
   const w = SP_WORDS[c.species] || SP_WORDS.other;
   const want = c.kind === "lost" ? "found" : "lost"; // a lost pet is looked for among found posts, and the other way round
-  const cc = CITIES.find(x => x.id === c.city && x.id !== "other");
+  const country = countryById(countryOf(c.city));
+  const cc = CITIES.find(x => x.id === c.city && x.id !== country.other);
   const arQ = [want === "found" ? w.foundAr : w.lostAr, cc ? cc.ar : ""].filter(Boolean).join(" ");
-  const enQ = [want, w.en, cc ? cc.en : "Saudi Arabia"].join(" ");
+  const enQ = [want, w.en, cc ? cc.en : country.en].join(" ");
   const tag = (want === "found" ? w.foundAr : w.lostAr).replace(/\s+/g, "_");
   const e = encodeURIComponent;
+  // Pakistan: people post in English or Urdu, so the English words lead there.
+  const q = country.id === "pk" ? enQ : arQ;
+  const local = {
+    sa: [{ id: "haraj", name: t("siteHaraj"), href: `https://haraj.com.sa/search/${e(arQ)}` },
+         { id: "expatriates", name: "Expatriates.com", href: `https://www.google.com/search?q=${e("site:expatriates.com " + enQ)}&tbs=qdr:m` }],
+    ae: [{ id: "dubizzle", name: "Dubizzle", href: `https://www.google.com/search?q=${e("site:dubizzle.com " + enQ)}&tbs=qdr:m` }],
+    pk: [{ id: "olx", name: "OLX Pakistan", href: `https://www.google.com/search?q=${e("site:olx.com.pk " + enQ)}&tbs=qdr:m` }]
+  }[country.id] || [];
   return [
-    { id: "haraj", name: t("siteHaraj"), href: `https://haraj.com.sa/search/${e(arQ)}` },
-    { id: "instagram", name: "Instagram", href: `https://www.instagram.com/explore/tags/${e(tag)}/` },
-    { id: "x", name: "X", href: `https://x.com/search?q=${e(`(${arQ}) OR (${enQ})`)}&f=live` },
-    { id: "facebook", name: "Facebook", href: `https://www.facebook.com/search/posts/?q=${e(arQ)}` },
-    { id: "tiktok", name: "TikTok", href: `https://www.tiktok.com/search?q=${e(arQ)}` },
-    { id: "expatriates", name: "Expatriates.com", href: `https://www.google.com/search?q=${e("site:expatriates.com " + enQ)}&tbs=qdr:m` },
-    { id: "google", name: "Google", href: `https://www.google.com/search?q=${e(`${arQ} OR ${enQ}`)}&tbs=qdr:m` },
+    ...local.slice(0, 1),
+    { id: "instagram", name: "Instagram", href: `https://www.instagram.com/explore/tags/${e(country.id === "pk" ? (want + w.en + (cc ? cc.en : "")).toLowerCase().replace(/[^a-z]/g, "") : tag)}/` },
+    { id: "x", name: "X", href: `https://x.com/search?q=${e(country.id === "pk" ? enQ : `(${arQ}) OR (${enQ})`)}&f=live` },
+    { id: "facebook", name: "Facebook", href: `https://www.facebook.com/search/posts/?q=${e(q)}` },
+    { id: "tiktok", name: "TikTok", href: `https://www.tiktok.com/search?q=${e(q)}` },
+    ...local.slice(1),
+    { id: "google", name: "Google", href: `https://www.google.com/search?q=${e(country.id === "pk" ? enQ : `${arQ} OR ${enQ}`)}&tbs=qdr:m` },
   ];
 }
 function otherSitesPanel(c) {
@@ -1145,6 +1173,53 @@ function otherSitesPanel(c) {
     <p class="muted" style="margin:0">${esc(t(c.kind === "lost" ? "otherSitesLost" : "otherSitesFound"))}</p>
     <div class="row">${otherSiteLinks(c).map(l => `<a class="btn sm" target="_blank" rel="noopener noreferrer" data-site="${l.id}" href="${esc(l.href)}">${esc(l.name)}</a>`).join("")}</div>
     <small class="muted">${esc(t("otherSitesNote"))}</small></div>`;
+}
+
+// v1.25 reunion stories (B008): opt-in, with its own consent; public only while the post is reunited (schema.sql section 23).
+function storyCardHtml(s) {
+  const c = shown(s.case), photo = s.show_photo ? safeImg((c.photos || [])[0]) : null;
+  return `<article class="story-card" data-story="${esc(c.id)}">${photo ? `<img src="${esc(photo)}" alt="${esc(titleOf(c))}" loading="lazy">` : `<div class="ph">${icon("heart")}</div>`}
+    <div class="story-body"><h3><bdi>${esc(titleOf(c))}</bdi></h3><p class="meta">${icon("pin")}<span>${esc(placeLine(c))}</span></p>
+    <blockquote dir="auto">${esc(s.story)}</blockquote><a class="link-arrow" href="#case-${esc(c.id)}">${esc(t("storyRead"))} ${icon("arrow", "ic flip")}</a></div></article>`;
+}
+async function drawStory(c, mine) {
+  const box = document.getElementById("storyBox"); if (!box) return;
+  const s = await store.getStory(c.id).catch(() => null);
+  const admin = !mine && !!store.uid && !!((await store.getProfile().catch(() => null)) || {}).is_admin;
+  if (s) {
+    box.hidden = false;
+    box.innerHTML = `<div class="panel stack story-panel" id="storyPanel"><h3>${icon("heart")} ${esc(t("storyOnPost"))}</h3>
+      <blockquote dir="auto" id="storyText">${esc(s.story)}</blockquote>
+      ${mine ? `<p class="small muted" id="storyMine">${esc(t("storyMine"))}</p><div class="row"><button class="btn sm" type="button" id="storyDel">${esc(t("storyRemove"))}</button></div>`
+        : admin ? `<div class="row"><button class="btn sm" type="button" id="storyDel">${esc(t("storyModRemove"))}</button></div>` : ""}</div>`;
+    const del = document.getElementById("storyDel");
+    if (del) del.onclick = async () => { try { await store.removeStory(c.id); toast(t("storyRemoved")); drawStory(c, mine); } catch (e) { console.error(e); toast(t("errSave")); } };
+    return;
+  }
+  if (!mine) { box.hidden = true; box.innerHTML = ""; return; }
+  box.hidden = false;
+  box.innerHTML = `<form class="panel stack story-panel" id="storyForm" novalidate><h3>${icon("heart")} ${esc(t("storyShare"))}</h3>
+    <p class="muted" style="margin:0" id="storyHelp">${esc(t("storyHelp"))}</p>
+    <label><span class="lbl">${esc(t("storyLabel"))}</span><textarea id="storyBody" maxlength="400" dir="auto" aria-describedby="storyHelp storyErr"></textarea></label>
+    ${(c.photos || []).length ? `<label class="check"><input type="checkbox" id="storyPhoto"> <span>${esc(t("storyPhoto"))}</span></label>` : ""}
+    <label class="check"><input type="checkbox" id="storyOk"> <span id="storyConsentText">${esc(t("storyConsent"))}</span></label>
+    <p class="err" id="storyErr" role="alert" hidden></p>
+    <div class="row"><button class="btn sm primary" type="submit" id="storySend">${esc(t("storySend"))}</button></div></form>`;
+  document.getElementById("storyForm").onsubmit = async ev => {
+    ev.preventDefault();
+    const err = document.getElementById("storyErr"), text = document.getElementById("storyBody").value.trim();
+    const ph = document.getElementById("storyPhoto");
+    const say = m => { err.textContent = m; err.hidden = !m; };
+    say("");
+    if (text.length < 10 || text.length > 400) { say(t("storyErrShort")); return; }
+    if (!document.getElementById("storyOk").checked) { say(t("storyErrConsent")); return; }
+    try { await store.addStory(c.id, { story: text, show_photo: !!(ph && ph.checked), consent: true }); toast(t("storyPublished")); drawStory(c, mine); }
+    catch (e) {
+      const m = String((e && (e.message || e.details)) || "");
+      if (needLogin(e, "#case-" + c.id)) return;
+      say(/story_screened/.test(m) ? t("storyErrScreen") : /story_exists|duplicate key/.test(m) ? t("storyErrExists") : /story_length/.test(m) ? t("storyErrShort") : errMsg(e));
+    }
+  };
 }
 
 function ownerPanel(c) {
@@ -1190,7 +1265,7 @@ function wireContact(c) {
 async function drawMatches(c, mine) {
   const box = document.getElementById("matches");
   const other = c.kind === "lost" ? "found" : "lost";
-  const cands = await store.listCases({ kind: other, species: c.species, limit: 500 });
+  const cands = inCountry(await store.listCases({ kind: other, species: c.species, limit: 500 }), countryOf(c.city));
   const byId = {}; cands.forEach(x => { byId[x.id] = x; });
   const marks = mine ? await store.getMarks(c.id) : {};
   let visual = {}; // case id -> { pct, model }
@@ -1328,7 +1403,7 @@ async function healMyPosts(cases) {
 /* ---------- my posts ---------- */
 // Money-for-return scams: received messages that mention money get a warning pill (EN + AR words; Arabic letters normalised;
 // "S.A.R" and "S A R" read as "sar"). Fake "support" asking for a code gets a second pill (B20261202092318). Lists in step EN/AR.
-const MONEY_RE = /(\bsar\b|riyals?\b|\bpay(ment|ing)?\b|\btransfer\b|stc ?pay|urpay|\biban\b|\bdeposit\b|\bfee\b|western union|moneygram|bank transfer|send money|ريال|تحويل|ادفع|دفع|عربون|رسوم|مبلغ|ايبان|اس تي سي|حواله|ويسترن يونيون)/i;
+const MONEY_RE = /(\bsar\b|riyals?\b|\baed\b|dirhams?\b|\bpkr\b|\brs\.?\s?\d|rupees?\b|jazz ?cash|easy ?paisa|\bpay(ment|ing)?\b|\btransfer\b|stc ?pay|urpay|\biban\b|\bdeposit\b|\bfee\b|western union|moneygram|bank transfer|send money|ريال|درهم|روبيه|تحويل|ادفع|دفع|عربون|رسوم|مبلغ|ايبان|اس تي سي|حواله|ويسترن يونيون)/i;
 // Codes: one-time codes and "verify your account", or a message that claims to be the site. "The code on her collar tag" alone is not a warning.
 const CODE_RE = /(\botp\b|verification code|verify your account|(send|give|share|tell)( me| us)?( the| your)? code|code (we|i) (sent|texted)|support team|\badmin\b|رمز التحقق|تحقق من حسابك|(ارسل|ارسلي|اعطني|عطني) (لي )?(الرمز|الكود|رمز|كود)|فريق الدعم|اداره الموقع)/i;
 const normMsg = text => String(text || "").normalize("NFKC").replace(/[\u064B-\u065F\u0670]/g, "").replace(/[إأآ]/g, "ا").replace(/ة/g, "ه")

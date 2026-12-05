@@ -6,7 +6,8 @@ export const LIMITS = { posts: 5, messages: 40, flags: 10, sightings: 10, toOneP
 // messages a day to the same person, and the same message text cannot be sent twice within 10 minutes.
 
 // True when a public text contains something that looks like a phone number:
-// a Saudi mobile (05xxxxxxxx, 5xxxxxxxx, +9665…, 009665…), a landline (011…), or an international number (+… / 00…).
+// a Saudi or UAE mobile (05xxxxxxxx, 5xxxxxxxx, +9665…, +9715…, 9715…), a Pakistani mobile (03xxxxxxxxx, 3xxxxxxxxx, +923…, 923…)
+// (v1.24), a landline (011…, 04…, 042…), or an international number (+… / 00…).
 // Dates, times, rewards and 15-digit microchip numbers are allowed (lesson L002).
 // Tricks that are understood: styled, circled, superscript and full-width digits (Unicode NFKC); Arabic-Indic and Persian
 // digits; every invisible format character (zero-width, LRM/RLM, soft hyphen, word joiner, BOM); all Unicode dashes;
@@ -30,7 +31,7 @@ export function phoneText(text) {
 }
 export function hasPhone(text) {
   if (!text) return false;
-  return /(^|\D)((\+|00)?966|0)?5\d{8}(\D|$)|(\+|(^|\D)00)\d{9,14}(\D|$)|(^|\D)0[1-9]\d{7,9}(\D|$)/.test(phoneText(text));
+  return /(^|\D)((\+|00)?(966|971)|0)?5\d{8}(\D|$)|(^|\D)((\+|00)?92|0)?3[0-4]\d{8}(\D|$)|(\+|(^|\D)00)\d{9,14}(\D|$)|(^|\D)0[1-9]\d{7,9}(\D|$)/.test(phoneText(text));
 }
 
 export function limitError(what) { const e = new Error("rate_limit: " + what); e.code = "limit"; return e; }
@@ -65,8 +66,8 @@ export const rowHasPhone = row => PUBLIC_TEXT_FIELDS.some(k => hasPhone(row[k]))
 const W = w => `(^|[^a-z0-9_])(${w})([^a-z0-9_]|$)`;
 export const SCREEN_RULES = [
   ["sale", W("for sale|on sale|selling|sell|price") + "|للبيع|بسعر|ابيع|نبيع|سعره|سعرها"],
-  ["payment", W("stc ?pay|urpay|iban|deposit|western union|moneygram|bank transfer|send money|transport fee|delivery fee|transfer fee")
-    + "|send [0-9]+ ?(sar|riyals?)|تحويل|حول ?[0-9]|رسوم|ايبان|عربون|حواله|ويسترن"],
+  ["payment", W("stc ?pay|urpay|iban|deposit|western union|moneygram|bank transfer|send money|transport fee|delivery fee|transfer fee|jazz ?cash|easy ?paisa|sadapay|nayapay")
+    + "|send [0-9]+ ?(sar|riyals?|aed|dirhams?|pkr|rs|rupees?)|تحويل|حول ?[0-9]|رسوم|ايبان|عربون|حواله|ويسترن"],
   ["insult", W("stupid|idiot|moron|fuck|fucking|shit|bitch|bastard|asshole") + "|حقير|غبي|تافه|يا حمار|يا كلب|يلعن|ملعون"],
   ["impersonation", W("admin|administrator|moderator|official|verified|support team") + "|اداره|مشرف|رسمي|الدعم"],
   ["contact", "[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}|(^|[^a-z0-9_])@[a-z0-9_.]{3,}|(t\\.me|wa\\.me|instagram\\.com|snapchat\\.com|tiktok\\.com)/"
@@ -94,8 +95,8 @@ const AW = w => `(^|[^ء-ي])(و|ب|ف|ل)?(ال)?(${w})(ه|ات|ين|ان)?([^�
 export const MORE_RULES = [
   ["wild", W("lions?|lioness|tigers?|cheetahs?|leopards?|panthers?|jaguars?|pumas?|lynx|caracals?|monkeys?|apes?|baboons?|chimps?|chimpanzees?|gorillas?|falcons?|hawks?|eagles?|owls?|vultures?|snakes?|pythons?|cobras?|vipers?|foxes|fox|wolf|wolves|bears?|hyenas?|crocodiles?|alligators?|turtles?|tortoises?|lizards?|iguanas?|chameleons?|scorpions?|tarantulas?|deer|gazelles?|oryx|ibex")
     + "|" + AW("اسد|اسود الغاب|لبوه|نمر|نمور|شيتا|ببر|وشق|قرد|قرود|سعدان|بابون|شمبانزي|غوريلا|صقر|صقور|شاهين|نسر|نسور|عقاب|بوم|ثعبان|ثعابين|افعي|افاعي|كوبرا|ثعلب|ثعالب|ذئب|ذياب|دب|دببه|ضبع|تمساح|تماسيح|سلحفاه|سلاحف|سحليه|ورل|ضب|حرباء|عقرب|عقارب|غزال|غزلان|وعل")],
-  ["payment", W("money|cash|pay|paid|paying|payment|payments|price|prices|fee|fees|rehoming fee|deposit|deposits|shipping|ship|shipped|delivery|deliver|delivered|courier|couriers|cargo|insurance|insured|sar|riyals?|transfer|stc ?pay|iban")
-    + "|" + AW("فلوس|مبلغ|سعر|رسوم|رسم|عربون|دفع|ادفع|يدفع|تدفع|مدفوع|شحن|توصيل|مندوب|تامين|ريال|كاش|تحويل|حواله|ايبان")]
+  ["payment", W("money|cash|pay|paid|paying|payment|payments|price|prices|fee|fees|rehoming fee|deposit|deposits|shipping|ship|shipped|delivery|deliver|delivered|courier|couriers|cargo|insurance|insured|sar|riyals?|aed|dirhams?|pkr|rs|rupees?|transfer|stc ?pay|iban|jazz ?cash|easy ?paisa")
+    + "|" + AW("فلوس|مبلغ|سعر|رسوم|رسم|عربون|دفع|ادفع|يدفع|تدفع|مدفوع|شحن|توصيل|مندوب|تامين|ريال|درهم|دراهم|روبيه|كاش|تحويل|حواله|ايبان")]
 ];
 const screenNorm = text => String(text).normalize("NFKC").toLowerCase()
   .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6F0))

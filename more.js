@@ -1,7 +1,7 @@
 // v1.18 "More" pages: Pet care (neighbour sitting), Adopt (free only), Vets & health (places, ratings, emergency, tips) and Help.
 // Everything here is free: no money on the platform. Text is screened like posts (guard.js screenMore) and the database
 // checks every rule again (supabase/schema.sql section 19). Exact places are shared only in the private two-person chat.
-import { STRINGS, CITIES, RIYADH_DISTRICTS } from "./i18n.js";
+import { STRINGS, CITIES, RIYADH_DISTRICTS, countryById, countryOf, citiesIn, getCountry, defaultCity } from "./i18n.js";
 import { icon } from "./icons.js";
 import { screenMore, textsHavePhone, MORE_SPECIES, MORE_LIMITS, LIMITS } from "./guard.js";
 import { shrink } from "./data.js";
@@ -15,7 +15,10 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&a
 const t = k => { const l = L(); return STRINGS[l] && STRINGS[l][k] != null ? STRINGS[l][k] : (STRINGS.en[k] != null ? STRINGS.en[k] : k); };
 const today = () => new Date().toISOString().slice(0, 10);
 const addDays = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
-const cityOf = id => CITIES.find(c => c.id === id) || CITIES.at(-1);
+const cityOf = id => CITIES.find(c => c.id === id) || CITIES.find(c => c.id === countryById(getCountry()).other);
+// v1.24: lists and forms show only the visitor's country (Saudi Arabia, UAE or Pakistan).
+const myCities = () => citiesIn(getCountry());
+const inCountry = rows => rows.filter(r => countryOf(r.city) === getCountry());
 const cityName = id => cityOf(id)[L()] || cityOf(id).en;
 const sp = s => t("sp_" + s);
 const shortId = id => String(id || "").replace(/[^a-z0-9]/gi, "").slice(-4).toUpperCase();
@@ -26,7 +29,7 @@ const sep = () => (L() === "ar" ? "، " : ", ");
 const place = x => [x.district, cityName(x.city)].filter(Boolean).join(sep());
 const opt = (v, label, sel) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(label)}</option>`;
 const chip = (name, value, label, checked, type = "radio") => `<label class="chip"><input type="${type}" name="${name}" value="${esc(value)}"${checked ? " checked" : ""}><span>${esc(label)}</span></label>`;
-const districtList = id => `<datalist id="${id}">${RIYADH_DISTRICTS.map(x => `<option value="${esc(L() === "ar" ? x[1] : x[0])}">`).join("")}</datalist>`;
+const districtList = id => `<datalist id="${id}">${(getCountry() === "sa" ? RIYADH_DISTRICTS : []).map(x => `<option value="${esc(L() === "ar" ? x[1] : x[0])}">`).join("")}</datalist>`;
 const empty = (msg, href, label) => `<div class="empty">${icon("paw")}<p>${esc(msg)}</p>${href ? `<a class="btn primary" href="${href}">${esc(label)}</a>` : ""}</div>`;
 const say = (el, msg) => { el.textContent = msg || ""; el.hidden = !msg; if (msg) el.scrollIntoView({ block: "center", behavior: "smooth" }); };
 const heldReason = r => t("heldReason_" + r) || r;
@@ -170,11 +173,11 @@ async function viewCareList() {
     <div class="page-head"><div><h1>${esc(t("careTitle"))}</h1><p>${esc(t("careIntro"))}</p></div><a class="btn primary" href="#care-new" id="careNewBtn">${icon("heart")}${esc(t("careNew"))}</a></div>
     <ol class="steps-mini" id="careHow">${["careHow1", "careHow2", "careHow3"].map(k => `<li>${esc(t(k))}</li>`).join("")}</ol>
     <p class="notice">${icon("shield")}<span>${esc(t("careFreeNote"))}</span></p>
-    <div class="filters" role="search">${sel("cfSpecies", "allSpecies", MORE_SPECIES.map(s => opt(s, sp(s))).join(""))}${sel("cfCity", "allCities", CITIES.map(c => opt(c.id, c[L()])).join(""))}</div>
+    <div class="filters" role="search">${sel("cfSpecies", "allSpecies", MORE_SPECIES.map(s => opt(s, sp(s))).join(""))}${sel("cfCity", "allCities", myCities().map(c => opt(c.id, c[L()])).join(""))}</div>
     <div class="grid" id="careList"></div>
     <div id="careMine"></div>`;
   const draw = async () => {
-    const rows = await S().listCare({ species: document.getElementById("cfSpecies").value, city: document.getElementById("cfCity").value });
+    const rows = inCountry(await S().listCare({ species: document.getElementById("cfSpecies").value, city: document.getElementById("cfCity").value }));
     document.getElementById("careList").innerHTML = rows.map(careCard).join("") || empty(t("careEmpty"), "#care-new", t("careNew"));
   };
   ["cfSpecies", "cfCity"].forEach(id => document.getElementById(id).addEventListener("change", draw));
@@ -196,7 +199,7 @@ function viewCareNew() {
     <div class="row two"><label><span class="lbl">${esc(t("careStart"))}</span><input id="crStart" type="date" min="${d0}" value="${addDays(d0, 1)}"></label>
       <label><span class="lbl">${esc(t("careEnd"))}</span><input id="crEnd" type="date" min="${d0}" max="${addDays(d0, 31)}" value="${addDays(d0, 3)}"></label></div>
     <p class="help">${esc(t("careDatesHelp"))}</p>
-    <label><span class="lbl">${esc(t("fCity"))}</span><select id="crCity">${CITIES.map(c => opt(c.id, c[L()], c.id === "riyadh")).join("")}</select></label>
+    <label><span class="lbl">${esc(t("fCity"))}</span><select id="crCity">${myCities().map(c => opt(c.id, c[L()], c.id === defaultCity())).join("")}</select></label>
     <label><span class="lbl">${esc(t("fDistrict"))}</span><input id="crDistrict" maxlength="80" dir="auto" list="crDl" autocomplete="off">${districtList("crDl")}</label>
     <p class="help" id="crPrivacy">${icon("shield")} ${esc(t("careDistrictOnly"))}</p>
     <label><span class="lbl">${esc(t("careNeeds"))}</span><textarea id="crNeeds" maxlength="1000" dir="auto" rows="4" placeholder="${esc(t("careNeedsPh"))}"></textarea></label>
@@ -320,10 +323,10 @@ async function viewAdoptList() {
   A().innerHTML = `<a class="crumb" href="#more">${icon("arrow", "ic flip-back")} ${esc(t("moreTitle"))}</a>
     <div class="page-head"><div><h1>${esc(t("adoptTitle"))}</h1><p>${esc(t("adoptIntro"))}</p></div><a class="btn primary" href="#adopt-new" id="adoptNewBtn">${icon("home")}${esc(t("adoptNew"))}</a></div>
     <p class="notice">${icon("shield")}<span>${esc(t("adoptFreeNote"))}</span></p>
-    <div class="filters" role="search">${sel("afSpecies", "allSpecies", MORE_SPECIES.map(s => opt(s, sp(s))).join(""), "fSpecies")}${sel("afCity", "allCities", CITIES.map(c => opt(c.id, c[L()])).join(""), "fCity")}</div>
+    <div class="filters" role="search">${sel("afSpecies", "allSpecies", MORE_SPECIES.map(s => opt(s, sp(s))).join(""), "fSpecies")}${sel("afCity", "allCities", myCities().map(c => opt(c.id, c[L()])).join(""), "fCity")}</div>
     <div class="grid" id="adoptList"></div><div id="adoptMine"></div>`;
   const draw = async () => {
-    const rows = await S().listAdopt({ species: document.getElementById("afSpecies").value, city: document.getElementById("afCity").value });
+    const rows = inCountry(await S().listAdopt({ species: document.getElementById("afSpecies").value, city: document.getElementById("afCity").value }));
     document.getElementById("adoptList").innerHTML = rows.map(adoptCard).join("") || empty(t("adoptEmpty"), "#adopt-new", t("adoptNew"));
   };
   ["afSpecies", "afCity"].forEach(id => document.getElementById(id).addEventListener("change", draw));
@@ -361,7 +364,7 @@ function viewAdoptNew() {
     <div class="fieldset-q">${esc(t("adVaccinated"))}</div><div class="chips">${yn("adVac")}</div>
     <div class="fieldset-q">${esc(t("adNeutered"))}</div><div class="chips">${yn("adNeu")}</div>
     <label><span class="lbl">${esc(t("adTemperament"))}</span><textarea id="adTemp" maxlength="500" dir="auto" rows="3" placeholder="${esc(t("adTemperamentPh"))}"></textarea></label>
-    <label><span class="lbl">${esc(t("fCity"))}</span><select id="adCity">${CITIES.map(c => opt(c.id, c[L()], c.id === "riyadh")).join("")}</select></label>
+    <label><span class="lbl">${esc(t("fCity"))}</span><select id="adCity">${myCities().map(c => opt(c.id, c[L()], c.id === defaultCity())).join("")}</select></label>
     <label><span class="lbl">${esc(t("fDistrict"))}</span><input id="adDistrict" maxlength="80" dir="auto" list="adDl" autocomplete="off">${districtList("adDl")}</label>
     <p class="help">${icon("shield")} ${esc(t("adoptDistrictOnly"))}</p>
     ${acksHtml("ad", LIST_ACKS)}
@@ -496,7 +499,7 @@ async function viewAdopt(id) {
 
 /* ---------- Vets & health ---------- */
 let here = null;       // { lat, lng } from "Use my location": kept only in this page's memory, never saved or sent
-let pickedCity = "riyadh";
+let pickedCity = null; // set from the visitor's country when the Vets page opens
 let vetsCache = null;
 async function loadPlaces() {
   if (!vetsCache) {
@@ -513,7 +516,7 @@ const origin = () => here || { lat: cityOf(pickedCity).lat, lng: cityOf(pickedCi
 const placeName = p => (L() === "ar" && p.name_ar) ? p.name_ar : p.name;
 function gmapsNear() {
   if (here) return `https://www.google.com/maps/search/veterinary+clinic/@${here.lat},${here.lng},14z`;
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("veterinary clinic " + cityOf(pickedCity).en + " Saudi Arabia")}`;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("veterinary clinic " + cityOf(pickedCity).en + " " + countryById(countryOf(pickedCity)).en)}`;
 }
 function osmNear() {
   if (here) return `https://www.openstreetmap.org/search?query=${encodeURIComponent("veterinary")}#map=14/${here.lat}/${here.lng}`;
@@ -550,12 +553,13 @@ function placeHtml(p, ratings) {
       <div class="row"><button class="btn sm primary" type="submit" aria-label="${esc(t("rateSave"))}">${esc(t("rateSave"))}</button>${mineR ? `<button class="btn sm" type="button" data-unrate="${esc(p.id)}" aria-label="${esc(t("rateDelete"))}">${esc(t("rateDelete"))}</button>` : ""}</div></form></details></div>`;
 }
 async function viewVets() {
+  if (!pickedCity || countryOf(pickedCity) !== getCountry()) { pickedCity = defaultCity(); here = null; }
   A().innerHTML = `<a class="crumb" href="#more">${icon("arrow", "ic flip-back")} ${esc(t("moreTitle"))}</a>
     <div class="page-head"><div><h1>${esc(t("vetsTitle"))}</h1><p>${esc(t("vetsIntro"))}</p></div></div>
     <div class="row"><a class="btn urgent emergency-btn" href="#emergency" id="vetsEmergency">${icon("alert")}${esc(t("emergencyBtn"))}</a><a class="btn" href="#tips" id="vetsTips">${icon("heart")}${esc(t("tipsTitle"))}</a></div>
     <div class="panel stack"><div class="row" style="align-items:flex-end">
       <button class="btn sm" type="button" id="vetsLoc">${icon("pin")}${esc(t("useLoc"))}</button>
-      <label style="flex:1;min-width:160px"><span class="lbl">${esc(t("vetsCity"))}</span><select id="vetsCity">${CITIES.filter(c => c.id !== "other").map(c => opt(c.id, c[L()], c.id === pickedCity)).join("")}</select></label></div>
+      <label style="flex:1;min-width:160px"><span class="lbl">${esc(t("vetsCity"))}</span><select id="vetsCity">${myCities().filter(c => !c.id.startsWith("other")).map(c => opt(c.id, c[L()], c.id === pickedCity)).join("")}</select></label></div>
       <p class="meta" id="vetsMsg" role="status" aria-live="polite">${esc(here ? t("vetsNearYou") : t("vetsFromCity"))}</p>
       <p class="help">${icon("shield")} ${esc(t("vetsLocPrivacy"))}</p>
       ${deepLinksHtml()}</div>
@@ -566,12 +570,12 @@ async function viewVets() {
       <p class="muted">${esc(t("suggestIntro"))}</p>
       <label><span class="lbl">${esc(t("suggestName"))}</span><input id="sgName" maxlength="120" dir="auto"></label>
       <label><span class="lbl">${esc(t("suggestType"))}</span><select id="sgType">${["vet", "hospital", "petshop"].map(x => opt(x, t("vt_" + x))).join("")}</select></label>
-      <label><span class="lbl">${esc(t("fCity"))}</span><select id="sgCity">${CITIES.map(c => opt(c.id, c[L()], c.id === pickedCity)).join("")}</select></label>
+      <label><span class="lbl">${esc(t("fCity"))}</span><select id="sgCity">${myCities().map(c => opt(c.id, c[L()], c.id === pickedCity)).join("")}</select></label>
       <label><span class="lbl">${esc(t("fDistrict"))} <small class="opt">${esc(t("optional"))}</small></span><input id="sgDistrict" maxlength="80" dir="auto"></label>
       <label><span class="lbl">${esc(t("suggestPhone"))} <small class="opt">${esc(t("optional"))}</small></span><input id="sgPhone" maxlength="30" type="tel" dir="ltr"></label>
       <label><span class="lbl">${esc(t("suggestHours"))} <small class="opt">${esc(t("optional"))}</small></span><input id="sgHours" maxlength="120" dir="auto"></label>
       <label class="check"><input type="checkbox" id="sgOpen24"><span>${esc(t("open24"))}</span></label>
-      <label><span class="lbl">${esc(t("suggestPoint"))}</span><input id="sgPoint" maxlength="60" dir="ltr" placeholder="24.7136, 46.6753"></label>
+      <label><span class="lbl">${esc(t("suggestPoint"))}</span><input id="sgPoint" maxlength="60" dir="ltr" placeholder="${esc(countryById(getCountry()).lat + ", " + countryById(getCountry()).lng)}"></label>
       <div><button class="btn sm" type="button" id="sgHere" aria-label="${esc(t("suggestHere"))}">${icon("pin")}${esc(t("suggestHere"))}</button></div>
       <p class="err" id="sgErr" role="alert" hidden></p>
       <div><button class="btn primary" type="submit" id="sgSend" aria-label="${esc(t("suggestSend"))}">${esc(t("suggestSend"))}</button></div></form></details>`;
@@ -619,6 +623,7 @@ async function viewVets() {
 }
 
 async function viewEmergency() {
+  if (!pickedCity || countryOf(pickedCity) !== getCountry()) { pickedCity = defaultCity(); here = null; }
   const signs = ["sign1", "sign2", "sign3", "sign4", "sign5", "sign6", "sign7"];
   A().innerHTML = `<a class="crumb" href="#vets">${icon("arrow", "ic flip-back")} ${esc(t("vetsTitle"))}</a>
     <h1>${icon("alert")} ${esc(t("emergencyTitle"))}</h1>
@@ -626,8 +631,8 @@ async function viewEmergency() {
       <p><b>${esc(t("emergencyNow"))}</b></p></div>
     <div class="panel stack" id="callFirst"><h2>${icon("phone")} ${esc(t("callFirstTitle"))}</h2><p style="margin:0">${esc(t("callFirstText"))}</p></div>
     <div class="panel stack" id="open24Box"><h2>${esc(t("open24Title"))}</h2><div class="list" id="open24List"><p class="muted">${esc(t("loading"))}</p></div>${deepLinksHtml()}</div>
-    <div class="panel stack" id="mewaBox"><h2>${esc(t("mewaTitle"))}</h2><p style="margin:0">${esc(t("mewaText"))}</p>
-      <div><a class="btn" href="tel:939" id="mewaCall">${icon("phone")}<span dir="ltr">939</span></a></div></div>
+${getCountry() === "sa" ? `    <div class="panel stack" id="mewaBox"><h2>${esc(t("mewaTitle"))}</h2><p style="margin:0">${esc(t("mewaText"))}</p>
+      <div><a class="btn" href="tel:939" id="mewaCall">${icon("phone")}<span dir="ltr">939</span></a></div></div>` : ""}
     ${medicalNote("emergencyMedical")}`;
   const places = (await loadPlaces()).filter(p => p.open24);
   const o = origin(), near = places.map(p => ({ p, d: km(o, p) })).sort((a, b) => a.d - b.d).slice(0, 5);
