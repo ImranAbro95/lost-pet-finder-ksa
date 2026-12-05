@@ -1,4 +1,7 @@
-import { LIMITS, limitError, phoneError, dupError, rowHasPhone, hasPhone, edgeDigits, screenRow, SCREEN_FIELDS, screenMore, textsHavePhone, MORE_SPECIES, MORE_LIMITS } from "./guard.js";
+import { LIMITS, limitError, phoneError, dupError, rowHasPhone, hasPhone, edgeDigits, screenRow, SCREEN_FIELDS, screenMore, screenText, textsHavePhone, MORE_SPECIES, MORE_LIMITS } from "./guard.js";
+// v1.25 reunion stories (B008): the consent wording version stored with each story (i18n storyConsent; schema.sql section 23).
+export const STORY_CONSENT = "story-2026-12-09";
+export const STORY_LIMITS = { min: 10, max: 400, perDay: 5 };
 // Data layer. Two stores with the same methods:
 //  - SupabaseStore: the real, shared database (when config.js has the Supabase keys)
 //  - DemoStore: saves everything in this browser only, so the site can be tried before going live.
@@ -86,11 +89,12 @@ class SupabaseStore {
     // Photo fingerprints of my own posts (schema.sql section 7); reports I sent (section 17).
     const ids = (cases.data || []).map(c => c.id);
     const vectors = ids.length ? await q("photo_vectors", "case_id, photo_index, crop, model, v, created_at").in("case_id", ids) : { data: [] };
+    const st = await q("reunion_stories", "case_id, story, show_photo, consent_version, created_at").eq("owner_id", this.uid); // v1.25
     const more = await this.exportMore(); // v1.18: care requests and offers, adoption, chats, suggested places, ratings, item reports
     await this.logPrivacy("export");
     return { exported_at: new Date().toISOString(), account: { id: this.uid, email: this.email },
       profile: profile.data, consents: consents.data, posts: cases.data, messages: messages.data, match_marks: marks.data,
-      reports_sent: reports.data || [], sightings_sent: sightings.data || [], photo_fingerprints: vectors.data || [], ...more };
+      reports_sent: reports.data || [], sightings_sent: sightings.data || [], photo_fingerprints: vectors.data || [], reunion_stories: st.data || [], ...more };
   }
   async _removeMyPhotos(urls) {
     const marker = "/pet-photos/";
@@ -154,6 +158,27 @@ class SupabaseStore {
     const { count, error } = await this.sb.from("cases").select("id", { count: "exact", head: true }).eq("status", "reunited");
     return error ? 0 : (count || 0);
   }
+
+  /* ---- v1.25 reunion stories (schema.sql section 23): public only while the post is reunited and not held ---- */
+  async listStories(limit = 6) {
+    const { data, error } = await this.sb.from("reunion_stories")
+      .select("case_id, story, show_photo, created_at, case:cases(id, kind, species, pet_name, breed, city, district, photos, status, held_for)")
+      .order("created_at", { ascending: false }).limit(limit + 10);
+    if (error) return [];
+    return (data || []).filter(s => s.case && s.case.status === "reunited" && !s.case.held_for).slice(0, limit);
+  }
+  async getStory(caseId) {
+    const { data, error } = await this.sb.from("reunion_stories").select("case_id, owner_id, story, show_photo, consent_version, created_at").eq("case_id", caseId).maybeSingle();
+    if (error) return null;
+    return data || null;
+  }
+  async addStory(caseId, { story, show_photo, consent }) {
+    await this.ensureUser();
+    if (!consent) throw new Error("story_consent");
+    const { error } = await this.sb.from("reunion_stories").insert({ case_id: caseId, story, show_photo: !!show_photo, consent_version: STORY_CONSENT });
+    if (error) throw error;
+  }
+  async removeStory(caseId) { const { error } = await this.sb.from("reunion_stories").delete().eq("case_id", caseId); if (error) throw error; }
 
   async getCase(id) {
     const { data, error } = await this.sb.from("cases").select("*").eq("id", id).maybeSingle();
@@ -419,6 +444,7 @@ class DemoStore {
       this._save();
     }
     this.db.sightings = this.db.sightings || [];
+    this.db.stories = this.db.stories || []; // v1.25
     // Browsers that saved the example posts before v1.17 get their Arabic wording too.
     const ex = exampleCases();
     this.db.cases.forEach(c => { const e = c.example && ex.find(x => x.id === c.id); if (e && !c.ar) c.ar = e.ar; });
@@ -459,12 +485,15 @@ class DemoStore {
     return { exported_at: new Date().toISOString(), account: { id: this.uid, email: this.email }, profile: this.db.profile || null,
       consents: this.db.consents || [], posts, messages: this.db.messages, match_marks: this.db.marks,
       reports_sent: (this.db.flags || []).filter(f => f.reporter_id === this.uid).map(({ case_id, message_id, reason, created_at }) => ({ case_id, message_id: message_id || null, reason, created_at })),
-      sightings_sent, photo_fingerprints: posts.flatMap(c => ((this.db.vectors || {})[c.id] || []).map(v => ({ case_id: c.id, ...v }))), ...this._exportMore() };
+      sightings_sent, photo_fingerprints: posts.flatMap(c => ((this.db.vectors || {})[c.id] || []).map(v => ({ case_id: c.id, ...v }))),
+      reunion_stories: (this.db.stories || []).filter(x => x.owner_id === this.uid).map(({ case_id, story, show_photo, consent_version, created_at }) => ({ case_id, story, show_photo, consent_version, created_at })),
+      ...this._exportMore() };
   }
   async deleteMyAccount() {
     const mine = new Set(this.db.cases.filter(c => c.owner_id === this.uid).map(c => c.id));
     this.db.sightings = (this.db.sightings || []).filter(x => x.reporter_id !== this.uid && !mine.has(x.case_id));
     this.db.cases = this.db.cases.filter(c => c.owner_id !== this.uid);
+    this.db.stories = (this.db.stories || []).filter(x => x.owner_id !== this.uid && !mine.has(x.case_id));
     this.db.messages = []; this.db.marks = {}; this.db.profile = null; this.db.consents = []; this.db.vectors = {};
     this.db.flags = (this.db.flags || []).filter(f => f.reporter_id !== this.uid); // same as delete_my_account() in schema.sql
     this._deleteMore(); // v1.18: care requests and offers, adoption listings and applications, chats, ratings, reports, pending suggestions
@@ -547,6 +576,38 @@ class DemoStore {
       .sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit);
   }
   async countReunited() { return this.db.cases.filter(c => c.status === "reunited").length; }
+  // v1.25 reunion stories: same rules as schema.sql section 23 (owner of a reunited post, consent, 10-400 characters,
+  // no phone numbers, screened words refused, one story per post, 5 a day; public only while the post is reunited).
+  async listStories(limit = 6) {
+    return (this.db.stories || []).map(s => ({ ...s, case: this.db.cases.find(c => c.id === s.case_id) }))
+      .filter(s => s.case && s.case.status === "reunited" && !s.case.held_for)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit);
+  }
+  async getStory(caseId) {
+    const s = (this.db.stories || []).find(x => x.case_id === caseId), c = s && this.db.cases.find(k => k.id === caseId);
+    if (!s || !c) return null;
+    return (c.status === "reunited" && !c.held_for) || s.owner_id === this.uid || (this.db.profile || {}).is_admin ? { ...s } : null;
+  }
+  async addStory(caseId, { story, show_photo, consent }) {
+    await this.ensureUser();
+    const c = this.db.cases.find(k => k.id === caseId);
+    if (!c || c.owner_id !== this.uid || c.status !== "reunited" || c.held_for) throw new Error("not_allowed: story");
+    if (!consent) throw new Error("story_consent");
+    const text = String(story || "").trim();
+    if (text.length < STORY_LIMITS.min || text.length > STORY_LIMITS.max) throw new Error("story_length");
+    if (hasPhone(text)) throw phoneError();
+    if (screenText(text)) throw new Error("story_screened: " + screenText(text));
+    if ((this.db.stories || []).some(x => x.case_id === caseId)) throw new Error("story_exists");
+    const since = new Date(Date.now() - 864e5).toISOString();
+    if ((this.db.stories || []).filter(x => x.owner_id === this.uid && x.created_at > since).length >= STORY_LIMITS.perDay) throw limitError("stories");
+    this.db.stories.push({ case_id: caseId, owner_id: this.uid, story: text, show_photo: !!show_photo, consent_version: STORY_CONSENT, created_at: new Date().toISOString() });
+    this._save();
+  }
+  async removeStory(caseId) {
+    const s = (this.db.stories || []).find(x => x.case_id === caseId);
+    if (!s || !(s.owner_id === this.uid || (this.db.profile || {}).is_admin)) throw new Error("not_allowed: story");
+    this.db.stories = this.db.stories.filter(x => x.case_id !== caseId); this._save();
+  }
   async getCase(id) { const c = this.db.cases.find(x => x.id === id); return c && ((c.status !== "hidden" && !c.held_for) || c.owner_id === this.uid || (this.db.profile || {}).is_admin) ? c : null; }
   async myCases() { if (!this.uid) return []; return this.db.cases.filter(c => c.owner_id === this.uid).sort((a, b) => b.created_at.localeCompare(a.created_at)); }
 
@@ -592,7 +653,7 @@ class DemoStore {
     if (c && (c.status === "closed" || c.status === "reunited")) c.public_whatsapp = null;
     this._save();
   }
-  async deleteCase(id) { this.db.cases = this.db.cases.filter(c => c.id !== id); this.db.sightings = (this.db.sightings || []).filter(x => x.case_id !== id); this._save(); }
+  async deleteCase(id) { this.db.cases = this.db.cases.filter(c => c.id !== id); this.db.sightings = (this.db.sightings || []).filter(x => x.case_id !== id); this.db.stories = (this.db.stories || []).filter(x => x.case_id !== id); this._save(); }
   async getMarks(caseId) { return { ...(this.db.marks[caseId] || {}) }; }
   async setMark(caseId, otherId, state) {
     await this.ensureUser();

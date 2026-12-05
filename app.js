@@ -418,6 +418,7 @@ async function viewHome() {
     store.listCases({ kind: "lost", limit: 1000 }), store.listCases({ kind: "found", limit: 1000 })])).map(r => inCountry(r));
   const lost = allLost.slice(0, 8), found = allFound.slice(0, 8);
   const reunited = store.countReunited ? await store.countReunited() : 0;
+  const stories = store.listStories ? (await store.listStories(12).catch(() => [])).filter(x => countryOf(x.case.city) === getCountry()).slice(0, 3) : [];
   app.innerHTML = `
   <section class="hero" aria-labelledby="heroTitle"><div class="hero-in">
     <div class="hero-text">
@@ -439,6 +440,9 @@ async function viewHome() {
     <div class="stat found" role="listitem">${icon("heart")}<div><b>${allFound.length}</b><span>${esc(t("statFound"))}</span></div></div>
     <div class="stat reunited" role="listitem">${icon("sparkle")}<div><b>${reunited}</b><span>${esc(t("statReunited"))}</span></div></div>
   </div>
+  ${stories.length ? `<section class="stories" id="storiesHome" aria-labelledby="storiesTitle">
+    <div class="section-head"><div><h2 id="storiesTitle">${esc(t("storyTitle"))}</h2><p>${esc(t("storySub"))}</p></div></div>
+    <div class="story-grid">${stories.map(storyCardHtml).join("")}</div></section>` : ""}
   <section class="home-more" aria-labelledby="homeMoreTitle">
     <div class="section-head"><div><h2 id="homeMoreTitle">${esc(t("homeMoreTitle"))}</h2><p>${esc(t("homeMoreSub"))}</p></div></div>
     <div class="more-grid">${[["#care", "heart", "care", "homeCare"], ["#adopt", "home", "adopt", "homeAdopt"], ["#vets", "vet", "vets", "homeVets"], ["#help", "help", "help", "homeHelp"]]
@@ -1020,6 +1024,7 @@ async function viewCase(id) {
       ${v.description ? `<div class="panel"><h3>${esc(t("fDesc"))}</h3><p dir="auto" style="margin:0;white-space:pre-wrap">${esc(v.description)}</p></div>` : ""}
       ${mine && c.kind === "lost" ? `<div class="panel stack" id="ownerSights"><h3>${icon("pin")} ${esc(t("sightingsTitle"))}</h3><div class="list" id="sightList"></div></div>` : ""}
       ${canSight ? sightPanel(c) : ""}
+      ${c.status === "reunited" && !c.held_for && !c.example ? `<div id="storyBox" hidden></div>` : ""}
       ${mine ? ownerPanel(c) : (c.example ? "" : contactPanel(c, waDigits))}
       <p class="notice">${icon("shield")}<span>${esc(t("safety"))}</span></p>
     </div>
@@ -1042,6 +1047,7 @@ async function viewCase(id) {
   if (mine) wireOwner(c); else if (!c.example) wireContact(c);
   if (mine && c.kind === "lost") drawOwnerSightings(c);
   if (canSight) wireSighting(c);
+  if (c.status === "reunited" && !c.held_for && !c.example) await drawStory(c, mine);
   await drawMatches(c, mine);
 }
 
@@ -1167,6 +1173,53 @@ function otherSitesPanel(c) {
     <p class="muted" style="margin:0">${esc(t(c.kind === "lost" ? "otherSitesLost" : "otherSitesFound"))}</p>
     <div class="row">${otherSiteLinks(c).map(l => `<a class="btn sm" target="_blank" rel="noopener noreferrer" data-site="${l.id}" href="${esc(l.href)}">${esc(l.name)}</a>`).join("")}</div>
     <small class="muted">${esc(t("otherSitesNote"))}</small></div>`;
+}
+
+// v1.25 reunion stories (B008): opt-in, with its own consent; public only while the post is reunited (schema.sql section 23).
+function storyCardHtml(s) {
+  const c = shown(s.case), photo = s.show_photo ? safeImg((c.photos || [])[0]) : null;
+  return `<article class="story-card" data-story="${esc(c.id)}">${photo ? `<img src="${esc(photo)}" alt="${esc(titleOf(c))}" loading="lazy">` : `<div class="ph">${icon("heart")}</div>`}
+    <div class="story-body"><h3><bdi>${esc(titleOf(c))}</bdi></h3><p class="meta">${icon("pin")}<span>${esc(placeLine(c))}</span></p>
+    <blockquote dir="auto">${esc(s.story)}</blockquote><a class="link-arrow" href="#case-${esc(c.id)}">${esc(t("storyRead"))} ${icon("arrow", "ic flip")}</a></div></article>`;
+}
+async function drawStory(c, mine) {
+  const box = document.getElementById("storyBox"); if (!box) return;
+  const s = await store.getStory(c.id).catch(() => null);
+  const admin = !mine && !!store.uid && !!((await store.getProfile().catch(() => null)) || {}).is_admin;
+  if (s) {
+    box.hidden = false;
+    box.innerHTML = `<div class="panel stack story-panel" id="storyPanel"><h3>${icon("heart")} ${esc(t("storyOnPost"))}</h3>
+      <blockquote dir="auto" id="storyText">${esc(s.story)}</blockquote>
+      ${mine ? `<p class="small muted" id="storyMine">${esc(t("storyMine"))}</p><div class="row"><button class="btn sm" type="button" id="storyDel">${esc(t("storyRemove"))}</button></div>`
+        : admin ? `<div class="row"><button class="btn sm" type="button" id="storyDel">${esc(t("storyModRemove"))}</button></div>` : ""}</div>`;
+    const del = document.getElementById("storyDel");
+    if (del) del.onclick = async () => { try { await store.removeStory(c.id); toast(t("storyRemoved")); drawStory(c, mine); } catch (e) { console.error(e); toast(t("errSave")); } };
+    return;
+  }
+  if (!mine) { box.hidden = true; box.innerHTML = ""; return; }
+  box.hidden = false;
+  box.innerHTML = `<form class="panel stack story-panel" id="storyForm" novalidate><h3>${icon("heart")} ${esc(t("storyShare"))}</h3>
+    <p class="muted" style="margin:0" id="storyHelp">${esc(t("storyHelp"))}</p>
+    <label><span class="lbl">${esc(t("storyLabel"))}</span><textarea id="storyBody" maxlength="400" dir="auto" aria-describedby="storyHelp storyErr"></textarea></label>
+    ${(c.photos || []).length ? `<label class="check"><input type="checkbox" id="storyPhoto"> <span>${esc(t("storyPhoto"))}</span></label>` : ""}
+    <label class="check"><input type="checkbox" id="storyOk"> <span id="storyConsentText">${esc(t("storyConsent"))}</span></label>
+    <p class="err" id="storyErr" role="alert" hidden></p>
+    <div class="row"><button class="btn sm primary" type="submit" id="storySend">${esc(t("storySend"))}</button></div></form>`;
+  document.getElementById("storyForm").onsubmit = async ev => {
+    ev.preventDefault();
+    const err = document.getElementById("storyErr"), text = document.getElementById("storyBody").value.trim();
+    const ph = document.getElementById("storyPhoto");
+    const say = m => { err.textContent = m; err.hidden = !m; };
+    say("");
+    if (text.length < 10 || text.length > 400) { say(t("storyErrShort")); return; }
+    if (!document.getElementById("storyOk").checked) { say(t("storyErrConsent")); return; }
+    try { await store.addStory(c.id, { story: text, show_photo: !!(ph && ph.checked), consent: true }); toast(t("storyPublished")); drawStory(c, mine); }
+    catch (e) {
+      const m = String((e && (e.message || e.details)) || "");
+      if (needLogin(e, "#case-" + c.id)) return;
+      say(/story_screened/.test(m) ? t("storyErrScreen") : /story_exists|duplicate key/.test(m) ? t("storyErrExists") : /story_length/.test(m) ? t("storyErrShort") : errMsg(e));
+    }
+  };
 }
 
 function ownerPanel(c) {

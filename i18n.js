@@ -679,3 +679,26 @@ Object.assign(STRINGS.ar, {
   act_privacy_accept: "وافق على سياسة الخصوصية", act_privacy_export: "نزّل بياناته", act_privacy_delete_post: "حذف منشوراً",
   act_privacy_delete_account: "حذف الحساب", act_privacy_withdraw: "سحب موافقة"
 });
+// v1.25 reunion stories (B008, owner decision 2026-11-27): opt-in, own consent, shown on Home while the post is reunited.
+Object.assign(STRINGS.en, {
+  storyTitle: "Reunion stories", storySub: "Pets that made it home, in their families' own words.",
+  storyShare: "Share your reunion story", storyHelp: "Tell others how your pet came home (10 to 400 characters). It gives hope to people who are still searching. No phone numbers, prices or contact details.",
+  storyLabel: "Your story", storyPhoto: "Show my pet's first photo with the story",
+  storyConsent: "I agree that this story (and the photo, if ticked) is shown to everyone on the home page and on this post, without my email or number. I can remove it at any time, and it is deleted with the post.",
+  storySend: "Publish my story", storyPublished: "Thank you! Your story is now on the home page.",
+  storyMine: "Your reunion story is shown on the home page while this post is marked reunited.", storyRemove: "Remove my story", storyRemoved: "Your story was removed.",
+  storyErrShort: "Please write between 10 and 400 characters.", storyErrConsent: "Please tick the agreement to publish your story.",
+  storyErrScreen: "Please keep the story about the reunion: no prices, payments, contact details or insults.", storyErrExists: "This post already has a story. Remove it first to write a new one.",
+  storyRead: "Open the post", storyModRemove: "Remove story (moderator)", storyOnPost: "Reunion story"
+});
+Object.assign(STRINGS.ar, {
+  storyTitle: "قصص العودة", storySub: "حيوانات عادت إلى بيوتها، بكلمات أصحابها.",
+  storyShare: "شارك قصة العودة", storyHelp: "أخبر الآخرين كيف عاد حيوانك (من 10 إلى 400 حرف). قصتك تمنح الأمل لمن لا يزال يبحث. بدون أرقام هواتف أو أسعار أو وسائل تواصل.",
+  storyLabel: "قصتك", storyPhoto: "أظهر الصورة الأولى لحيواني مع القصة",
+  storyConsent: "أوافق على عرض هذه القصة (والصورة إن اخترتها) للجميع في الصفحة الرئيسية وفي هذا المنشور، بدون بريدي أو رقمي. يمكنني حذفها في أي وقت، وتُحذف مع المنشور.",
+  storySend: "انشر قصتي", storyPublished: "شكراً! قصتك الآن في الصفحة الرئيسية.",
+  storyMine: "قصة عودتك معروضة في الصفحة الرئيسية ما دام هذا المنشور بحالة «عاد لأهله».", storyRemove: "احذف قصتي", storyRemoved: "حُذفت قصتك.",
+  storyErrShort: "يرجى كتابة ما بين 10 و400 حرف.", storyErrConsent: "يرجى وضع علامة الموافقة لنشر قصتك.",
+  storyErrScreen: "يرجى أن تكون القصة عن العودة فقط: بدون أسعار أو مدفوعات أو وسائل تواصل أو إساءة.", storyErrExists: "لهذا المنشور قصة بالفعل. احذفها أولاً لكتابة قصة جديدة.",
+  storyRead: "افتح المنشور", storyModRemove: "احذف القصة (مشرف)", storyOnPost: "قصة العودة"
+});

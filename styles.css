@@ -680,3 +680,16 @@ a.dash-tile:hover { border-color: var(--brand); }
 .dash .back { margin-bottom: 4px; }
 .dash .back .ic { transform: scaleX(-1); }
 [dir="rtl"] .dash .back .ic { transform: none; }
+
+/* v1.25 reunion stories (B008) */
+.stories { margin: var(--s3, 24px) 0; }
+.story-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.story-card { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; align-items: start; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card, 16px); padding: 14px; min-width: 0; }
+.story-card img, .story-card .ph { width: 96px; height: 96px; border-radius: 12px; object-fit: cover; display: flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--ink-2, var(--ink)); }
+.story-card .ph .ic { width: 36px; height: 36px; }
+.story-body { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.story-body h3 { margin: 0; font-size: var(--fs-md, 1.05rem); overflow-wrap: anywhere; }
+.story-body .meta { margin: 0; display: flex; gap: 6px; align-items: center; color: var(--muted, var(--ink)); font-size: var(--fs-sm, .9rem); }
+.story-card blockquote, .story-panel blockquote { margin: 0; padding-inline-start: 12px; border-inline-start: 3px solid var(--found, var(--brand)); white-space: pre-wrap; overflow-wrap: anywhere; }
+.story-body .link-arrow { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 400px) { .story-card { grid-template-columns: 72px minmax(0, 1fr); } .story-card img, .story-card .ph { width: 72px; height: 72px; } }

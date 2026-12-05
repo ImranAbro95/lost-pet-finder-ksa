@@ -544,3 +544,46 @@ select t_true('v1.24 phone filter still allows dates, rewards in AED and PKR, mi
 select t_true('v1.24 screening: AED, dirham, PKR, rupees, JazzCash, Easypaisa are held as payment (6 cases)', $q$select public.screen_text('send 500 aed for delivery') = 'payment' and public.screen_text('pay via jazzcash') = 'payment' and public.screen_text('easypaisa only') = 'payment'
   and public.screen_more('rehoming fee 2000 rupees') = 'payment' and public.screen_more('1000 درهم') = 'payment' and public.screen_more('only 3000 pkr') = 'payment'$q$);
 select t_true('v1.24 screening leaves free text alone in all three countries', $q$select public.screen_more('free to good home in Dubai') is null and public.screen_more('Lahore, friendly cat, vaccinated') is null and public.screen_text('reward 500 SAR') is null$q$);
+-- v1.25: reunion stories (B008). Test posts are added by the test itself (post triggers off: B already used today's post limit).
+reset role; select set_config('request.jwt.claim.sub','',false);
+set session_replication_role = replica;
+insert into public.cases (id, owner_id, kind, species, colors, city, event_date, status)
+  select ('25250000-0000-0000-0000-00000000000' || i)::uuid, 'bbbbbbbb-0000-0000-0000-000000000002', 'lost', 'cat', 'white', 'riyadh', current_date,
+         case when i = 2 then 'open' else 'reunited' end from generate_series(1, 8) i;
+set session_replication_role = origin;
+set role authenticated; select set_config('request.jwt.claim.sub','bbbbbbbb-0000-0000-0000-000000000002',false);
+select t_ok('stories: the owner of a reunited post shares a story with consent', $q$insert into public.reunion_stories (case_id, story, show_photo, consent_version) values ('25250000-0000-0000-0000-000000000001', 'Found him two streets away after three days, thanks to a neighbour!', true, 'story-2026-12-09')$q$);
+select t_no('stories: an open (not reunited) post cannot get a story', $q$insert into public.reunion_stories (case_id, story, consent_version) values ('25250000-0000-0000-0000-000000000002', 'We found her already, thank you all', 'story-2026-12-09')$q$, 'row-level security');
+select t_no('stories: a phone number in the story is refused', $q$insert into public.reunion_stories (case_id, story, consent_version) values ('25250000-0000-0000-0000-000000000003', 'Home again! Thanks, call 055 123 4567', 'story-2026-12-09')$q$, 'phone_in_text');
+select t_no('stories: selling or payment words are refused', $q$insert into public.reunion_stories (case_id, story, consent_version) values ('25250000-0000-0000-0000-000000000003', 'Kittens for sale too, ask me', 'story-2026-12-09')$q$, 'story_screened');
+select t_no('stories: too short is refused', $q$insert into public.reunion_stories (case_id, story, consent_version) values ('25250000-0000-0000-0000-000000000003', 'Yay', 'story-2026-12-09')$q$, 'check constraint');
+select t_no('stories: a story without a consent wording version is refused', $q$insert into public.reunion_stories (case_id, story, consent_version) values ('25250000-0000-0000-0000-000000000003', 'Back home safe and sound', 'yes')$q$, 'check constraint');
+select t_no('stories: one story per post', $q$insert into public.reunion_stories (case_id, story, consent_version) values ('25250000-0000-0000-0000-000000000001', 'Another story for the same post', 'story-2026-12-09')$q$, 'duplicate key|unique');
+select t_ok('stories: 4 more stories today (5 in all)', $q$insert into public.reunion_stories (case_id, story, consent_version) select ('25250000-0000-0000-0000-00000000000' || i)::uuid, 'Back home safe and sound, number ' || i, 'story-2026-12-09' from generate_series(3, 6) i$q$);
+select t_no('stories: the 6th story in a day is refused', $q$insert into public.reunion_stories (case_id, story, consent_version) values ('25250000-0000-0000-0000-000000000007', 'Back home safe and sound again', 'story-2026-12-09')$q$, 'rate_limit');
+update public.reunion_stories set story = 'changed text here' where case_id = '25250000-0000-0000-0000-000000000001';
+select t_true('stories: nobody can edit a story (remove and write again)', $q$select story like 'Found him%' from public.reunion_stories where case_id = '25250000-0000-0000-0000-000000000001'$q$);
+select set_config('request.jwt.claim.sub','cccccccc-0000-0000-0000-000000000003',false);
+select t_no('stories: a stranger cannot add a story to someone else''s post', $q$insert into public.reunion_stories (case_id, story, consent_version) values ('25250000-0000-0000-0000-000000000008', 'This is my story about it', 'story-2026-12-09')$q$, 'row-level security');
+select t_true('stories: everyone can read a story while its post is reunited', $q$select count(*) = 5 from public.reunion_stories where case_id::text like '25250000-%'$q$);
+delete from public.reunion_stories where case_id = '25250000-0000-0000-0000-000000000001';
+select t_true('stories: a stranger cannot remove someone else''s story', $q$select exists (select 1 from public.reunion_stories where case_id = '25250000-0000-0000-0000-000000000001')$q$);
+select set_config('request.jwt.claim.sub','bbbbbbbb-0000-0000-0000-000000000002',false);
+update public.cases set status = 'open' where id = '25250000-0000-0000-0000-000000000001';
+select set_config('request.jwt.claim.sub','cccccccc-0000-0000-0000-000000000003',false);
+select t_true('stories: reopening the post takes its story off the site', $q$select not exists (select 1 from public.reunion_stories where case_id = '25250000-0000-0000-0000-000000000001')$q$);
+select set_config('request.jwt.claim.sub','bbbbbbbb-0000-0000-0000-000000000002',false);
+select t_true('stories: the owner still sees their own story', $q$select exists (select 1 from public.reunion_stories where case_id = '25250000-0000-0000-0000-000000000001')$q$);
+select t_ok('stories: the owner removes their story (consent withdrawn)', $q$delete from public.reunion_stories where case_id = '25250000-0000-0000-0000-000000000001'$q$);
+select t_true('stories: the removed story is gone', $q$select not exists (select 1 from public.reunion_stories where case_id = '25250000-0000-0000-0000-000000000001')$q$);
+select set_config('request.jwt.claim.sub','dddddddd-0000-0000-0000-000000000004',false);
+select t_ok('stories: a moderator removes a story', $q$delete from public.reunion_stories where case_id = '25250000-0000-0000-0000-000000000003'$q$);
+select t_true('stories: the moderator''s removal worked', $q$select not exists (select 1 from public.reunion_stories where case_id = '25250000-0000-0000-0000-000000000003')$q$);
+reset role; select set_config('request.jwt.claim.sub','',false);
+delete from public.cases where id = '25250000-0000-0000-0000-000000000004';
+select t_true('stories: deleting the post deletes its story', $q$select not exists (select 1 from public.reunion_stories where case_id = '25250000-0000-0000-0000-000000000004')$q$);
+select t_true('stories: visitors (not signed in) read only stories of reunited posts', $q$select (select count(*) from public.reunion_stories) = 2$q$);
+set role anon; select set_config('request.jwt.claim.sub','',false);
+select t_true('stories: a visitor sees the 2 stories still public', $q$select count(*) = 2 from public.reunion_stories$q$);
+select t_no('stories: a visitor cannot add a story', $q$insert into public.reunion_stories (case_id, story, consent_version) values ('25250000-0000-0000-0000-000000000008', 'This is my story about it', 'story-2026-12-09')$q$, 'row-level security|permission');
+reset role;

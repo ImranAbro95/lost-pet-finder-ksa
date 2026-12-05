@@ -774,7 +774,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.19 Layout','360 px: the home page with the new section never scrolls sideways', !(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)));
   { const sch=src('repo/supabase/schema.sql'), mig=src('repo/supabase/migrations/20261204150000_v1_21_lock_internal_functions.sql').split('\n').slice(2).join('\n');
     const trig=[...sch.matchAll(/create or replace function public\.(\w+)\(\) returns trigger/g)].map(m=>m[1]);
-    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating)/.test(f)&&!mig.includes('public.'+f+'()'));
+    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story)/.test(f)&&!mig.includes('public.'+f+'()'));
     R('v1.21 Database','every older trigger function is locked (not callable as an API endpoint), migration = schema section 20', sch.includes('-- 20. v1.21')&&sch.includes(mig.trim())&&!missing.length&&!/^\s*drop\b/im.test(mig), missing.join()); }
   // ---- v1.22: administrator dashboard
   { await q.setViewportSize({width:390,height:844}); await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); const wasIn=await q.evaluate(()=>{ try { return localStorage.getItem('lpf-demo-user'); } catch(e){ return null; } }); if(!wasIn) await signin(q); await reload(q,'#dashboard',900);
@@ -1131,11 +1131,60 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.24 Phone filter','UAE and Pakistani numbers are refused (11 forms); dates, AED / PKR rewards, microchips and street numbers are not (7)', yes.every(g.hasPhone) && !no.some(g.hasPhone), [...yes.filter(x=>!g.hasPhone(x)),...no.filter(g.hasPhone)].join(' | '));
   R('v1.24 Screening','AED, dirham, PKR, rupees, JazzCash and Easypaisa are held as payment; "reward 500 SAR" on a post is still fine', g.screenText('send 500 aed for delivery')==='payment' && g.screenText('pay via jazzcash')==='payment' && g.screenText('easypaisa only')==='payment' && g.screenMore('rehoming fee 2000 rupees')==='payment' && g.screenMore('1000 درهم')==='payment' && g.screenText('reward 500 SAR')===null);
   const sql=src('repo/supabase/schema.sql'), mig=src('repo/supabase/migrations/20261205150000_v1_24_uae_pakistan.sql');
-  R('v1.24 Database','migration v1_24 has the same phone pattern and payment words as guard.js, schema.sql ends with it, and it has no DROP or DELETE', mig.includes("(^|\\D)((\\+|00)?(966|971)|0)?5\\d{8}(\\D|$)|(^|\\D)((\\+|00)?92|0)?3[0-4]\\d{8}(\\D|$)") && g.MORE_RULES.every(([r,p])=>mig.includes(`['${r}', '${p}']`)) && /jazz \?cash\|easy \?paisa\|sadapay\|nayapay/.test(mig) && sql.trimEnd().endsWith(mig.trimEnd()) && !/\b(drop|delete)\b/i.test(mig.replace(/^\s*--.*$/mg,'')));
+  R('v1.24 Database','migration v1_24 has the same phone pattern and payment words as guard.js, schema.sql contains it (v1.25 follows it), and it has no DROP or DELETE', mig.includes("(^|\\D)((\\+|00)?(966|971)|0)?5\\d{8}(\\D|$)|(^|\\D)((\\+|00)?92|0)?3[0-4]\\d{8}(\\D|$)") && g.MORE_RULES.every(([r,p])=>mig.includes(`['${r}', '${p}']`)) && /jazz \?cash\|easy \?paisa\|sadapay\|nayapay/.test(mig) && sql.includes(mig.trim()) && !/\b(drop|delete)\b/i.test(mig.replace(/^\s*--.*$/mg,'')));
   // name
   const man=JSON.parse(src('manifest.webmanifest')); const idx=src('repo/index.html'), demo=src('index.html'), fn=src('repo/functions/p/[id].js');
   R('v1.24 Name','"KSA" is gone from the app name, page titles, link previews, manifest and help (EN); the Arabic name is unchanged', I.STRINGS.en.appName==='Lost Pet Finder' && I.STRINGS.en.appShort==='Pet Finder' && I.STRINGS.ar.appName==='مفقودات الحيوانات الأليفة' && !/KSA/.test(idx+demo+fn+man.name+src('help.js')+src('legal.js')) && /UAE/.test(man.description));
   const png=fs.readFileSync(path.join(ROOT,'og.png')); R('v1.24 Name','link preview image is still 1200 x 630', png.readUInt32BE(16)===1200 && png.readUInt32BE(20)===630);
+}
+
+// ---------- 13d. v1.25: reunion stories on the home page (B008, owner decision 2026-11-27) ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; const D=await import('file://'+path.join(ROOT,'data.js'));
+  const L=await import('file://'+path.join(ROOT,'legal.js')+'?v25'); const pe=L.privacyHtml('en',{}), pa=L.privacyHtml('ar',{});
+  const K=['storyTitle','storySub','storyShare','storyHelp','storyLabel','storyPhoto','storyConsent','storySend','storyPublished','storyMine','storyRemove','storyRemoved','storyErrShort','storyErrConsent','storyErrScreen','storyErrExists','storyRead','storyModRemove','storyOnPost'];
+  R('v1.25 Stories','all reunion-story texts exist in English and Arabic', K.every(k=>S.en[k]&&S.ar[k]&&S.en[k]!==S.ar[k]), K.filter(k=>!(S.en[k]&&S.ar[k])).join());
+  R('v1.25 Privacy','notice 2026-12-09 lists the reunion story (what, separate consent, who sees it, how long, export) in EN + AR', L.NOTICE_VERSION>='2026-12-09' && /<td>Reunion story<\/td>/.test(pe) && /separately if you share a reunion story/.test(pe) && /your reunion story if you share one/.test(pe) && /A reunion story is removed from view if the post is reopened/.test(pe) && /suggested places and reunion stories\)/.test(pe)
+    && /<td>قصة العودة<\/td>/.test(pa) && /لنشر قصة العودة/.test(pa) && /وقصة العودة إن نشرتها/.test(pa) && /تختفي قصة العودة إذا أُعيد فتح المنشور/.test(pa) && /اقترحتها وقصص العودة\)/.test(pa));
+  const md=path.join(ROOT,'repo','supabase','migrations'); const mf=fs.readdirSync(md).find(f=>/_v1_25_reunion_stories\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const sql=src('repo/supabase/schema.sql');
+  R('v1.25 Database','migration v1_25 exists, has no DROP or DELETE FROM, schema.sql ends with it; row rules, consent version, phone + screening refusal and a 5-a-day limit', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.trimEnd().endsWith(mig.trimEnd())
+    && /alter table public\.reunion_stories enable row level security/.test(mig) && /c\.status = 'reunited' and c\.held_for is null/.test(mig) && /consent_version text not null/.test(mig) && /public\.has_phone\(new\.story\)/.test(mig) && /public\.screen_text\(new\.story\)/.test(mig) && /rate_limit: stories/.test(mig) && /on delete cascade/.test(mig) && new RegExp(mig.match(/consent_version ~ '([^']+)'/)[1]).test(D.STORY_CONSENT), mf||'missing');
+  R('v1.25 Export','"Download my data" includes reunion stories in both the live and demo stores', (src('data.js').match(/reunion_stories:/g)||[]).length===2);
+  const q=await newPage(); await fresh(q); await signin(q); const id=await post(q,'lost',{name:'Story Cat'});
+  await go(q,'#case-'+id,700); R('v1.25 Stories','an open post has no story form', !(await q.$('#storyForm')) && !(await q.$('#storyBox')));
+  await q.click('[data-status="reunited"]'); await q.waitForTimeout(800);
+  R('v1.25 Stories','after "We are reunited!" the owner is offered "Share your reunion story" with its own consent box (not ticked)', await q.isVisible('#storyForm') && (await q.textContent('#storyForm h3')).includes('Share your reunion story') && !(await q.isChecked('#storyOk')) && (await q.textContent('#storyConsentText')).includes('remove it at any time'));
+  const lbl=await q.evaluate(()=>[...document.querySelectorAll('#storyForm input, #storyForm textarea')].every(e=>e.closest('label'))); const tap=await q.evaluate(()=>{ const b=document.getElementById('storySend').getBoundingClientRect(); return b.height>=44; });
+  R('v1.25 Accessibility','story form fields all have labels; Publish button is at least 44 px tall', lbl && tap);
+  await q.fill('#storyBody','Yay'); await q.click('#storySend'); await q.waitForTimeout(200); R('v1.25 Stories','too short is refused with a message', (await q.textContent('#storyErr'))===S.en.storyErrShort);
+  await q.fill('#storyBody','He was hiding under a neighbour\'s car, home now!'); await q.click('#storySend'); await q.waitForTimeout(200);
+  R('v1.25 Stories','publishing needs the consent tick', (await q.textContent('#storyErr'))===S.en.storyErrConsent && !(await q.evaluate(()=>(JSON.parse(localStorage.getItem('lpf-demo-v1')).stories||[]).length)));
+  await q.check('#storyOk'); await q.fill('#storyBody','Back home! Thanks everyone, call 055 123 4567'); await q.click('#storySend'); await q.waitForTimeout(300);
+  R('v1.25 Stories','a phone number in the story is refused', (await q.textContent('#storyErr')).includes('phone number'));
+  await q.fill('#storyBody','Home again. Also kittens for sale, ask me'); await q.click('#storySend'); await q.waitForTimeout(300);
+  R('v1.25 Stories','selling words are refused', (await q.textContent('#storyErr'))===S.en.storyErrScreen);
+  await q.fill('#storyBody','He was hiding under a neighbour\'s car, home now!'); await q.check('#storyPhoto'); await q.click('#storySend'); await q.waitForTimeout(600);
+  const st=await q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')).stories||[]);
+  R('v1.25 Stories','the story is saved with the photo choice and the consent wording version, and shown on the post with "Remove my story"', st.length===1 && st[0].case_id===id && st[0].show_photo===true && st[0].consent_version===D.STORY_CONSENT && !!st[0].created_at && (await q.textContent('#storyText')).includes('hiding under') && await q.isVisible('#storyDel') && await q.isVisible('#storyMine'));
+  await go(q,'#home',900); R('v1.25 Home','Home shows "Reunion stories" with the story, pet name, photo and a link to the post', await q.isVisible('#storiesHome') && (await q.textContent('#storiesHome')).includes('hiding under') && (await q.textContent('#storiesHome')).includes('Story Cat') && !!(await q.$('#storiesHome .story-card img')) && (await q.getAttribute('#storiesHome .story-card a','href'))==='#case-'+id);
+  // a visitor on another browser (same data, not signed in) sees the story but cannot remove it
+  const dump=await q.evaluate(()=>localStorage.getItem('lpf-demo-v1')); const v=await newPage(); await fresh(v); await v.evaluate(d=>{ localStorage.setItem('lpf-demo-v1',d); localStorage.removeItem('lpf-demo-user'); },dump); await v.reload(); await v.waitForTimeout(500);
+  await go(v,'#home',800); const vh=await v.isVisible('#storiesHome'); await go(v,'#case-'+id,800);
+  R('v1.25 Stories','a visitor sees the story on Home and on the post, with no form and no remove button', vh && (await v.textContent('#storyPanel')).includes('hiding under') && !(await v.$('#storyDel')) && !(await v.$('#storyForm')));
+  for(const l of ['ar']){ await v.evaluate(l=>localStorage.setItem('lpf-lang',l),l); await v.setViewportSize({width:360,height:780}); await v.reload(); await v.waitForTimeout(400); await go(v,'#home',800); }
+  R('v1.25 Home','Arabic at 360 px: "قصص العودة" heading, story text set to auto direction, no sideways scroll', (await v.textContent('#storiesTitle'))===S.ar.storyTitle && (await v.getAttribute('#storiesHome blockquote','dir'))==='auto' && !(await v.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)));
+  await v.context().close();
+  // reopening takes it off the site; marking reunited again shows it again
+  await go(q,'#case-'+id,700); await q.click('[data-status="open"]'); await q.waitForTimeout(600); await go(q,'#home',800);
+  R('v1.25 Stories','reopening the post takes its story off Home', !(await q.$('#storiesHome')));
+  await go(q,'#case-'+id,700); await q.click('[data-status="reunited"]'); await q.waitForTimeout(800);
+  R('v1.25 Stories','marking it reunited again shows the saved story (no second form)', (await q.textContent('#storyText')).includes('hiding under') && !(await q.$('#storyForm')));
+  await q.click('#storyDel'); await q.waitForTimeout(600);
+  R('v1.25 Stories','"Remove my story" deletes it and offers the form again', !(await q.evaluate(()=>(JSON.parse(localStorage.getItem('lpf-demo-v1')).stories||[]).length)) && await q.isVisible('#storyForm'));
+  await q.fill('#storyBody','Found safe after two days, thank you all!'); await q.check('#storyOk'); await q.click('#storySend'); await q.waitForTimeout(600);
+  await q.click('#delBtn'); await q.click('#delBtn'); await q.waitForTimeout(700);
+  R('v1.25 Stories','deleting the post deletes its story', !(await q.evaluate(()=>(JSON.parse(localStorage.getItem('lpf-demo-v1')).stories||[]).length)));
+  R('v1.25 Stories','no page errors', q._errs.length===0, q._errs.join(';'));
+  await q.context().close();
 }
 
 // ---------- 14. AI fallback for a fresh visitor ----------
