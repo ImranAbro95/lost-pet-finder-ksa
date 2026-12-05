@@ -537,3 +537,10 @@ select t_no('admin dashboard: a normal signed-in person is refused', $q$select p
 select t_no('admin dashboard: a normal signed-in person cannot read anyone''s activity', $q$select public.admin_activity(null, 10)$q$, 'not_allowed');
 reset role; select set_config('request.jwt.claim.sub','',false);
 select t_true('admin dashboard: visitors cannot call it at all', $q$select not has_function_privilege('anon','public.admin_users()','execute') and not has_function_privilege('anon','public.admin_overview()','execute') and not has_function_privilege('anon','public.admin_activity(uuid,integer)','execute')$q$);
+-- v1.24: UAE and Pakistan
+reset role; select set_config('request.jwt.claim.sub','',false);
+select t_true('v1.24 phone filter blocks UAE and Pakistani numbers (11 cases)', $q$select bool_and(public.has_phone(x)) from unnest(array['call 0501234567','+971 50 123 4567','971501234567','0300 1234567','+92 300 1234567','923001234567','3001234567','04 123 4567','042 3576 1234','zero three zero zero one two three four five six seven','00971501234567']) x$q$);
+select t_true('v1.24 phone filter still allows dates, rewards in AED and PKR, microchips and street numbers (7 cases)', $q$select not bool_or(public.has_phone(x)) from unnest(array['Lost on 12/05/2026 at 10:30','reward 5000 PKR','reward 1000 AED','microchip 985112345678901','age 3 years','found near street 30','flat 304']) x$q$);
+select t_true('v1.24 screening: AED, dirham, PKR, rupees, JazzCash, Easypaisa are held as payment (6 cases)', $q$select public.screen_text('send 500 aed for delivery') = 'payment' and public.screen_text('pay via jazzcash') = 'payment' and public.screen_text('easypaisa only') = 'payment'
+  and public.screen_more('rehoming fee 2000 rupees') = 'payment' and public.screen_more('1000 درهم') = 'payment' and public.screen_more('only 3000 pkr') = 'payment'$q$);
+select t_true('v1.24 screening leaves free text alone in all three countries', $q$select public.screen_more('free to good home in Dubai') is null and public.screen_more('Lahore, friendly cat, vaccinated') is null and public.screen_text('reward 500 SAR') is null$q$);

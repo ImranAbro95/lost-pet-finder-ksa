@@ -1031,7 +1031,8 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const bad=[...money.filter(x=>g.screenMore(x)!=='payment'),...wild.filter(x=>g.screenMore(x)!=='wild'),...fine.filter(x=>g.screenMore(x))];
   R('v1.18 Screening','money / payment / deposit / shipping / delivery / courier / rehoming fee / insurance (12) and wild animals (10) are held, EN + AR; normal free text (6) is not', !bad.length, bad.join(' | '));
   const sql=src('repo/supabase/schema.sql'); const md=path.join(ROOT,'repo','supabase','migrations'); const mf=fs.readdirSync(md).find(f=>f==='20261206120000_v1_18_care_adoption_vets.sql'); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):'';
-  R('v1.18 Database','the database uses exactly the same screening patterns and "no fee" exception (schema.sql screen_more)', g.MORE_RULES.every(([r,p])=>mig.includes(`['${r}', '${p}']`)) && mig.includes(g.MORE_FREE));
+  /* screening patterns: the newest migration that defines screen_more (v1.24 adds AED / PKR) */ const mfNew=fs.readdirSync(md).filter(f=>f.endsWith('.sql')&&fs.readFileSync(path.join(md,f),'utf8').includes('function public.screen_more(')).sort((x,y)=>x.slice(15).localeCompare(y.slice(15))).at(-1); const migNew=fs.readFileSync(path.join(md,mfNew),'utf8');
+  R('v1.18 Database','the database uses exactly the same screening patterns and "no fee" exception (schema.sql screen_more)', g.MORE_RULES.every(([r,p])=>migNew.includes(`['${r}', '${p}']`)) && migNew.includes(g.MORE_FREE), mfNew);
   R('Database','v1.18 migration exists, has no DROP and matches schema.sql section 19', !!mig && !/\bdrop\b/i.test(mig.replace(/--.*$/gm,'')) && sql.includes(mig.split('\n').slice(2).join('\n').trim()), mf||'missing');
   R('v1.18 Database','new tables with row-level security and guard triggers; limits, holds, one rating per person, exact place only in the two-person chat', ['care_requests','care_offers','adoption_listings','adoption_applications','pair_messages','vet_places','vet_ratings','item_reports'].every(tb=>mig.includes(`alter table public.${tb} enable row level security`))
     && /rate_limit: care requests/.test(mig) && /rate_limit: care offers/.test(mig) && /rate_limit: adoption listings/.test(mig) && /rate_limit: adoption applications/.test(mig) && /unique \(place_id, user_id\)/.test(mig) && /public\.screen_more/.test(mig) && /photo_reused := true/.test(mig) && /may_pair_message/.test(mig) && !/care_requests \([^;]*\b(address|lat)\b/.test(mig.match(/create table if not exists public\.care_requests \([\s\S]*?\n\);/)[0]));
@@ -1072,6 +1073,69 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
     const r1=ratio(c.fg,c.bg), r2=ratio(c.muted,c.bg);
     R('Redesign contrast',`${scheme}: body text ${r1.toFixed(1)}:1 and muted text ${r2.toFixed(1)}:1 on the page background (≥ 4.5)`, r1>=4.5 && r2>=4.5, JSON.stringify(c));
     await d.context().close(); }
+}
+
+// ---------- 13c. v1.24: UAE and Pakistan; "KSA" dropped from the name ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const I=await import('file://'+path.join(ROOT,'i18n.js')); const g=await import('file://'+path.join(ROOT,'guard.js'));
+  const ids=I.CITIES.map(c=>c.id);
+  R('v1.24 Countries','three countries (Saudi Arabia, UAE, Pakistan); every city has a country, EN + AR names and a map point; ids are unique', I.COUNTRIES.map(c=>c.id).join()==='sa,ae,pk' && I.CITIES.every(c=>['sa','ae','pk'].includes(c.country)&&c.en&&c.ar&&isFinite(c.lat)&&isFinite(c.lng)) && new Set(ids).size===ids.length);
+  R('v1.24 Countries','UAE has its 7 emirates plus Al Ain; Pakistan has Karachi, Lahore, Islamabad, Rawalpindi, Faisalabad, Multan, Peshawar, Quetta', ['dubai','abudhabi','sharjah','ajman','rak','fujairah','uaq','alain'].every(i=>I.countryOf(i)==='ae') && ['karachi','lahore','islamabad','rawalpindi','faisalabad','multan','peshawar','quetta'].every(i=>I.countryOf(i)==='pk') && I.countryOf('riyadh')==='sa' && I.countryOf('unknown')==='sa');
+  // country guessed from the device time zone (no location, no IP)
+  for(const [tz,want] of [['Asia/Dubai','ae'],['Asia/Karachi','pk'],['Asia/Riyadh','sa'],['Europe/London','sa']]){ const q=await newPage({timezoneId:tz}); await fresh(q);
+    R('v1.24 Country picker',`time zone ${tz} starts on ${want}`, (await q.inputValue('#countryHome'))===want); await q.context().close(); }
+  const q=await newPage({timezoneId:'Asia/Karachi'}); let nom=[]; q.on('request',r=>{ if(r.url().includes('nominatim')) nom.push(r.url()); }); await fresh(q);
+  R('v1.24 Country picker','Home shows the picker with a label; Pakistan has none of the Riyadh example posts', !!(await q.$('label.country-pick select#countryHome')) && (await q.$$('#app .grid .card')).length===0);
+  await go(q,'#browse-lost',500); const pkCities=await q.$$eval('#fCity option',o=>o.map(x=>x.value).filter(Boolean));
+  R('v1.24 Lists','Pakistan: the city filter lists only Pakistani cities, and the Riyadh examples are not shown', pkCities.length===12 && pkCities.every(c=>['karachi','lahore','islamabad','rawalpindi','faisalabad','multan','peshawar','quetta','hyderabad-pk','sialkot','gujranwala','other-pk'].includes(c)) && (await q.$$('#results .card')).length===0, pkCities.join());
+  await q.selectOption('#countryBrowse','ae'); await q.waitForTimeout(600);
+  R('v1.24 Lists','changing the country on a list switches it to UAE cities and is remembered', (await q.$$eval('#fCity option',o=>o.map(x=>x.value).filter(Boolean))).includes('dubai') && (await q.evaluate(()=>localStorage.getItem('lpf-country')))==='ae');
+  await q.selectOption('#countryBrowse','pk'); await q.waitForTimeout(500);
+  await signin(q); await go(q,'#report-lost',400);
+  const rc=await q.$$eval('#city option',o=>o.map(x=>x.value)); R('v1.24 Report form','Pakistan: city choices are Pakistani, Karachi first', rc[0]==='karachi' && rc.every(c=>I.countryOf(c)==='pk'), rc.join());
+  await q.setInputFiles('#photos','c2.jpg'); await q.click('#nextBtn'); await q.waitForTimeout(150); await q.click('label.chip:has-text("cream / beige")'); await q.click('#nextBtn'); await q.waitForTimeout(150);
+  await q.fill('#addrQ','Gulberg'); await q.click('#addrGo'); await q.waitForTimeout(1500);
+  R('v1.24 Address','address search is limited to the chosen country (countrycodes=pk)', nom.length>0 && nom.every(u=>u.includes('countrycodes=pk')), nom.join(' '));
+  await q.selectOption('#city','lahore'); await q.fill('#district','Gulberg'); await q.click('#nextBtn'); await q.waitForTimeout(150);
+  await q.fill('#public_whatsapp','0300 1234567'); await q.check('#waOk'); await q.check('#consent'); await q.click('#nextBtn'); await q.waitForTimeout(2200);
+  const pkId=(await H(q)).slice(6);
+  const sites=await q.$$eval('#otherSites a',a=>a.map(x=>x.dataset.site));
+  R('v1.24 Other sites','a Pakistani post offers OLX Pakistan and not Haraj', sites.includes('olx') && !sites.includes('haraj') && !sites.includes('expatriates'), sites.join());
+  const mlinks=await q.$$eval('#matches a[href^="#case-"]',a=>a.map(x=>x.getAttribute('href')));
+  R('v1.24 Matching','a Pakistani lost cat is never matched with the Saudi example posts', !mlinks.some(h=>/#case-ex/.test(h)), mlinks.join());
+  await q.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.find(c=>c.id===id).owner_id='someone-else'; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },pkId); await q.reload(); await q.waitForTimeout(300); await go(q,'#case-'+pkId,700);
+  const wa=await q.$$eval('a[href*="wa.me/"]',a=>a.map(x=>x.href).join(' '));
+  R('v1.24 WhatsApp','seen by someone else, a Pakistani number 0300… becomes wa.me/92300…', wa.includes('wa.me/923001234567'), wa);
+  await go(q,'#browse-lost',500); const inPk=(await q.$$eval('#results .card',c=>c.length));
+  await q.selectOption('#countryBrowse','sa'); await q.waitForTimeout(600); const inSa=await q.$$eval('#results a[href]',a=>a.map(x=>x.getAttribute('href')));
+  R('v1.24 Lists','the Lahore post is listed under Pakistan and not under Saudi Arabia', inPk===1 && !inSa.some(h=>h.includes(pkId)), inPk+' '+inSa.length);
+  // legal pages follow the country
+  const legal={}; for(const c of ['sa','ae','pk']){ await q.evaluate(c=>localStorage.setItem('lpf-country',c),c); await q.reload(); await q.waitForTimeout(300); await go(q,'#privacy',500); legal[c]=await q.textContent('#app'); await go(q,'#terms',400); legal[c]+=' || '+await q.textContent('#app'); }
+  R('v1.24 Legal','privacy and terms follow the country: SDAIA + Saudi law / UAE Data Office + Decree-Law 45 of 2021 / Pakistan PECA 2016, each saying which version it is', /SDAIA/.test(legal.sa) && /laws of Saudi Arabia/.test(legal.sa) && /UAE Data Office/.test(legal.ae) && /No\. 45 of 2021/.test(legal.ae) && !/SDAIA/.test(legal.ae) && /laws of the United Arab Emirates/.test(legal.ae) && /Electronic Crimes Act 2016/.test(legal.pk) && !/SDAIA/.test(legal.pk) && /laws of Pakistan/.test(legal.pk) && ['sa','ae','pk'].every(c=>/This is the version for/.test(legal[c])));
+  R('v1.24 Legal','the notice says the country is guessed from the time zone inside the browser, never from location or IP', /guessed from your device's time zone/.test(legal.pk) && /do not use your location or IP address/.test(legal.pk));
+  // emergency and vets
+  await go(q,'#emergency',600); R('v1.24 Emergency','the Saudi ministry line (939) is shown only in Saudi Arabia', !(await q.$('#mewaBox')));
+  await q.evaluate(()=>localStorage.setItem('lpf-country','ae')); await q.reload(); await q.waitForTimeout(300); await go(q,'#vets',800);
+  const vc=await q.$$eval('#vetsCity option',o=>o.map(x=>x.value)); const gm=await q.getAttribute('#gmapsNear','href');
+  R('v1.24 Vets','UAE: the vets page offers UAE cities and searches Google Maps in the UAE', vc[0]==='dubai' && vc.every(c=>I.countryOf(c)==='ae') && decodeURIComponent(gm).includes('Dubai United Arab Emirates'), vc.join()+' '+gm);
+  await q.evaluate(()=>localStorage.setItem('lpf-country','sa')); await q.reload(); await q.waitForTimeout(300); await go(q,'#emergency',600);
+  R('v1.24 Emergency','Saudi Arabia still shows the ministry line', !!(await q.$('#mewaBox')));
+  // 360 px: picker visible, no sideways scroll, header site name not cut (EN + AR)
+  await q.setViewportSize({width:360,height:780}); const bad=[];
+  for(const l of ['en','ar']){ await q.evaluate(l=>localStorage.setItem('lpf-lang',l),l); await q.reload(); await q.waitForTimeout(400);
+    for(const r of ['#home','#browse-found']){ await go(q,r,450); const m=await q.evaluate(()=>({sw:document.documentElement.scrollWidth>innerWidth+1, pick:(()=>{const e=document.querySelector('.country-pick select'); if(!e) return 0; const b=e.getBoundingClientRect(); return b.height>=44 && b.width>0})(), cut:(()=>{const e=document.getElementById('brandShort'); return e && e.scrollWidth>e.clientWidth+1})()})); if(m.sw||!m.pick||m.cut) bad.push(l+r+JSON.stringify(m)); } }
+  R('v1.24 Layout','360 px EN + AR: country picker visible (44 px tall) on Home and lists, no sideways scroll, site name not cut', !bad.length, bad.join(' '));
+  await q.context().close();
+  // filters (app and database are checked separately in tests/sql)
+  const yes=['call 0501234567','+971 50 123 4567','971501234567','0300 1234567','+92 300 1234567','923001234567','3001234567','04 123 4567','042 3576 1234','zero three zero zero one two three four five six seven','00971501234567'];
+  const no=['Lost on 12/05/2026 at 10:30','reward 5000 PKR','reward 1000 AED','microchip 985112345678901','age 3 years','found near street 30','flat 304'];
+  R('v1.24 Phone filter','UAE and Pakistani numbers are refused (11 forms); dates, AED / PKR rewards, microchips and street numbers are not (7)', yes.every(g.hasPhone) && !no.some(g.hasPhone), [...yes.filter(x=>!g.hasPhone(x)),...no.filter(g.hasPhone)].join(' | '));
+  R('v1.24 Screening','AED, dirham, PKR, rupees, JazzCash and Easypaisa are held as payment; "reward 500 SAR" on a post is still fine', g.screenText('send 500 aed for delivery')==='payment' && g.screenText('pay via jazzcash')==='payment' && g.screenText('easypaisa only')==='payment' && g.screenMore('rehoming fee 2000 rupees')==='payment' && g.screenMore('1000 درهم')==='payment' && g.screenText('reward 500 SAR')===null);
+  const sql=src('repo/supabase/schema.sql'), mig=src('repo/supabase/migrations/20261205150000_v1_24_uae_pakistan.sql');
+  R('v1.24 Database','migration v1_24 has the same phone pattern and payment words as guard.js, schema.sql ends with it, and it has no DROP or DELETE', mig.includes("(^|\\D)((\\+|00)?(966|971)|0)?5\\d{8}(\\D|$)|(^|\\D)((\\+|00)?92|0)?3[0-4]\\d{8}(\\D|$)") && g.MORE_RULES.every(([r,p])=>mig.includes(`['${r}', '${p}']`)) && /jazz \?cash\|easy \?paisa\|sadapay\|nayapay/.test(mig) && sql.trimEnd().endsWith(mig.trimEnd()) && !/\b(drop|delete)\b/i.test(mig.replace(/^\s*--.*$/mg,'')));
+  // name
+  const man=JSON.parse(src('manifest.webmanifest')); const idx=src('repo/index.html'), demo=src('index.html'), fn=src('repo/functions/p/[id].js');
+  R('v1.24 Name','"KSA" is gone from the app name, page titles, link previews, manifest and help (EN); the Arabic name is unchanged', I.STRINGS.en.appName==='Lost Pet Finder' && I.STRINGS.en.appShort==='Pet Finder' && I.STRINGS.ar.appName==='مفقودات الحيوانات الأليفة' && !/KSA/.test(idx+demo+fn+man.name+src('help.js')+src('legal.js')) && /UAE/.test(man.description));
+  const png=fs.readFileSync(path.join(ROOT,'og.png')); R('v1.24 Name','link preview image is still 1200 x 630', png.readUInt32BE(16)===1200 && png.readUInt32BE(20)===630);
 }
 
 // ---------- 14. AI fallback for a fresh visitor ----------

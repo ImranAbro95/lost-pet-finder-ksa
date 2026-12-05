@@ -1,15 +1,67 @@
-// Privacy notice and terms (Arabic + English), written for the Saudi Personal Data Protection Law (PDPL).
+// Privacy notice and terms (Arabic + English). v1.24 (owner decision 2026-12-05): the country-specific parts follow the visitor's
+// chosen country: Saudi Arabia (PDPL, SDAIA), the UAE (Federal Decree-Law No. 45 of 2021, UAE Data Office) or Pakistan (no general
+// data protection law in force yet; PECA 2016). Information, not legal advice: the UAE and Pakistan wording waits for lawyer review.
 // Change NOTICE_VERSION whenever the meaning changes: signed-in users are then asked to accept again.
-export const NOTICE_VERSION = "2026-12-07";
+import { getCountry } from "./i18n.js";
+export const NOTICE_VERSION = "2026-12-08";
+
+// The parts of the notice and terms that differ by country.
+const LAW = {
+  sa: {
+    en: { intro: "Written in plain language under Saudi Arabia's Personal Data Protection Law (PDPL).",
+      transferH: "Transfers outside Saudi Arabia",
+      transfer: r => `Data is stored on Supabase servers in ${r}, which is outside the Kingdom. We transfer only the minimum needed to provide the service to you, with the safeguards required by the Saudi regulation on transferring personal data outside the Kingdom.`,
+      complain: "You may also complain to the Saudi Data and AI Authority (SDAIA).",
+      breach: "If a breach could harm you, we will notify SDAIA within 72 hours of becoming aware of it, and tell you without undue delay.",
+      law: "These terms are governed by the laws of Saudi Arabia." },
+    ar: { intro: "نكتب هذه السياسة بلغة بسيطة وفق نظام حماية البيانات الشخصية في المملكة العربية السعودية.",
+      transferH: "النقل خارج المملكة",
+      transfer: r => `تُحفظ البيانات على خوادم Supabase في ${r}، أي خارج المملكة. ننقل فقط الحد الأدنى اللازم لتقديم الخدمة لك، ونعتمد الضمانات التي تتطلبها لائحة نقل البيانات الشخصية خارج المملكة.`,
+      complain: "ويحق لك تقديم شكوى إلى الهيئة السعودية للبيانات والذكاء الاصطناعي (سدايا).",
+      breach: "إذا حدث تسريب قد يضر بك فسنبلغ سدايا خلال 72 ساعة من علمنا به ونبلغك دون تأخير.",
+      law: "تخضع هذه الشروط لأنظمة المملكة العربية السعودية." } },
+  ae: {
+    en: { intro: "Written in plain language under the UAE Federal Decree-Law No. 45 of 2021 on the Protection of Personal Data (PDPL).",
+      transferH: "Transfers outside the UAE",
+      transfer: r => `Data is stored on Supabase servers in ${r}, which is outside the UAE. We transfer only the minimum needed to provide the service to you, on the basis of your consent and with the safeguards the UAE law requires for transfers abroad.`,
+      complain: "You may also complain to the UAE Data Office.",
+      breach: "If a breach could harm you, we will notify the UAE Data Office and tell you without undue delay.",
+      law: "These terms are governed by the laws of the United Arab Emirates." },
+    ar: { intro: "نكتب هذه السياسة بلغة بسيطة وفق المرسوم بقانون اتحادي رقم 45 لسنة 2021 بشأن حماية البيانات الشخصية في دولة الإمارات.",
+      transferH: "النقل خارج الإمارات",
+      transfer: r => `تُحفظ البيانات على خوادم Supabase في ${r}، أي خارج دولة الإمارات. ننقل فقط الحد الأدنى اللازم لتقديم الخدمة لك، بناءً على موافقتك ومع الضمانات التي يتطلبها القانون الإماراتي للنقل إلى الخارج.`,
+      complain: "ويحق لك تقديم شكوى إلى مكتب الإمارات للبيانات.",
+      breach: "إذا حدث تسريب قد يضر بك فسنبلغ مكتب الإمارات للبيانات ونبلغك دون تأخير.",
+      law: "تخضع هذه الشروط لقوانين دولة الإمارات العربية المتحدة." } },
+  pk: {
+    en: { intro: "Written in plain language. Pakistan does not yet have a general personal data protection law in force; we give you the same protections and rights as everyone else who uses the service, and the Prevention of Electronic Crimes Act 2016 applies.",
+      transferH: "Transfers outside Pakistan",
+      transfer: r => `Data is stored on Supabase servers in ${r}, which is outside Pakistan. We transfer only the minimum needed to provide the service to you, on the basis of your consent.`,
+      complain: "If you are not happy with our answer, you may also contact the relevant authorities in Pakistan.",
+      breach: "If a breach could harm you, we will tell you without undue delay.",
+      law: "These terms are governed by the laws of Pakistan." },
+    ar: { intro: "نكتب هذه السياسة بلغة بسيطة. لا يوجد في باكستان حتى الآن قانون عام نافذ لحماية البيانات الشخصية؛ ونمنحك الحماية والحقوق نفسها التي نمنحها لكل مستخدمي الخدمة، ويسري قانون منع الجرائم الإلكترونية لعام 2016.",
+      transferH: "النقل خارج باكستان",
+      transfer: r => `تُحفظ البيانات على خوادم Supabase في ${r}، أي خارج باكستان. ننقل فقط الحد الأدنى اللازم لتقديم الخدمة لك، بناءً على موافقتك.`,
+      complain: "وإذا لم يرضك ردنا فيمكنك أيضاً التواصل مع الجهات المختصة في باكستان.",
+      breach: "إذا حدث تسريب قد يضر بك فسنبلغك دون تأخير.",
+      law: "تخضع هذه الشروط لقوانين باكستان." } }
+};
+const COUNTRY_NAME = { sa: { en: "Saudi Arabia", ar: "السعودية" }, ae: { en: "the United Arab Emirates", ar: "الإمارات" }, pk: { en: "Pakistan", ar: "باكستان" } };
+const lawFor = (lang, country) => { const c = LAW[country] ? country : "sa"; return { c, ...LAW[c][lang === "ar" ? "ar" : "en"] }; };
+const whichVersion = (lang, c) => lang === "ar"
+  ? `<p class="muted" id="legalCountry">هذه نسخة ${COUNTRY_NAME[c].ar}. لعرض نسخة دولة أخرى غيّر الدولة أعلى الصفحة.</p>`
+  : `<p class="muted" id="legalCountry">This is the version for ${COUNTRY_NAME[c].en}. To see another country's version, change the country at the top of the page.</p>`;
 
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-export function privacyHtml(lang, cfg) {
+export function privacyHtml(lang, cfg, country = getCountry()) {
+  const X = lawFor(lang, country);
   const op = esc(cfg.operatorName || (lang === "ar" ? "[اسم المشغّل]" : "[operator name]"));
   const mail = esc(cfg.contactEmail || (lang === "ar" ? "[البريد الإلكتروني للتواصل]" : "[contact email]"));
   const region = esc(cfg.dataRegion || (lang === "ar" ? "[منطقة الخوادم]" : "[server region]"));
   if (lang === "ar") return `
-  <p class="muted">الإصدار ${NOTICE_VERSION}. نكتب هذه السياسة بلغة بسيطة وفق نظام حماية البيانات الشخصية في المملكة العربية السعودية.</p>
+  <p class="muted">الإصدار ${NOTICE_VERSION}. ${X.intro}</p>${whichVersion(lang, X.c)}
   <h2>من نحن</h2><p>يشغّل ${op} خدمة «مفقودات الحيوانات الأليفة»، وهي خدمة مجانية لمساعدة الناس على إيجاد حيواناتهم المفقودة. للتواصل بخصوص بياناتك: <bdi>${mail}</bdi>.</p>
   <h2>ما البيانات التي نجمعها ولماذا</h2>
   <table class="legal"><tr><th>البيانات</th><th>الغرض</th><th>إلزامية؟</th></tr>
@@ -28,7 +80,7 @@ export function privacyHtml(lang, cfg) {
   <tr><td>تقييمات العيادات والأماكن المقترحة</td><td>النجوم والتعليق (تظهر للعامة بدون بريدك)، وبيانات المكان الذي تقترحه (الاسم والنوع والحي وهاتف العيادة والساعات ونقطة الخريطة) ليراجعه المشرف</td><td>اختيارية</td></tr>
   <tr><td>البلاغات عن الرعاية والتبني والمحادثات والتقييمات</td><td>السبب والوقت والعنصر المُبلَّغ عنه، ليتحقق منه المشرفون</td><td>اختيارية</td></tr></table>
   <p>مساعد «المساعدة» يجيب من قائمة ثابتة داخل الموقع: أسئلتك تبقى على جهازك ولا تُحفظ ولا تُرسل إلى أي مكان، ولا تُستخدم أي خدمة ذكاء اصطناعي. وفي صفحة الأطباء يبقى موقعك («استخدم موقعي») في متصفحك ولا يُحفظ. وأزرار خرائط Google وOpenStreetMap روابط عادية تفتح تلك المواقع، وقائمة الأماكن من ملف ثابت في الموقع (بيانات OpenStreetMap) دون الاتصال بهم.</p>
-  <p>لا نستخدم ملفات تعريف للإعلانات أو التتبع، ولا نبيع بياناتك. نحفظ جلسة الدخول في متصفحك فقط.</p>
+  <p>لا نستخدم ملفات تعريف للإعلانات أو التتبع، ولا نبيع بياناتك. نحفظ جلسة الدخول في متصفحك فقط. ونخمّن دولتك من المنطقة الزمنية لجهازك داخل متصفحك، ونحفظ اختيارك في متصفحك فقط: لا نستخدم موقعك أو عنوان IP لذلك.</p>
   <h2>الأساس النظامي</h2><p>نعالج بياناتك بناءً على موافقتك: عند إنشاء الحساب، وعند نشر كل منشور، وبموافقة منفصلة لإظهار رقم واتساب. يمكنك سحب موافقتك في أي وقت من «حسابي».</p>
   <h2>من يرى البيانات أو يعالجها</h2>
   <ul><li><b>العامة:</b> محتوى منشوراتك فقط (بدون بريدك).</li>
@@ -37,17 +89,17 @@ export function privacyHtml(lang, cfg) {
   <li><b>المشرفون:</b> يطّلعون على المنشورات والرسائل المبلّغ عنها فقط للتحقق من البلاغ، وعلى المنشورات التي أوقفها الموقع للمراجعة، وعلى المشاهدات عند الحاجة للتحقق من إساءة الاستخدام.</li>
   <li><b>صاحب منشور الفقدان:</b> يرى المشاهدات التي تُرسل عن منشوره (المنطقة والوقت والملاحظة ونقطة الخريطة)، ولا يرى بريد المرسل.</li>
   <li><b>الرعاية والتبني:</b> يرى صاحب الطلب أو الإعلان العروض والطلبات المرسلة إليه؛ والمحادثة الخاصة لا يراها إلا الطرفان، ويرى المشرفون رسالة المحادثة فقط إذا أبلغ عنها من استلمها. والعناصر التي تذكر المال أو حيواناً برياً تنتظر المشرف.</li></ul>
-  <h2>النقل خارج المملكة</h2><p>تُحفظ البيانات على خوادم Supabase في ${region}، أي خارج المملكة. ننقل فقط الحد الأدنى اللازم لتقديم الخدمة لك، ونعتمد الضمانات التي تتطلبها لائحة نقل البيانات الشخصية خارج المملكة.</p>
+  <h2>${X.transferH}</h2><p>${X.transfer(region)}</p>
   <h2>مدة الاحتفاظ</h2><ul><li>تُغلق المنشورات المفتوحة تلقائياً بعد 120 يوماً.</li><li>تُحذف المنشورات المغلقة أو التي عاد أصحابها أو التي أخفاها المشرفون بعد 365 يوماً من تاريخ نشرها، وتُحذف الرسائل والبلاغات بعد 365 يوماً من إرسالها، ويُحذف سجل المنشورات التي أخفاها المشرفون بعد 365 يوماً.</li><li>تُحذف المشاهدات مع منشورها، أو بعد 365 يوماً من إرسالها، أو عند حذف حساب مرسلها. ويمكن لمرسلها حذفها في أي وقت، ولصاحب المنشور إخفاؤها.</li><li>تُغلق طلبات الرعاية تلقائياً بعد تاريخ انتهائها، وإعلانات التبني بعد 120 يوماً. وتُحذف طلبات الرعاية وإعلانات التبني المغلقة أو المكتملة أو المخفية مع عروضها وطلباتها ومحادثاتها بعد 365 يوماً من إغلاقها، وتُحذف رسائل المحادثات والبلاغات بعد 365 يوماً من إرسالها، والأماكن المقترحة المرفوضة بعد 365 يوماً من مراجعتها. ويبقى تقييمك حتى تغيّره أو تحذفه أو تحذف حسابك.</li><li>تُستبدل عدّادات الحد اليومي كل يوم وتُحذف مع حسابك.</li><li>يمكنك حذف أي منشور أو حسابك كاملاً في أي وقت.</li><li>يبقى حسابك حتى تحذفه أنت، ولا يُحذف تلقائياً إذا لم تستخدمه.</li><li>يُحتفظ بسجل إجراءات الخصوصية 5 سنوات دون بيانات أخرى، لإثبات الالتزام.</li></ul>
   <h2>حقوقك</h2><ul><li>أن تُبلَّغ بكيفية استخدام بياناتك (هذه الصفحة).</li><li>الاطلاع والحصول على نسخة: «تنزيل بياناتي» في صفحة «حسابي» (منشوراتك ورسائلك وموافقاتك وبلاغاتك ومشاهداتك وبصمات صورك، وطلبات الرعاية وعروضك وإعلانات التبني وطلباتك والمحادثات والتقييمات والأماكن التي اقترحتها).</li><li>التصحيح: عدّل منشوراتك في أي وقت.</li><li>الإتلاف: احذف منشوراتك أو حسابك.</li><li>سحب الموافقة في أي وقت.</li></ul>
-  <p>يمكنك أيضاً مراسلتنا على <bdi>${mail}</bdi>، ونرد خلال 30 يوماً. ويحق لك تقديم شكوى إلى الهيئة السعودية للبيانات والذكاء الاصطناعي (سدايا).</p>
-  <h2>الأمان والتسريبات</h2><p>نستخدم اتصالات مشفّرة وقواعد صلاحيات في قاعدة البيانات وصلاحيات إشراف محدودة. إذا حدث تسريب قد يضر بك فسنبلغ سدايا خلال 72 ساعة من علمنا به ونبلغك دون تأخير.</p>
+  <p>يمكنك أيضاً مراسلتنا على <bdi>${mail}</bdi>، ونرد خلال 30 يوماً. ${X.complain}</p>
+  <h2>الأمان والتسريبات</h2><p>نستخدم اتصالات مشفّرة وقواعد صلاحيات في قاعدة البيانات وصلاحيات إشراف محدودة. ${X.breach}</p>
   <h2>العمر</h2><p>الخدمة لمن هم في عمر 18 سنة فأكثر. إذا كان عمرك أقل من 18 فاطلب من أحد والديك النشر عنك.</p>
   <h2>نصيحة للصور</h2><p>صوّر الحيوان فقط. تجنب ظهور وجوه الناس وأرقام المنازل ولوحات السيارات.</p>
   <h2>التغييرات</h2><p>إذا غيّرنا هذه السياسة تغييراً مهماً فسنعرض الإصدار الجديد ونطلب موافقتك مرة أخرى.</p>`;
   return `
-  <p class="muted">Version ${NOTICE_VERSION}. Written in plain language under Saudi Arabia's Personal Data Protection Law (PDPL).</p>
-  <h2>Who we are</h2><p>Lost Pet Finder KSA is a free service run by ${op} to help people find lost pets. For anything about your data: <bdi>${mail}</bdi>.</p>
+  <p class="muted">Version ${NOTICE_VERSION}. ${X.intro}</p>${whichVersion(lang, X.c)}
+  <h2>Who we are</h2><p>Lost Pet Finder is a free service run by ${op} to help people find lost pets. For anything about your data: <bdi>${mail}</bdi>.</p>
   <h2>What we collect and why</h2>
   <table class="legal"><tr><th>Data</th><th>Why</th><th>Required?</th></tr>
   <tr><td>Your Google email and account ID</td><td>To sign you in and protect posts from misuse</td><td>Only to post or send messages</td></tr>
@@ -65,7 +117,7 @@ export function privacyHtml(lang, cfg) {
   <tr><td>Vet ratings and suggested places</td><td>Your stars and comment (public, never with your email) and the details of a place you suggest (name, type, district, clinic phone, hours, map point) for a moderator to check</td><td>Optional</td></tr>
   <tr><td>Reports about care, adoption, chats and ratings</td><td>The reason, the time and the item you report, so moderators can check it</td><td>Optional</td></tr></table>
   <p>The Help chat answers from a fixed list inside the site: your questions stay on your device and are not saved or sent anywhere, and no AI service is used. On the vets page your location ("Use my location") stays in your browser and is not saved. The Google Maps and OpenStreetMap buttons are plain links that open those sites; the list of places comes from a fixed file on this site (OpenStreetMap data) without contacting them.</p>
-  <p>We use no advertising or tracking cookies and never sell your data. Your sign-in session is kept only in your browser.</p>
+  <p>We use no advertising or tracking cookies and never sell your data. Your sign-in session is kept only in your browser. Your country is guessed from your device's time zone, inside your browser, and your choice is kept only in your browser: we do not use your location or IP address for it.</p>
   <h2>Legal basis</h2><p>We process your data with your consent: when you create your account, each time you publish a post, and separately if you choose to show a WhatsApp number. You can withdraw consent at any time in My account.</p>
   <h2>Who sees or handles it</h2>
   <ul><li><b>The public:</b> only the content of your posts (never your email).</li>
@@ -74,17 +126,18 @@ export function privacyHtml(lang, cfg) {
   <li><b>Moderators:</b> see reported posts and messages only to check a report, posts the site held for review, and sightings when they need to check for misuse.</li>
   <li><b>The owner of a lost post:</b> sees the sightings sent about that post (area, time, note and map point), never the sender's email.</li>
   <li><b>Pet care and adoption:</b> the owner of a request or listing sees the offers or applications sent to it; a private chat is seen only by its two people, and moderators see a chat message only if the person who received it reports it. Items that mention money or a wild animal wait for a moderator.</li></ul>
-  <h2>Transfers outside Saudi Arabia</h2><p>Data is stored on Supabase servers in ${region}, which is outside the Kingdom. We transfer only the minimum needed to provide the service to you, with the safeguards required by the Saudi regulation on transferring personal data outside the Kingdom.</p>
+  <h2>${X.transferH}</h2><p>${X.transfer(region)}</p>
   <h2>How long we keep it</h2><ul><li>Open posts close automatically after 120 days.</li><li>Closed, reunited and moderator-hidden posts are deleted 365 days after they were posted; messages and reports 365 days after they were sent; the log of posts hidden by moderators after 365 days.</li><li>Sightings are deleted with their post, 365 days after they were sent, or when the sender's account is deleted. The sender can delete them at any time; the post's owner can hide them.</li><li>Care requests close automatically after their end date, adoption listings after 120 days. Closed, done, adopted and hidden care requests and adoption listings are deleted 365 days after closing, with their offers, applications and chats; chat messages and reports 365 days after they were sent; rejected place suggestions 365 days after review. Your rating stays until you change or delete it, or delete your account.</li><li>Daily limit counters are replaced every day and deleted with your account.</li><li>You can delete any post, or your whole account, at any time.</li><li>Your account is kept until you delete it; it is not deleted automatically if you stop using it.</li><li>A log of privacy actions is kept for 5 years, with no other data, to prove compliance.</li></ul>
   <h2>Your rights</h2><ul><li>To be told how your data is used (this page).</li><li>To see your data and get a copy: "Download my data" in My account (your posts, messages, consents, reports, sightings and photo fingerprints, plus your care requests and offers, adoption listings and applications, chats, ratings and suggested places).</li><li>To correct it: edit your posts at any time.</li><li>To have it destroyed: delete your posts or your account.</li><li>To withdraw consent at any time.</li></ul>
-  <p>You can also email <bdi>${mail}</bdi>; we reply within 30 days. You may also complain to the Saudi Data and AI Authority (SDAIA).</p>
-  <h2>Security and breaches</h2><p>We use encrypted connections, access rules in the database and limited moderator access. If a breach could harm you, we will notify SDAIA within 72 hours of becoming aware of it, and tell you without undue delay.</p>
+  <p>You can also email <bdi>${mail}</bdi>; we reply within 30 days. ${X.complain}</p>
+  <h2>Security and breaches</h2><p>We use encrypted connections, access rules in the database and limited moderator access. ${X.breach}</p>
   <h2>Age</h2><p>The service is for people aged 18 and over. If you are under 18, please ask a parent to post for you.</p>
   <h2>Photo tip</h2><p>Photograph only the pet. Avoid people's faces, house numbers and car plates.</p>
   <h2>Changes</h2><p>If we change this notice in an important way, we will show the new version and ask for your consent again.</p>`;
 }
 
-export function termsHtml(lang) {
+export function termsHtml(lang, country = getCountry()) {
+  const X = lawFor(lang, country);
   if (lang === "ar") return `
   <p class="muted">الإصدار ${NOTICE_VERSION}</p>
   <ul><li>الخدمة مجانية ومقدمة كما هي، ولا نضمن العثور على أي حيوان.</li>
@@ -100,7 +153,7 @@ export function termsHtml(lang) {
   <li>الموقع يربط الناس فقط: لا يتحقق من أحد ولا يؤمّن ولا يشرف على الرعاية أو التبني، وليس مسؤولاً عما يحدث بين المستخدمين. التقيا مع الحيوان في مكان آمن قبل أي تسليم، ولا تدفع شيئاً قبل مقابلة الحيوان شخصياً.</li>
   <li>حدود إضافية: 3 طلبات رعاية مفتوحة، و5 عروض مساعدة يومياً، و3 إعلانات تبنٍّ شهرياً (والمحذوفة تُحسب)، و5 طلبات تبنٍّ يومياً، و20 تقييماً و5 اقتراحات أماكن يومياً.</li>
   <li>التقييمات آراء المستخدمين ويجب أن تكون صادقة؛ لا نوصي بأي عيادة. النصائح الصحية معلومات عامة وليست تشخيصاً أو علاجاً: تواصل مع طبيب بيطري مرخّص.</li>
-  <li>تخضع هذه الشروط لأنظمة المملكة العربية السعودية.</li></ul>`;
+  <li>${X.law}</li></ul>${whichVersion(lang, X.c)}`;
   return `
   <p class="muted">Version ${NOTICE_VERSION}</p>
   <ul><li>The service is free and provided as it is; we cannot promise any pet will be found.</li>
@@ -116,5 +169,5 @@ export function termsHtml(lang) {
   <li>The site only connects people: it does not check, insure or supervise pet care or adoption and is not responsible for what happens between users. Meet, with the pet, in a safe place before any handover, and never pay anything before meeting the pet in person.</li>
   <li>More limits: 3 open care requests, 5 offers to help a day, 3 adoption listings a month (deleted ones count), 5 adoption applications a day, 20 ratings and 5 place suggestions a day.</li>
   <li>Ratings are users' opinions and must be honest; we don't endorse any clinic. Health tips are general information, not a diagnosis or treatment: contact a licensed vet.</li>
-  <li>These terms are governed by the laws of Saudi Arabia.</li></ul>`;
+  <li>${X.law}</li></ul>${whichVersion(lang, X.c)}`;
 }

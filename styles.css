@@ -92,6 +92,11 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .lang, .tsize { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--r-pill);
   padding: 0 12px; min-height: 44px; min-width: 44px; justify-content: center; font: inherit; font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
 .lang:hover, .tsize:hover { border-color: var(--brand); }
+/* v1.24 country picker (Saudi Arabia, UAE, Pakistan): at the top of Home and the lost / found lists */
+.country-pick { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--muted); margin: 0 0 12px; }
+.country-pick .ic { width: 18px; height: 18px; }
+.country-pick select { min-height: 44px; font: inherit; font-size: 16px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 14px; cursor: pointer; }
+.country-pick select:hover { border-color: var(--brand); }
 .demo-bar { background: var(--warn-soft); color: var(--warn); text-align: center; font-size: var(--fs-xs); padding: 6px 16px; line-height: 1.45; border-bottom: 1px solid color-mix(in srgb, var(--warn) 18%, transparent); }
 
 /* Buttons: one shape, colour by meaning (teal = do, coral = lost, green = found) */
