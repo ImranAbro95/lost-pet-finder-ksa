@@ -1080,21 +1080,33 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const ids=I.CITIES.map(c=>c.id);
   R('v1.24 Countries','three countries (Saudi Arabia, UAE, Pakistan); every city has a country, EN + AR names and a map point; ids are unique', I.COUNTRIES.map(c=>c.id).join()==='sa,ae,pk' && I.CITIES.every(c=>['sa','ae','pk'].includes(c.country)&&c.en&&c.ar&&isFinite(c.lat)&&isFinite(c.lng)) && new Set(ids).size===ids.length);
   R('v1.24 Countries','UAE has its 7 emirates plus Al Ain; Pakistan has Karachi, Lahore, Islamabad, Rawalpindi, Faisalabad, Multan, Peshawar, Quetta', ['dubai','abudhabi','sharjah','ajman','rak','fujairah','uaq','alain'].every(i=>I.countryOf(i)==='ae') && ['karachi','lahore','islamabad','rawalpindi','faisalabad','multan','peshawar','quetta'].every(i=>I.countryOf(i)==='pk') && I.countryOf('riyadh')==='sa' && I.countryOf('unknown')==='sa');
-  // country guessed from the device time zone (no location, no IP)
+  // country guessed from the device time zone (no location, no IP); v1.26: shown as a quiet line, changed in a small sheet
+  const pickCountry=async(q,id,where='#countryBrowse')=>{ await q.click(where+' [data-country-open]'); await q.waitForTimeout(150); await q.click(`#countrySheet [data-country-pick="${id}"]`); await q.waitForTimeout(600); };
   for(const [tz,want] of [['Asia/Dubai','ae'],['Asia/Karachi','pk'],['Asia/Riyadh','sa'],['Europe/London','sa']]){ const q=await newPage({timezoneId:tz}); await fresh(q);
-    R('v1.24 Country picker',`time zone ${tz} starts on ${want}`, (await q.inputValue('#countryHome'))===want); await q.context().close(); }
+    const name=I.COUNTRIES.find(c=>c.id===want).en;
+    R('v1.24 Country picker',`time zone ${tz} starts on ${want} without asking (Home says "Pets in ${name}")`, ((await q.textContent('#countryHome'))||'').includes('Pets in '+name) && !(await q.$('#app select[data-country]'))); await q.context().close(); }
   const q=await newPage({timezoneId:'Asia/Karachi'}); let nom=[]; q.on('request',r=>{ if(r.url().includes('nominatim')) nom.push(r.url()); }); await fresh(q);
-  R('v1.24 Country picker','Home shows the picker with a label; Pakistan has none of the Riyadh example posts', !!(await q.$('label.country-pick select#countryHome')) && (await q.$$('#app .grid .card')).length===0);
+  R('v1.26 Country','Home asks nothing: no country picker, just a quiet "Pets in Pakistan · Change" line; Pakistan has none of the Riyadh example posts', !(await q.$('#app select')) && !(await q.$('.country-pick')) && !!(await q.$('#countryHome button[data-country-open]')) && (await q.$$('#app .grid .card')).length===0);
+  R('v1.26 Country','the footer shows the country with a Change link on every page', ((await q.textContent('#countryFoot'))||'').includes('Pakistan') && !!(await q.$('#countryFoot [data-country-open]')));
+  await q.click('#countryHome [data-country-open]'); await q.waitForTimeout(200);
+  const sheet=await q.evaluate(()=>{ const d=document.getElementById('countrySheet'); return d && {open:d.open, opts:[...d.querySelectorAll('[data-country-pick]')].map(b=>({id:b.dataset.countryPick,p:b.getAttribute('aria-pressed'),h:b.getBoundingClientRect().height})), title:d.querySelector('h2').textContent}; });
+  R('v1.26 Country','"Change" opens a small sheet with Saudi Arabia, UAE and Pakistan (current one marked), each at least 44 px tall', sheet && sheet.open && sheet.opts.map(o=>o.id).join()==='sa,ae,pk' && sheet.opts.find(o=>o.id==='pk').p==='true' && sheet.opts.every(o=>o.h>=44) && sheet.title==='Choose your country', JSON.stringify(sheet));
+  await q.click('#countryCancel'); await q.waitForTimeout(200);
+  R('v1.26 Country','Cancel closes the sheet and keeps the country', !(await q.evaluate(()=>document.getElementById('countrySheet').open)) && ((await q.textContent('#countryHome'))||'').includes('Pakistan'));
   await go(q,'#browse-lost',500); const pkCities=await q.$$eval('#fCity option',o=>o.map(x=>x.value).filter(Boolean));
   R('v1.24 Lists','Pakistan: the city filter lists only Pakistani cities, and the Riyadh examples are not shown', pkCities.length===12 && pkCities.every(c=>['karachi','lahore','islamabad','rawalpindi','faisalabad','multan','peshawar','quetta','hyderabad-pk','sialkot','gujranwala','other-pk'].includes(c)) && (await q.$$('#results .card')).length===0, pkCities.join());
-  await q.selectOption('#countryBrowse','ae'); await q.waitForTimeout(600);
+  await pickCountry(q,'ae');
   R('v1.24 Lists','changing the country on a list switches it to UAE cities and is remembered', (await q.$$eval('#fCity option',o=>o.map(x=>x.value).filter(Boolean))).includes('dubai') && (await q.evaluate(()=>localStorage.getItem('lpf-country')))==='ae');
-  await q.selectOption('#countryBrowse','pk'); await q.waitForTimeout(500);
+  await pickCountry(q,'pk');
   await signin(q); await go(q,'#report-lost',400);
-  const rc=await q.$$eval('#city option',o=>o.map(x=>x.value)); R('v1.24 Report form','Pakistan: city choices are Pakistani, Karachi first', rc[0]==='karachi' && rc.every(c=>I.countryOf(c)==='pk'), rc.join());
+  const rc=await q.$$eval('#city option',o=>o.map(x=>x.value)); R('v1.24 Report form','Pakistan: city choices are Pakistani, Karachi first', rc[0]==='karachi' && rc.slice(0,-1).every(c=>I.countryOf(c)==='pk'), rc.join());
+  R('v1.26 Report form','the last city choice is "Different country…"', rc.at(-1)==='__country' && (await q.$eval('#city option:last-child',o=>o.textContent))==='Different country…');
   await q.setInputFiles('#photos','c2.jpg'); await q.click('#nextBtn'); await q.waitForTimeout(150); await q.click('label.chip:has-text("cream / beige")'); await q.click('#nextBtn'); await q.waitForTimeout(150);
   await q.fill('#addrQ','Gulberg'); await q.click('#addrGo'); await q.waitForTimeout(1500);
   R('v1.24 Address','address search is limited to the chosen country (countrycodes=pk)', nom.length>0 && nom.every(u=>u.includes('countrycodes=pk')), nom.join(' '));
+  await q.focus('#city'); await q.selectOption('#city','__country'); await q.waitForTimeout(250);
+  R('v1.26 Report form','choosing "Different country…" opens the country sheet and keeps the chosen city', await q.evaluate(()=>document.getElementById('countrySheet').open) && (await q.inputValue('#city'))==='karachi');
+  await q.click('#countryCancel'); await q.waitForTimeout(200);
   await q.selectOption('#city','lahore'); await q.fill('#district','Gulberg'); await q.click('#nextBtn'); await q.waitForTimeout(150);
   await q.fill('#public_whatsapp','0300 1234567'); await q.check('#waOk'); await q.check('#consent'); await q.click('#nextBtn'); await q.waitForTimeout(2200);
   const pkId=(await H(q)).slice(6);
@@ -1106,7 +1118,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const wa=await q.$$eval('a[href*="wa.me/"]',a=>a.map(x=>x.href).join(' '));
   R('v1.24 WhatsApp','seen by someone else, a Pakistani number 0300… becomes wa.me/92300…', wa.includes('wa.me/923001234567'), wa);
   await go(q,'#browse-lost',500); const inPk=(await q.$$eval('#results .card',c=>c.length));
-  await q.selectOption('#countryBrowse','sa'); await q.waitForTimeout(600); const inSa=await q.$$eval('#results a[href]',a=>a.map(x=>x.getAttribute('href')));
+  await pickCountry(q,'sa'); const inSa=await q.$$eval('#results a[href]',a=>a.map(x=>x.getAttribute('href')));
   R('v1.24 Lists','the Lahore post is listed under Pakistan and not under Saudi Arabia', inPk===1 && !inSa.some(h=>h.includes(pkId)), inPk+' '+inSa.length);
   // legal pages follow the country
   const legal={}; for(const c of ['sa','ae','pk']){ await q.evaluate(c=>localStorage.setItem('lpf-country',c),c); await q.reload(); await q.waitForTimeout(300); await go(q,'#privacy',500); legal[c]=await q.textContent('#app'); await go(q,'#terms',400); legal[c]+=' || '+await q.textContent('#app'); }
@@ -1122,8 +1134,8 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   // 360 px: picker visible, no sideways scroll, header site name not cut (EN + AR)
   await q.setViewportSize({width:360,height:780}); const bad=[];
   for(const l of ['en','ar']){ await q.evaluate(l=>localStorage.setItem('lpf-lang',l),l); await q.reload(); await q.waitForTimeout(400);
-    for(const r of ['#home','#browse-found']){ await go(q,r,450); const m=await q.evaluate(()=>({sw:document.documentElement.scrollWidth>innerWidth+1, pick:(()=>{const e=document.querySelector('.country-pick select'); if(!e) return 0; const b=e.getBoundingClientRect(); return b.height>=44 && b.width>0})(), cut:(()=>{const e=document.getElementById('brandShort'); return e && e.scrollWidth>e.clientWidth+1})()})); if(m.sw||!m.pick||m.cut) bad.push(l+r+JSON.stringify(m)); } }
-  R('v1.24 Layout','360 px EN + AR: country picker visible (44 px tall) on Home and lists, no sideways scroll, site name not cut', !bad.length, bad.join(' '));
+    for(const r of ['#home','#browse-found']){ await go(q,r,450); const m=await q.evaluate(()=>({sw:document.documentElement.scrollWidth>innerWidth+1, pick:(()=>{const e=document.querySelector('#app .country-line [data-country-open]'); if(!e) return 0; const b=e.getBoundingClientRect(); return b.height>=44 && b.width>0})(), cut:(()=>{const e=document.getElementById('brandShort'); return e && e.scrollWidth>e.clientWidth+1})()})); if(m.sw||!m.pick||m.cut) bad.push(l+r+JSON.stringify(m)); } }
+  R('v1.24 Layout','360 px EN + AR: the country "Change" link is visible (44 px tap height) on Home and lists, no sideways scroll, site name not cut', !bad.length, bad.join(' '));
   await q.context().close();
   // filters (app and database are checked separately in tests/sql)
   const yes=['call 0501234567','+971 50 123 4567','971501234567','0300 1234567','+92 300 1234567','923001234567','3001234567','04 123 4567','042 3576 1234','zero three zero zero one two three four five six seven','00971501234567'];

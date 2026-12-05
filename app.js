@@ -29,11 +29,29 @@ const cityOpts = (sel, withOther = true) => citiesIn(getCountry()).filter(c => w
   .map(c => `<option value="${c.id}"${c.id === sel ? " selected" : ""}>${esc(c[lang] || c.en)}</option>`).join("");
 const districtOpts = () => getCountry() === "sa" ? RIYADH_DISTRICTS.map(x => `<option value="${esc(lang === "ar" ? x[1] : x[0])}">`).join("") : "";
 const dialOf = cityId => countryById(countryOf(cityId)).dial;
-const countryOptions = () => COUNTRIES.map(c => `<option value="${c.id}"${c.id === getCountry() ? " selected" : ""}>${esc(c.short[lang] || c.en)}</option>`).join("");
-// The country picker sits at the top of Home and the lost / found lists (the header has no room for it on phones or laptops).
-const countryPick = id => `<label class="country-pick" for="${id}">${icon("globe")}<span>${esc(t("countryLabel"))}</span><select id="${id}" data-country>${countryOptions()}</select></label>`;
+// v1.26 (owner request 2026-12-05): nobody has to choose a country. It comes from the phone's time zone; a quiet line
+// ("Pets in Pakistan · Change") on Home, the lists and in the footer opens a small sheet for the few who need another one.
+const countryLine = id => `<p class="country-line" id="${id}">${icon("pin")}<span>${esc(t("countryIn").replace("{c}", countryById(getCountry())[lang]))}</span><button type="button" class="linkish" data-country-open aria-haspopup="dialog">${esc(t("countryChange"))}</button></p>`;
 function changeCountry(id) { setCountry(id); setLang(lang); route(); toast(t("countrySet").replace("{c}", countryById(getCountry())[lang])); }
-document.addEventListener("change", e => { if (e.target && e.target.matches && e.target.matches("select[data-country]")) changeCountry(e.target.value); });
+function openCountrySheet() {
+  let d = document.getElementById("countrySheet");
+  if (!d) { d = document.createElement("dialog"); d.id = "countrySheet"; d.className = "sheet"; document.body.appendChild(d); }
+  d.setAttribute("aria-labelledby", "countrySheetTitle");
+  d.innerHTML = `<form method="dialog" class="sheet-in"><h2 id="countrySheetTitle">${esc(t("countryTitle"))}</h2><p class="muted">${esc(t("countryHelp"))}</p>
+    <div class="sheet-opts">${COUNTRIES.map(c => `<button type="button" class="sheet-opt${c.id === getCountry() ? " on" : ""}" data-country-pick="${c.id}" aria-pressed="${c.id === getCountry()}">${esc(c[lang] || c.en)}${c.id === getCountry() ? icon("check") : ""}</button>`).join("")}</div>
+    <button type="submit" class="btn" id="countryCancel">${esc(t("countryCancel"))}</button></form>`;
+  d.querySelectorAll("[data-country-pick]").forEach(b => { b.onclick = () => { d.close(); if (b.dataset.countryPick !== getCountry()) changeCountry(b.dataset.countryPick); }; });
+  if (typeof d.showModal === "function") d.showModal(); else d.setAttribute("open", "");
+  const on = d.querySelector(".sheet-opt.on"); if (on) on.focus();
+}
+document.addEventListener("click", e => { const b = e.target && e.target.closest && e.target.closest("[data-country-open]"); if (b) { e.preventDefault(); openCountrySheet(); } });
+// Report form: the last city is "Different country…"; choosing it keeps the old city and opens the sheet.
+document.addEventListener("change", e => {
+  const s = e.target;
+  if (!s || s.id !== "city" || s.value !== "__country") return;
+  s.value = s.dataset.prev || defaultCity(); s.dispatchEvent(new Event("input", { bubbles: true })); openCountrySheet();
+}, true);
+document.addEventListener("focusin", e => { if (e.target && e.target.id === "city" && e.target.value !== "__country") e.target.dataset.prev = e.target.value; });
 const cityLabel = id => city(id)[lang] || city(id).en;
 const speciesWord = s => t(s) || s;
 // Share links: on the live site /p/<id> (gives chat apps a photo preview, then opens the post); in the demo, #case-<id>.
@@ -66,6 +84,7 @@ function setLang(l) {
   document.getElementById("brandName").textContent = t("appName");
   const bs = document.getElementById("brandShort"); if (bs) bs.textContent = t("appShort");
   document.getElementById("langBtn").textContent = t("lang");
+  const cf = document.getElementById("countryFoot"); if (cf) cf.innerHTML = countryLine("countryFootLine");
   document.getElementById("safetyLine").textContent = t("safety");
   document.getElementById("privacyTitle").textContent = t("privacy") + ":";
   document.getElementById("privacyText").textContent = t("privacyText");
@@ -422,7 +441,6 @@ async function viewHome() {
   app.innerHTML = `
   <section class="hero" aria-labelledby="heroTitle"><div class="hero-in">
     <div class="hero-text">
-      ${countryPick("countryHome")}
       <h1 id="heroTitle">${esc(t("heroTitle"))}</h1>
       <p class="lead">${esc(t("heroLine"))}</p>
       <div class="cta-grid">
@@ -440,6 +458,7 @@ async function viewHome() {
     <div class="stat found" role="listitem">${icon("heart")}<div><b>${allFound.length}</b><span>${esc(t("statFound"))}</span></div></div>
     <div class="stat reunited" role="listitem">${icon("sparkle")}<div><b>${reunited}</b><span>${esc(t("statReunited"))}</span></div></div>
   </div>
+  ${countryLine("countryHome")}
   ${stories.length ? `<section class="stories" id="storiesHome" aria-labelledby="storiesTitle">
     <div class="section-head"><div><h2 id="storiesTitle">${esc(t("storyTitle"))}</h2><p>${esc(t("storySub"))}</p></div></div>
     <div class="story-grid">${stories.map(storyCardHtml).join("")}</div></section>` : ""}
@@ -635,14 +654,13 @@ async function viewBrowse(kind) {
   app.innerHTML = `
   <div class="page-head"><div><h1>${esc(t(kind === "lost" ? "navLost" : "navFound"))}</h1><p>${esc(t(kind === "lost" ? "browseLostSub" : "browseFoundSub"))}</p></div>
     <a class="btn ${kind}" href="#report-${kind}">${icon(kind === "lost" ? "search" : "heart")}${esc(t(kind === "lost" ? "iLost" : "iFound"))}</a></div>
-  ${countryPick("countryBrowse")}
   <div class="filters" role="search">
     <div class="search-field">${icon("search")}<input id="fText" type="search" placeholder="${esc(t("searchPh"))}" aria-label="${esc(t("searchPh"))}"></div>
     <select id="fSpecies" aria-label="${esc(t("fSpecies"))}"><option value="">${esc(t("allSpecies"))}</option>${speciesOpts}</select>
     <select id="fCity" aria-label="${esc(t("fCity"))}"><option value="">${esc(t("allCities"))}</option>${cityOpts("")}</select>
     <div class="seg" role="group" aria-label="${esc(t("viewAs"))}"><button class="on" id="vList" type="button" aria-pressed="true">${esc(t("listView"))}</button><button id="vMap" type="button" aria-pressed="false">${icon("pin")}${esc(t("mapView"))}</button></div>
   </div>
-  <p class="count" id="count" aria-live="polite"></p>
+  <div class="count-row"><p class="count" id="count" aria-live="polite"></p>${countryLine("countryBrowse")}</div>
   <div id="mapBox" class="map" hidden></div>
   <div id="results" class="grid"></div>`;
   let mode = "list";
@@ -758,7 +776,7 @@ function viewReport(kind) {
        <ul class="addr-res" id="addrRes" hidden></ul>
        <small class="muted">${esc(t("addrHelp"))}</small>
      </div>
-     <label>${esc(t("fCity"))}<select id="city">${citiesIn(d("city") ? countryOf(d("city")) : getCountry()).map(c => opt(c.id, c[lang], c.id === (d("city") || defaultCity()))).join("")}</select></label>
+     <label>${esc(t("fCity"))}<select id="city">${citiesIn(getCountry()).map(c => opt(c.id, c[lang], c.id === (countryOf(d("city")) === getCountry() && d("city") ? d("city") : defaultCity()))).join("")}<option value="__country">${esc(t("countryOther"))}</option></select></label>
      <label>${esc(t("fDistrict"))}<input id="district" list="dl" maxlength="80" dir="auto" value="${esc(d("district"))}" autocomplete="off"><datalist id="dl">${districts}</datalist></label>
      <label>${esc(t(lost ? "fDateLost" : "fDateFound"))}<input id="event_date" type="date" value="${esc(d("event_date") || today())}" max="${today()}"></label>
      <div class="chips"><button type="button" class="chip-btn" data-date="${today()}">${esc(t("today"))}</button><button type="button" class="chip-btn" data-date="${yest}">${esc(t("yesterday"))}</button></div>
