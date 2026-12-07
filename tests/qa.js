@@ -774,7 +774,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.19 Layout','360 px: the home page with the new section never scrolls sideways', !(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)));
   { const sch=src('repo/supabase/schema.sql'), mig=src('repo/supabase/migrations/20261204150000_v1_21_lock_internal_functions.sql').split('\n').slice(2).join('\n');
     const trig=[...sch.matchAll(/create or replace function public\.(\w+)\(\) returns trigger/g)].map(m=>m[1]);
-    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story)/.test(f)&&!mig.includes('public.'+f+'()'));
+    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story|record_quota)/.test(f)&&!mig.includes('public.'+f+'()'));
     R('v1.21 Database','every older trigger function is locked (not callable as an API endpoint), migration = schema section 20', sch.includes('-- 20. v1.21')&&sch.includes(mig.trim())&&!missing.length&&!/^\s*drop\b/im.test(mig), missing.join()); }
   // ---- v1.22: administrator dashboard
   { await q.setViewportSize({width:390,height:844}); await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); const wasIn=await q.evaluate(()=>{ try { return localStorage.getItem('lpf-demo-user'); } catch(e){ return null; } }); if(!wasIn) await signin(q); await reload(q,'#dashboard',900);
@@ -1158,7 +1158,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.25 Privacy','notice 2026-12-09 lists the reunion story (what, separate consent, who sees it, how long, export) in EN + AR', L.NOTICE_VERSION>='2026-12-09' && /<td>Reunion story<\/td>/.test(pe) && /separately if you share a reunion story/.test(pe) && /your reunion story if you share one/.test(pe) && /A reunion story is removed from view if the post is reopened/.test(pe) && /suggested places and reunion stories\)/.test(pe)
     && /<td>قصة العودة<\/td>/.test(pa) && /لنشر قصة العودة/.test(pa) && /وقصة العودة إن نشرتها/.test(pa) && /تختفي قصة العودة إذا أُعيد فتح المنشور/.test(pa) && /اقترحتها وقصص العودة\)/.test(pa));
   const md=path.join(ROOT,'repo','supabase','migrations'); const mf=fs.readdirSync(md).find(f=>/_v1_25_reunion_stories\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const sql=src('repo/supabase/schema.sql');
-  R('v1.25 Database','migration v1_25 exists, has no DROP or DELETE FROM, schema.sql ends with it; row rules, consent version, phone + screening refusal and a 5-a-day limit', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.trimEnd().endsWith(mig.trimEnd())
+  R('v1.25 Database','migration v1_25 exists, has no DROP or DELETE FROM, schema.sql contains it (v1.27 follows it); row rules, consent version, phone + screening refusal and a 5-a-day limit', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.includes(mig.trimEnd())
     && /alter table public\.reunion_stories enable row level security/.test(mig) && /c\.status = 'reunited' and c\.held_for is null/.test(mig) && /consent_version text not null/.test(mig) && /public\.has_phone\(new\.story\)/.test(mig) && /public\.screen_text\(new\.story\)/.test(mig) && /rate_limit: stories/.test(mig) && /on delete cascade/.test(mig) && new RegExp(mig.match(/consent_version ~ '([^']+)'/)[1]).test(D.STORY_CONSENT), mf||'missing');
   R('v1.25 Export','"Download my data" includes reunion stories in both the live and demo stores', (src('data.js').match(/reunion_stories:/g)||[]).length===2);
   const q=await newPage(); await fresh(q); await signin(q); const id=await post(q,'lost',{name:'Story Cat'});
@@ -1198,6 +1198,21 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.25 Stories','no page errors', q._errs.length===0, q._errs.join(';'));
   await q.context().close();
 }
+
+// ---------- 13e. v1.27: upload and record limits per person (B20261130043338) ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const sql=src('repo/supabase/schema.sql'); const md=path.join(ROOT,'repo','supabase','migrations');
+  const mf=fs.readdirSync(md).find(f=>/_v1_27_upload_record_limits\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const body=mig.split('\n').slice(2).join('\n').trim();
+  R('v1.27 Database','migration v1_27 exists, has no DROP or DELETE FROM, sorts after every other migration, and schema.sql ends with it (section 24)', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.trimEnd().endsWith(body) && fs.readdirSync(md).sort().at(-1)===mf, mf||'missing');
+  R('v1.27 Database','photo uploads: 20 a day and 80 files per person, moderators unlimited, in the upload row rule; bucket limit 1 MB', /< 20\n/.test(body) && /\) < 80\)/.test(body) && /public\.is_admin\(\) or/.test(body) && /and public\.can_post\(\) and public\.upload_quota_ok\(\)\);/.test(body) && /file_size_limit = 1048576/.test(body));
+  R('v1.27 Database','consent and privacy-log rows: 50 a day per person; deleting the account and withdrawing consent are never blocked', /< 50/.test(body) && /alter policy "consents: add own" on public\.consents with check \(user_id = auth\.uid\(\) and public\.record_quota_ok\(\)\)/.test(body) && /new\.action in \('delete_account', 'withdraw'\) then return null/.test(body) && /rate_limit: records/.test(body) && /revoke execute on function public\.guard_record_quota\(\) from public, anon, authenticated/.test(body));
+  const D=src('data.js'), S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS, g=await import('file://'+path.join(ROOT,'guard.js'));
+  R('v1.27 Upload','a refused photo upload shows the daily-limit message (EN + AR mention 20 photos)', D.includes('/row-level security|violates row|unauthorized/i.test(') && D.includes('? limitError("photos") : error;') && g.errKind(g.limitError('photos'))==='limit' && S.en.errLimit.includes('20 photos') && S.ar.errLimit.includes('20 صورة'));
+  const q=await newPage(); await fresh(q);
+  const sz=await q.evaluate(async()=>{ const m=await import('/data.js'); const c=document.createElement('canvas'); c.width=2400; c.height=1800; const x=c.getContext('2d'); const im=x.createImageData(c.width,c.height);
+    for(let i=0;i<im.data.length;i+=4){ im.data[i]=Math.random()*255; im.data[i+1]=Math.random()*255; im.data[i+2]=Math.random()*255; im.data[i+3]=255; } x.putImageData(im,0,0);
+    const big=await new Promise(r=>c.toBlob(r,'image/png')); const out=await m.shrink(big,1280,0.8); return {in:big.size,out:out.size,max:m.SHRINK_MAX,type:out.type}; });
+  R('v1.27 Upload','a very detailed photo is shrunk below 900 KB (bucket limit 1 MB) and stays a JPEG', sz.out>0 && sz.out<=sz.max && sz.max<=1048576 && sz.type==='image/jpeg', JSON.stringify(sz));
+  R('v1.27 Upload','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));

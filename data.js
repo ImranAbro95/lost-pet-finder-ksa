@@ -197,7 +197,8 @@ class SupabaseStore {
     const uid = await this.ensureUser();
     const path = `${uid}/${crypto.randomUUID()}.jpg`;
     const { error } = await this.sb.storage.from("pet-photos").upload(path, blob, { contentType: "image/jpeg", upsert: false });
-    if (error) throw error;
+    // v1.27: over 20 uploads a day or 80 files in all (schema.sql section 24) the storage row rule refuses: show the daily-limit text.
+    if (error) throw /row-level security|violates row|unauthorized/i.test(String(error.message || error.error || "")) ? limitError("photos") : error;
     return this.sb.storage.from("pet-photos").getPublicUrl(path).data.publicUrl;
   }
 
@@ -1039,5 +1040,13 @@ export async function shrink(file, maxSide = 1280, quality = 0.8) {
   const cv = document.createElement("canvas");
   cv.width = Math.round(w * k); cv.height = Math.round(h * k);
   cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
-  return await new Promise(res => cv.toBlob(res, "image/jpeg", quality));
+  // v1.27: the photo bucket takes files up to 1 MB, so lower the quality (then the size) until the photo is under 900 KB.
+  let out = await new Promise(res => cv.toBlob(res, "image/jpeg", quality));
+  for (let q = quality - 0.15, n = 0; out && out.size > SHRINK_MAX && n < 6; q -= 0.15, n++) {
+    if (q < 0.4) { q = 0.6; const s = cv.width > 640 ? 0.75 : 1, c2 = document.createElement("canvas"); c2.width = Math.round(cv.width * s); c2.height = Math.round(cv.height * s);
+      c2.getContext("2d").drawImage(cv, 0, 0, c2.width, c2.height); cv.width = c2.width; cv.height = c2.height; cv.getContext("2d").drawImage(c2, 0, 0); }
+    out = await new Promise(res => cv.toBlob(res, "image/jpeg", q));
+  }
+  return out;
 }
+export const SHRINK_MAX = 900 * 1024;
