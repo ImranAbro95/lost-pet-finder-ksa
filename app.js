@@ -384,9 +384,10 @@ const GOOGLE_G = `<svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><path f
 /* ---------- router ---------- */
 async function route() {
   killMap();
-  document.body.classList.remove("in-wizard");
+  document.body.classList.remove("in-wizard", "fab-away");
   refreshHeader();
   const h = (location.hash || "#home").slice(1) || "home";
+  document.body.classList.toggle("no-fab", /^(case-|consent|signin)/.test(h)); // v1.29: these pages have their own action buttons
   document.querySelectorAll("[data-nav]").forEach(a => a.classList.toggle("on", h === a.dataset.nav || (a.dataset.nav === "home" && h === "home") || (h.startsWith("report-") && a.dataset.nav === "browse-" + h.slice(7)) || (a.dataset.nav === "more" && isMoreRoute(h))));
   app.innerHTML = `<p class="muted">${esc(t("loading"))}</p>`;
   try {
@@ -1421,10 +1422,11 @@ async function healMyPosts(cases) {
 /* ---------- my posts ---------- */
 // Money-for-return scams: received messages that mention money get a warning pill (EN + AR words; Arabic letters normalised;
 // "S.A.R" and "S A R" read as "sar"). Fake "support" asking for a code gets a second pill (B20261202092318). Lists in step EN/AR.
-const MONEY_RE = /(\bsar\b|riyals?\b|\baed\b|dirhams?\b|\bpkr\b|\brs\.?\s?\d|rupees?\b|jazz ?cash|easy ?paisa|\bpay(ment|ing)?\b|\btransfer\b|stc ?pay|urpay|\biban\b|\bdeposit\b|\bfee\b|western union|moneygram|bank transfer|send money|ريال|درهم|روبيه|تحويل|ادفع|دفع|عربون|رسوم|مبلغ|ايبان|اس تي سي|حواله|ويسترن يونيون)/i;
+const MONEY_RE = /(\bsar\b|riyals?\b|\baed\b|dirhams?\b|\bpkr\b|\brs\.?\s?\d|rupees?\b|jazz ?cash|easy ?paisa|\bpay(ment|ing)?\b|\btransfer\b|stc ?pay|urpay|\biban\b|\bdeposit\b|\bfee\b|western union|moneygram|bank transfer|send money|\bsr\b|ر\.?س|﷼|\bcash\b|\bmoney\b|\baccount\b|petrol|gift ?cards?|itunes|google play card|bitcoin|\bbtc\b|usdt|crypto|ريال|درهم|روبيه|تحويل|ادفع|دفع|عربون|رسوم|مبلغ|ايبان|اس تي سي|حواله|ويسترن يونيون|فلوس|حسابي|كاش|بطاقه شحن|شحن سوا|بنزين|(عطني|اعطني|حط) [0-9]+)/i;
 // Codes: one-time codes and "verify your account", or a message that claims to be the site. "The code on her collar tag" alone is not a warning.
-const CODE_RE = /(\botp\b|verification code|verify your account|(send|give|share|tell)( me| us)?( the| your)? code|code (we|i) (sent|texted)|support team|\badmin\b|رمز التحقق|تحقق من حسابك|(ارسل|ارسلي|اعطني|عطني) (لي )?(الرمز|الكود|رمز|كود)|فريق الدعم|اداره الموقع)/i;
+const CODE_RE = /(\botp\b|verification code|verify your account|(send|give|share|tell)( me| us)?( the| your)? code|code (we|i) (sent|texted)|support team|\badmin\b|\bsms\b|text message you (got|received)|numbers? (we|i) sent|digit (number|code)|absher|nafath|confirm your account|pet finder team|رمز التحقق|تحقق من حسابك|(ارسل|ارسلي|اعطني|عطني) (لي )?(الرمز|الكود|رمز|كود)|فريق الدعم|اداره الموقع|ابشر|نفاذ|الرقم اللي (وصلك|جاك)|الرساله اللي وصلتك)/i;
 const normMsg = text => String(text || "").normalize("NFKC").replace(/[\u064B-\u065F\u0670]/g, "").replace(/[إأآ]/g, "ا").replace(/ة/g, "ه")
+  .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6F0)) // v1.29: Arabic digits
   .replace(/\bs[\s.]*a[\s.]*r\b\.?/gi, "sar");
 function mentionsMoney(text) { return MONEY_RE.test(normMsg(text)); }
 function asksForCode(text) { return CODE_RE.test(normMsg(text)); }

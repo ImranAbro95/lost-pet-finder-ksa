@@ -76,14 +76,24 @@ export const rowHasPhone = row => PUBLIC_TEXT_FIELDS.some(k => hasPhone(row[k]))
 // supabase/schema.sql (public.screen_text); keep both in step. The Reward field is not screened ("1000 SAR" is fine).
 const W = w => `(^|[^a-z0-9_])(${w})([^a-z0-9_]|$)`;
 export const SCREEN_RULES = [
-  ["sale", W("for sale|on sale|selling|sell|price") + "|للبيع|بسعر|ابيع|نبيع|سعره|سعرها"],
+  ["sale", W("for ?sale|on sale|selling|sell|price|cheap|buy") + "|للبيع|بسعر|ابيع|نبيع|سعره|سعرها|رخيص|بمقابل|(^|[^ء-ي])بيع([^ء-ي]|$)"],
   ["payment", W("stc ?pay|urpay|iban|deposit|western union|moneygram|bank transfer|send money|transport fee|delivery fee|transfer fee|jazz ?cash|easy ?paisa|sadapay|nayapay")
     + "|send [0-9]+ ?(sar|riyals?|aed|dirhams?|pkr|rs|rupees?)|تحويل|حول ?[0-9]|رسوم|ايبان|عربون|حواله|ويسترن"],
-  ["insult", W("stupid|idiot|moron|fuck|fucking|shit|bitch|bastard|asshole") + "|حقير|غبي|تافه|يا حمار|يا كلب|يلعن|ملعون"],
-  ["impersonation", W("admin|administrator|moderator|official|verified|support team") + "|اداره|مشرف|رسمي|الدعم"],
+  ["insult", W("stupid|idiot|moron|fuck|fucking|shit|bitch|bastard|asshole|f\\*+ck|st\\*+pid|sh\\*+t") + "|حقير|غبي|تافه|يا حمار|يا كلب|يلعن|ملعون|زباله|وسخ|ابن كلب|انت حمار"],
+  ["impersonation", W("admin|administrator|moderator|official|verified|support team|pet finder team|site team|site staff") + "|اداره|مشرف|رسمي|الدعم|فريق (الموقع|لوست|بت فايندر)"],
   ["contact", "[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}|(^|[^a-z0-9_])@[a-z0-9_.]{3,}|(t\\.me|wa\\.me|instagram\\.com|snapchat\\.com|tiktok\\.com)/"
-    + "|" + W("snap|snapchat|insta|instagram|tiktok|telegram") + "|سناب|انستا|انستقرام|تيك ?توك|تليجرام|تلقرام|تلغرام"]
+    + "|" + W("snap|snapchat|insta|instagram|tiktok|telegram|whatsapp|whats app|ig") + "|sn@p|سناب|انستا|انستقرام|تيك ?توك|تليجرام|تلقرام|تلغرام|واتس"]
 ];
+// v1.29 (B20261209092300): money asked for to return a pet ("I want 500 riyals to return your cat", "ادفع ٥٠٠ ريال"). An amount
+// with a currency, or Arabic "pay / money / give me", is held as 'payment', but not when the text offers a reward
+// ("Reward for anyone who finds her, 500 SAR", "مكافأة ٥٠٠ ريال").
+export const SCREEN_REWARD = "reward|مكافا|^[^a-z0-9ء-ي]*[0-9]+ ?(sar|sr|riyals?|aed|dirhams?|pkr|rs|rupees?|ريال|درهم|روبيه)[^a-z0-9ء-ي]*$"; // a bare amount ("1000 SAR") is a reward
+export const SCREEN_RANSOM = "[0-9]+ ?(sar|sr|riyals?|aed|dirhams?|pkr|rs|rupees?)([^a-z]|$)|[0-9]+ ?(ر\\.?س|﷼|ريال|درهم|روبيه)|ادفع|تدفع|فلوس|مبلغ|عطني|بمقابل|(^|[^ء-ي])كاش([^ء-ي]|$)";
+// Disguised words: F0R SALE, s3lling, b1tch, id1ot, f.o.r s.a.l.e, for-sale, f u c k. Digits and @ next to letters are read as
+// letters, dots / dashes / * / _ inside words are dropped, and single letters spelled out are joined; then these rules run again.
+export const SCREEN_DEOB_RULES = [["sale", W("for ?sale|selling|sell|cheap")], ["insult", W("stupid|idiot|moron|fuck|fucking|shit|bitch|bastard|asshole")]];
+export const SCREEN_DEOB_STEPS = [["(?<=[a-z])0|0(?=[a-z])", "o"], ["(?<=[a-z])1|1(?=[a-z])", "i"], ["(?<=[a-z])3|3(?=[a-z])", "e"], ["(?<=[a-z])4|4(?=[a-z])", "a"],
+  ["(?<=[a-z])@|@(?=[a-z])", "a"], ["(?<=[a-z])[-_.*](?=[a-z])", ""], ["(?<![a-z])([a-z])[-_.* ]+(?=[a-z](?![a-z]))", "$1"]];
 export const SCREEN_FIELDS = ["pet_name", "breed", "colors", "eye_color", "markings", "description", "district"];
 export function screenText(text) {
   if (!text) return null;
@@ -93,6 +103,9 @@ export function screenText(text) {
     .replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
     .replace(/not for sale|ليس للبيع|مو للبيع|غير للبيع/g, " ");
   for (const [reason, re] of SCREEN_RULES) if (new RegExp(re).test(s)) return reason;
+  if (!new RegExp(SCREEN_REWARD).test(s) && new RegExp(SCREEN_RANSOM).test(s)) return "payment";
+  let d = s; for (const [re, to] of SCREEN_DEOB_STEPS) d = d.replace(new RegExp(re, "g"), to);
+  for (const [reason, re] of SCREEN_DEOB_RULES) if (new RegExp(re).test(d)) return reason;
   return null;
 }
 export const screenRow = row => screenText(SCREEN_FIELDS.map(k => row[k] || "").join(" | "));

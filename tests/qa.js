@@ -225,7 +225,7 @@ R('Messages','reporting a message adds a report with the message id', fl.length=
 await go(p,'#admin',700); const adm=await p.textContent('main');
 R('Moderation','reported message text and "Block sender" appear on Moderation page', adm.includes('Pay 300 SAR first') && !!(await p.$('[data-block="scammer"]')));
 await p.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await go(p,'#mine',100); await p.reload(); await p.waitForTimeout(900);
-R('Messages','inbox safety line and report button in Arabic', (await p.textContent('#msgSafety')).includes('فيديو') && (await p.textContent('[data-flagmsg="kind1"]')).includes('الإبلاغ عن الرسالة') && (await p.textContent('#inbox .money-warn')).includes('انتبه'));
+R('Messages','inbox safety line and report button in Arabic', (await p.textContent('#msgSafety')).includes('فيديو') && (await p.textContent('[data-flagmsg="kind1"]')).includes('الإبلاغ عن الرسالة') && (await p.textContent('#inbox .money-warn')).includes('لا تدفع قبل أن ترى حيوانك'));
 const tgt=await p.$eval('#inbox details.msg-report summary',e=>e.getBoundingClientRect().height); R('Accessibility','message report control is at least 44 px tall', tgt>=44, tgt);
 await p.evaluate(()=>localStorage.setItem('lpf-lang','en')); await p.reload(); await p.waitForTimeout(500);
 { const sql=fs.readFileSync(path.join(ROOT,'repo','supabase','schema.sql'),'utf8');
@@ -1222,7 +1222,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.28 Phone filter','dashed, dotted and slashed numbers, any separator (• · = \' ! ? & % [ ] ،) and keycap digits are refused (22 cases)', !missed.length, missed.join(' | '));
   R('v1.28 Phone filter','real dates, times, date ranges, rewards and addresses still pass (10 cases, lesson L002)', !wrong.length, wrong.join(' | '));
   const mf=fs.readdirSync(md).find(f=>/_v1_28_phone_filter\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const body=mig.split('\n').slice(2).join('\n').trim();
-  R('v1.28 Database','migration v1_28 exists, has no DROP or DELETE FROM, is the newest file, schema.sql ends with it (section 25), and uses exactly the patterns of guard.js', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.trimEnd().endsWith(body) && fs.readdirSync(md).sort().at(-1)===mf && mig.includes(`'${g.PHONE_DATETIME}', ' date '`) && mig.includes(`'${g.PHONE_JOIN}', '\\1'`) && /\\u20D0-\\u20FF\\uFE00-\\uFE0F/.test(mig), mf||'missing');
+  R('v1.28 Database','migration v1_28 exists, has no DROP or DELETE FROM, sorts after v1_27, schema.sql contains it (section 25), and uses exactly the patterns of guard.js', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.includes(body) && fs.readdirSync(md).sort().indexOf(mf)>fs.readdirSync(md).sort().findIndex(f=>/_v1_27_/.test(f)) && mig.includes(`'${g.PHONE_DATETIME}', ' date '`) && mig.includes(`'${g.PHONE_JOIN}', '\\1'`) && /\\u20D0-\\u20FF\\uFE00-\\uFE0F/.test(mig), mf||'missing');
   const v18=src('repo/supabase/migrations/20261206120000_v1_18_care_adoption_vets.sql'), v24=src('repo/supabase/migrations/20261205150000_v1_24_uae_pakistan.sql');
   const sm=t=>{ const i=t.indexOf('create or replace function public.screen_more('); return i<0?'':t.slice(i,t.indexOf('end $$;',i)+7); };
   R('v1.28 Database','the late-dated v1_18 file now carries the v1.24 payment screening, so replaying migrations in order keeps AED / PKR held', !!sm(v18) && sm(v18)===sm(v24) && !sql.includes(sm(v18).replace(/aed\|dirhams\?\|pkr\|rs\|rupees\?\|/,'')) );
@@ -1231,6 +1231,38 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const r=await q.evaluate(async()=>{ const g=await import('/guard.js'); return [g.hasPhone('Call 0551-23-45-67 any time'), g.hasPhone('Seen 24.11.2026, 10:30')]; });
   R('v1.28 Phone filter','in the browser the same filter refuses 0551-23-45-67 and allows a date with a time', r[0]===true && r[1]===false, JSON.stringify(r));
   R('v1.28','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+
+// ---------- 13g. v1.29: stronger post screening, inbox warnings, Help button stays clear (owner decision 2026-12-09) ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const g=await import('file://'+path.join(ROOT,'guard.js')); const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS;
+  const HOLD=['I want 500 riyals to return your cat','Pay me 1000 SAR or you will never see your dog again','I have your cat. 500 SAR via bank','Transfer 200 SAR first','ادفع ٥٠٠ ريال وارجع لك القطه','ابي ٥٠٠ ريال عشان ارجع القطه','عطني فلوس وارجع لك الكلب','ارسل مبلغ ٣٠٠ ريال','kittens 500 SAR each DM me','puppies 1500 SR','puppies 1500 ر.س','بيع قطط','للتبني بمقابل ٥٠٠','Husky puppies cheap','F0R SALE kittens','f.o.r s.a.l.e kittens','forsale kittens','b1tch','f*ck you','يا زباله','انت حمار','Lost Pet Finder team','فريق لوست بت فايندر','whatsapp me','واتساب','for-sale kittens','s3lling puppies','id1ot','f u c k'], OK=['Reward 1000 SAR','Reward for anyone who finds her, 500 SAR','He is very friendly, not for sale','مكافأة ٥٠٠ ريال لمن يجده','Lost near the donkey farm','Grey cat, white paws, lost near Al Rawdah park','قطة رمادية مفقودة قرب حديقة الروضة','Lost 3 days ago, 4 kg, 2 years old','Seen 24/11/2026 10:30','Our cat Rabie (ربيع) is missing','He is 1 year old and very shy','Found a dog near gate 4, very calm','Example post: young dog seen near the park.'];
+  const a=HOLD.filter(x=>!g.screenText(x)), b=OK.filter(x=>g.screenText(x));
+  R('v1.29 Screening','held for review: ransom and money-to-return, prices, cheap / buy, disguised words (F0R SALE, f.o.r s.a.l.e, b1tch), new insults, site-team claims, WhatsApp / IG, EN + AR ('+HOLD.length+' cases)', !a.length, a.join(' | '));
+  R('v1.29 Screening','not held: rewards (also a bare "1000 SAR"), "not for sale", the donkey farm, normal descriptions and dates ('+OK.length+' cases)', !b.length && g.screenText('1000 SAR')===null, b.join(' | '));
+  const md=path.join(ROOT,'repo','supabase','migrations'), sql=src('repo/supabase/schema.sql'); const mf=fs.readdirSync(md).find(f=>/_v1_29_screening\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const body=mig.split('\n').slice(2).join('\n').trim();
+  R('v1.29 Database','migration v1_29 exists, has no DROP or DELETE FROM, is the newest file, schema.sql ends with it (section 26), and uses exactly the guard.js screening patterns', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.trimEnd().endsWith(body) && fs.readdirSync(md).sort().at(-1)===mf
+    && g.SCREEN_RULES.every(([r,p])=>mig.includes(`['${r}', '${p}']`)) && g.SCREEN_DEOB_RULES.every(([r,p])=>mig.includes(`['${r}', '${p}']`)) && mig.includes(`s !~ '${g.SCREEN_REWARD}' and s ~ '${g.SCREEN_RANSOM}'`) && g.SCREEN_DEOB_STEPS.every(([p])=>mig.includes(`regexp_replace(d, '${p}'`)), mf||'missing');
+  const A=src('app.js'); const MONEY_RE=eval(A.match(/const MONEY_RE = (\/.*\/i);/)[1]), CODE_RE=eval(A.match(/const CODE_RE = (\/.*\/i);/)[1]);
+  const normMsg=eval(A.match(/const normMsg = ([\s\S]*?\.replace\(\/\\bs\[\\s\.\]\*a\[\\s\.\]\*r\\b\\\.\?\/gi, "sar"\));/)[1]);
+  const money=['Give me 500 SR and I return the dog','500 ر.س first then I bring him','عطني ٥٠٠ وارجع لك القطه','حط ٣٠٠ في حسابي','ارسل لي فلوس','cash only, 500','money first','send me 500 on my account','I need petrol money to bring her','vodafone cash 500','gift card','iTunes card','bitcoin','usdt','بطاقة شحن سوا','شحن سوا ١٠٠'];
+  const code=['the 6 digit number you got by SMS, send it','tell me the 4 numbers we sent you','send the SMS you received','Absher code please','ارسل الرقم اللي وصلك','Lost Pet Finder team here, confirm your account'];
+  const none=['Is she still missing? I saw a white cat near the park.','The code on her collar tag is faded'];
+  const m=money.filter(x=>!MONEY_RE.test(normMsg(x))), c=code.filter(x=>!CODE_RE.test(normMsg(x))), n=none.filter(x=>MONEY_RE.test(normMsg(x))||CODE_RE.test(normMsg(x)));
+  R('v1.29 Inbox warnings','money pill on SR / ر.س, cash, money, account, petrol, gift and recharge cards, crypto, Arabic digits (16); code pill on SMS / Absher / "numbers we sent" / site-team claims (6); none on 2 normal messages', !m.length && !c.length && !n.length, [...m,...c,...n].join(' | '));
+  R('v1.29 Inbox warnings','money pill says never pay before seeing the pet on a live video (EN + AR)', S.en.moneyWarn==='Mentions money: never pay before you see your pet on a live video' && S.ar.moneyWarn==='يذكر المال: لا تدفع قبل أن ترى حيوانك في مكالمة فيديو مباشرة');
+  const q=await newPage(); await fresh(q); const fabBox=()=>q.evaluate(()=>{ const b=document.getElementById('helpFab'); if(!b) return null; const cs=getComputedStyle(b), r=b.getBoundingClientRect(); return {shown:cs.display!=='none'&&cs.opacity!=='0'&&r.width>0, w:r.width, h:r.height}; });
+  const bad=[];
+  for(const l of ['en','ar']){ await q.evaluate(l=>localStorage.setItem('lpf-lang',l),l); await q.reload(); await q.waitForTimeout(400); await go(q,'#browse-lost',900);
+    const href=await q.getAttribute('#app a.card','href'); await go(q,href,900);
+    const r=await q.evaluate(()=>{ const f=document.getElementById('helpFab'), fr=f.getBoundingClientRect(), hidden=getComputedStyle(f).display==='none';
+      const hit=[...document.querySelectorAll('#app a, #app button')].filter(e=>{ const r=e.getBoundingClientRect(); return r.width&&r.height&&!(r.right<=fr.left||r.left>=fr.right||r.bottom<=fr.top||r.top>=fr.bottom); }).length;
+      const poster=[...document.querySelectorAll('#app a[href^="#poster"]')].some(a=>a.getBoundingClientRect().width>0); return {hidden, hit:hidden?0:hit, poster}; });
+    if(!(r.hidden && r.poster)) bad.push(l+' post page '+JSON.stringify(r));
+    await go(q,'#home',900); const f0=await fabBox(); await q.evaluate(()=>scrollTo(0,400)); await q.waitForTimeout(400); const f1=await fabBox(); await q.evaluate(()=>scrollTo(0,150)); await q.waitForTimeout(400); const f2=await fabBox();
+    if(!(f0.shown && !f1.shown && f2.shown && f0.w>=44 && f0.h>=44)) bad.push(l+' home scroll '+JSON.stringify([f0,f1,f2])); }
+  R('v1.29 Help button','phones EN + AR: no Help button over the post page ("Make a poster" fully visible); on Home it hides on scroll down and comes back on scroll up, still 44 px or more', !bad.length, bad.join(' ; '));
+  await q.setViewportSize({width:1280,height:800}); await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); await q.reload(); await q.waitForTimeout(400); await go(q,'#home',600); await q.evaluate(()=>scrollTo(0,400)); await q.waitForTimeout(300);
+  R('v1.29 Help button','desktop keeps the labelled Help button while scrolling', (await fabBox()).shown && ((await q.textContent('#helpFab'))||'').includes('Help'));
+  R('v1.29','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));

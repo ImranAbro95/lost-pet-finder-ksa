@@ -62,6 +62,14 @@ The anon key is meant to be public; the rules in `schema.sql` protect the data. 
 - **Held for review (v1.17)**: a post whose text seems to sell an animal, ask for payment, insult someone, claim to be the site team, or carry social-media handles or an email is saved but shown only to its owner and moderators. Moderators see it under **Moderation → Held for review** and choose **Approve and publish** or **Keep hidden**. The word lists are in `guard.js` (`SCREEN_RULES`) and `schema.sql` (`screen_text`); keep both the same.
 - **Spam**: if fake posts still appear, switch on CAPTCHA in Supabase → Authentication → Attack Protection (free with Cloudflare Turnstile).
 
+## Release v1.29 (2026-12-09): stronger screening, inbox warnings, Help button
+
+Database change in `supabase/migrations/20261209180000_v1_29_screening.sql` (same text as `schema.sql` section 26; safe to run twice; no DROP). The CTO applies it after the release PR is merged.
+- **Held for review:** posts that ask for money to return a pet (an amount with a currency, or Arabic "pay / money / give me", unless the text offers a reward), more selling, insult, site-team and contact words (cheap, buy, رخيص, بيع, زباله, WhatsApp, IG), and disguised words (F0R SALE, s3lling, b1tch, f.o.r s.a.l.e). Reunion stories with these words are refused, as before. Same rules in `guard.js` and `public.screen_text`.
+- **Inbox warnings:** the money warning now also catches SR / ر.س, cash, "money", account, petrol, gift and recharge cards, crypto and Arabic digits, and says "never pay before you see your pet on a live video". The code warning also catches SMS, Absher / Nafath and "the numbers we sent you".
+- **Help button (phones):** it is smaller, hides while you scroll down, and is not shown on the post, consent and sign-in pages, so it never covers "Make a poster" or the consent ticks. Help stays in Services > Help.
+- **Tested:** `bash tests/sql/run.sh supabase/schema.sql supabase/migrations/20261209180000_v1_29_screening.sql` and `node tests/qa.js`.
+
 ## Release v1.28 (2026-12-09): stronger phone filter, safe migration order
 
 Database change in `supabase/migrations/20261209170000_v1_28_phone_filter.sql` (same text as `schema.sql` section 25; safe to run twice; no DROP). The CTO applies it to the live project after the release PR is merged.
