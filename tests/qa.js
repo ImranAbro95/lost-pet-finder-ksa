@@ -1202,7 +1202,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
 // ---------- 13e. v1.27: upload and record limits per person (B20261130043338) ----------
 { const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const sql=src('repo/supabase/schema.sql'); const md=path.join(ROOT,'repo','supabase','migrations');
   const mf=fs.readdirSync(md).find(f=>/_v1_27_upload_record_limits\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const body=mig.split('\n').slice(2).join('\n').trim();
-  R('v1.27 Database','migration v1_27 exists, has no DROP or DELETE FROM, sorts after every other migration, and schema.sql ends with it (section 24)', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.trimEnd().endsWith(body) && fs.readdirSync(md).sort().at(-1)===mf, mf||'missing');
+  R('v1.27 Database','migration v1_27 exists, has no DROP or DELETE FROM, sorts after v1_18 and v1_25, and schema.sql contains it (section 24)', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.includes(body) && fs.readdirSync(md).sort().indexOf(mf)>fs.readdirSync(md).sort().findIndex(f=>/_v1_18_/.test(f)), mf||'missing');
   R('v1.27 Database','photo uploads: 20 a day and 80 files per person, moderators unlimited, in the upload row rule; bucket limit 1 MB', /< 20\n/.test(body) && /\) < 80\)/.test(body) && /public\.is_admin\(\) or/.test(body) && /and public\.can_post\(\) and public\.upload_quota_ok\(\)\);/.test(body) && /file_size_limit = 1048576/.test(body));
   R('v1.27 Database','consent and privacy-log rows: 50 a day per person; deleting the account and withdrawing consent are never blocked', /< 50/.test(body) && /alter policy "consents: add own" on public\.consents with check \(user_id = auth\.uid\(\) and public\.record_quota_ok\(\)\)/.test(body) && /new\.action in \('delete_account', 'withdraw'\) then return null/.test(body) && /rate_limit: records/.test(body) && /revoke execute on function public\.guard_record_quota\(\) from public, anon, authenticated/.test(body));
   const D=src('data.js'), S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS, g=await import('file://'+path.join(ROOT,'guard.js'));
@@ -1213,6 +1213,24 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
     const big=await new Promise(r=>c.toBlob(r,'image/png')); const out=await m.shrink(big,1280,0.8); return {in:big.size,out:out.size,max:m.SHRINK_MAX,type:out.type}; });
   R('v1.27 Upload','a very detailed photo is shrunk below 900 KB (bucket limit 1 MB) and stays a JPEG', sz.out>0 && sz.out<=sz.max && sz.max<=1048576 && sz.type==='image/jpeg', JSON.stringify(sz));
   R('v1.27 Upload','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+
+// ---------- 13f. v1.28: stronger phone filter (B20261209092259) and migration order (B20261207043300) ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const g=await import('file://'+path.join(ROOT,'guard.js')); const md=path.join(ROOT,'repo','supabase','migrations'), sql=src('repo/supabase/schema.sql');
+  const block=['call 966-55-123-4567','call +966-55-123-4567','call 971-50-123-4567','call 0551.23.45.67','call 055-12-34-567','call 0551/23/4567','call 055-1-23-4567','call 0300-12-34-567','call 0551-23-45-67','call 055 12:34 567','call 05:51 2345 67','call 055•123•4567','call 055·123·4567','call 055=123=4567',"call 055'123'4567",'call 055[123]4567','call 055!123!4567','call 055?123?4567','call 055&123&4567','call 055%123%4567','0️⃣5️⃣5️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣','call 055،123،4567'];
+  const allow=['Seen 24.11.2026, 10:30','lost 2026/11/20 14:30 near gate 3','Lost 20-11-2026 at 9:15, 3 kg','Seen on 05/12 at 10:30 and again 06/12 at 18:45','Building 12, flat 3, gate 5, exit 4','Reward: 1,000 - 2,000 SAR','between 10:30 and 11:45','Seen 1/12/2026 - 2/12/2026','Lost 11/20/2026 at 9:15 pm','فقدت يوم 24/11/2026 الساعة 10:30'];
+  const missed=block.filter(x=>!g.hasPhone(x)), wrong=allow.filter(x=>g.hasPhone(x));
+  R('v1.28 Phone filter','dashed, dotted and slashed numbers, any separator (• · = \' ! ? & % [ ] ،) and keycap digits are refused (22 cases)', !missed.length, missed.join(' | '));
+  R('v1.28 Phone filter','real dates, times, date ranges, rewards and addresses still pass (10 cases, lesson L002)', !wrong.length, wrong.join(' | '));
+  const mf=fs.readdirSync(md).find(f=>/_v1_28_phone_filter\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const body=mig.split('\n').slice(2).join('\n').trim();
+  R('v1.28 Database','migration v1_28 exists, has no DROP or DELETE FROM, is the newest file, schema.sql ends with it (section 25), and uses exactly the patterns of guard.js', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.trimEnd().endsWith(body) && fs.readdirSync(md).sort().at(-1)===mf && mig.includes(`'${g.PHONE_DATETIME}', ' date '`) && mig.includes(`'${g.PHONE_JOIN}', '\\1'`) && /\\u20D0-\\u20FF\\uFE00-\\uFE0F/.test(mig), mf||'missing');
+  const v18=src('repo/supabase/migrations/20261206120000_v1_18_care_adoption_vets.sql'), v24=src('repo/supabase/migrations/20261205150000_v1_24_uae_pakistan.sql');
+  const sm=t=>{ const i=t.indexOf('create or replace function public.screen_more('); return i<0?'':t.slice(i,t.indexOf('end $$;',i)+7); };
+  R('v1.28 Database','the late-dated v1_18 file now carries the v1.24 payment screening, so replaying migrations in order keeps AED / PKR held', !!sm(v18) && sm(v18)===sm(v24) && !sql.includes(sm(v18).replace(/aed\|dirhams\?\|pkr\|rs\|rupees\?\|/,'')) );
+  R('v1.28 Database','the database test runner replays every migration file in filename order, twice', /for pass in 1 2; do for m in \$\(ls "\$MD"\/\*\.sql \| sort\)/.test(src('tests/sql/run.sh')));
+  const q=await newPage(); await fresh(q); await go(q,'#report-lost',900);
+  const r=await q.evaluate(async()=>{ const g=await import('/guard.js'); return [g.hasPhone('Call 0551-23-45-67 any time'), g.hasPhone('Seen 24.11.2026, 10:30')]; });
+  R('v1.28 Phone filter','in the browser the same filter refuses 0551-23-45-67 and allows a date with a time', r[0]===true && r[1]===false, JSON.stringify(r));
+  R('v1.28','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));

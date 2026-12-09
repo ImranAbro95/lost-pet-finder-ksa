@@ -3,6 +3,8 @@
 -- a) Screening for the new pages. Same patterns as guard.js MORE_RULES and MORE_FREE (keep in step). Text that mentions money,
 --    payment, a deposit, shipping, delivery, a courier, a rehoming fee or insurance is held as 'payment'; a wild or exotic animal
 --    as 'wild'; then the v1.17 screen_text runs ('sale', 'payment', 'insult', 'impersonation', 'contact'). "No fee" is set aside.
+-- Updated by v1.28 (B20261207043300): the v1.24 screen_more (AED, dirham, PKR, rupees, JazzCash, Easypaisa), so replaying
+-- the migration files in filename order never undoes it. Keep identical to the v1.24 screen_more in schema.sql section 22.
 create or replace function public.screen_more(t text) returns text language plpgsql immutable set search_path = public as $$
 declare s text; r text[];
 begin
@@ -12,7 +14,7 @@ begin
   s := regexp_replace(s, 'no (rehoming )?fees?|free of charge|without (any )?(fees?|payment|money)|no money|no payment|بدون (اي )?(رسوم|مقابل|فلوس|مبلغ)|لا يوجد رسوم|ما فيه رسوم', ' ', 'g');
   foreach r slice 1 in array array[
     ['wild', '(^|[^a-z0-9_])(lions?|lioness|tigers?|cheetahs?|leopards?|panthers?|jaguars?|pumas?|lynx|caracals?|monkeys?|apes?|baboons?|chimps?|chimpanzees?|gorillas?|falcons?|hawks?|eagles?|owls?|vultures?|snakes?|pythons?|cobras?|vipers?|foxes|fox|wolf|wolves|bears?|hyenas?|crocodiles?|alligators?|turtles?|tortoises?|lizards?|iguanas?|chameleons?|scorpions?|tarantulas?|deer|gazelles?|oryx|ibex)([^a-z0-9_]|$)|(^|[^ء-ي])(و|ب|ف|ل)?(ال)?(اسد|اسود الغاب|لبوه|نمر|نمور|شيتا|ببر|وشق|قرد|قرود|سعدان|بابون|شمبانزي|غوريلا|صقر|صقور|شاهين|نسر|نسور|عقاب|بوم|ثعبان|ثعابين|افعي|افاعي|كوبرا|ثعلب|ثعالب|ذئب|ذياب|دب|دببه|ضبع|تمساح|تماسيح|سلحفاه|سلاحف|سحليه|ورل|ضب|حرباء|عقرب|عقارب|غزال|غزلان|وعل)(ه|ات|ين|ان)?([^ء-ي]|$)'],
-    ['payment', '(^|[^a-z0-9_])(money|cash|pay|paid|paying|payment|payments|price|prices|fee|fees|rehoming fee|deposit|deposits|shipping|ship|shipped|delivery|deliver|delivered|courier|couriers|cargo|insurance|insured|sar|riyals?|transfer|stc ?pay|iban)([^a-z0-9_]|$)|(^|[^ء-ي])(و|ب|ف|ل)?(ال)?(فلوس|مبلغ|سعر|رسوم|رسم|عربون|دفع|ادفع|يدفع|تدفع|مدفوع|شحن|توصيل|مندوب|تامين|ريال|كاش|تحويل|حواله|ايبان)(ه|ات|ين|ان)?([^ء-ي]|$)']] loop
+    ['payment', '(^|[^a-z0-9_])(money|cash|pay|paid|paying|payment|payments|price|prices|fee|fees|rehoming fee|deposit|deposits|shipping|ship|shipped|delivery|deliver|delivered|courier|couriers|cargo|insurance|insured|sar|riyals?|aed|dirhams?|pkr|rs|rupees?|transfer|stc ?pay|iban|jazz ?cash|easy ?paisa)([^a-z0-9_]|$)|(^|[^ء-ي])(و|ب|ف|ل)?(ال)?(فلوس|مبلغ|سعر|رسوم|رسم|عربون|دفع|ادفع|يدفع|تدفع|مدفوع|شحن|توصيل|مندوب|تامين|ريال|درهم|دراهم|روبيه|كاش|تحويل|حواله|ايبان)(ه|ات|ين|ان)?([^ء-ي]|$)']] loop
     if s ~ r[2] then return r[1]; end if;
   end loop;
   return public.screen_text(s);

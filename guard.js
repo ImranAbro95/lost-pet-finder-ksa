@@ -19,15 +19,26 @@ const NUM_WORDS = [
   ["صفر", "0"], ["واحد|واحده", "1"], ["اثنين|اثنان|اثنتين|اثنتان", "2"], ["ثلاثه|ثلاث", "3"], ["اربعه|اربع", "4"], ["خمسه|خمس", "5"],
   ["سته|ست", "6"], ["سبعه|سبع", "7"], ["ثمانيه|ثماني|ثمان", "8"], ["تسعه|تسع", "9"]
 ];
+// v1.28 (B20261209092259): any run of characters that are not letters or digits counts as a separator (so • · = ' ! ? & % [ ]
+// and the like are caught too); combining marks are removed as well (keycap emoji digits); a date or time is set aside
+// only when it is a real one (day 1-31, month 1-12, hour 0-23) and is not chained to another number, so 966-55-123-4567,
+// 0551-23-45-67 and 055 12:34 567 are caught while "Seen 24.11.2026, 10:30" and "Seen 1/12/2026 - 2/12/2026" still pass.
+// The same patterns are in supabase/schema.sql (public.phone_text, section 25); keep both in step.
+export const PHONE_LETTERS = "a-z\\u0620-\\u064A\\u066E-\\u06D3\\u06D5-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFC";
+const PSEP = `[^${PHONE_LETTERS}0-9]`;
+const PDAY = "(?:0?[1-9]|[12]\\d|3[01])", PMON = "(?:0?[1-9]|1[0-2])";
+const PUNIT = `(?:${PDAY}[/.-]${PMON}[/.-](?:\\d{4}|\\d{2})|${PMON}[/.-]${PDAY}[/.-](?:\\d{4}|\\d{2})|\\d{4}[/.-]${PMON}[/.-]${PDAY}|(?:[01]?\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?)`;
+export const PHONE_DATETIME = `(?<!\\d${PSEP}*)${PUNIT}(?:${PSEP}*${PUNIT})*(?!${PSEP}*\\d)`;
+export const PHONE_JOIN = `(\\d)${PSEP}+(?=\\d)`;
 export function phoneText(text) {
   let s = String(text).normalize("NFKC").toLowerCase()
     .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6F0))
-    .replace(/\p{Cf}/gu, "").replace(/[\u2010-\u2015\u2212]/g, "-")
+    .replace(/[\p{Cf}\p{M}]/gu, "").replace(/[‐-―−]/g, "-")
     .replace(/[إأآ]/g, "ا").replace(/ة/g, "ه");
-  for (const [w, d] of NUM_WORDS) s = s.replace(new RegExp(`(^|[^a-z\u0600-\u06FF])(?:${w})(?=[^a-z\u0600-\u06FF]|$)`, "g"), `$1${d}`);
+  for (const [w, d] of NUM_WORDS) s = s.replace(new RegExp(`(^|[^a-z؀-ۿ])(?:${w})(?=[^a-z؀-ۿ]|$)`, "g"), `$1${d}`);
   for (let prev = ""; prev !== s;) { prev = s; s = s.replace(/(\d)o|o(?=\d)/g, (m, a) => (a || "") + "0").replace(/(\d)[il]|[il](?=\d)/g, (m, a) => (a || "") + "1"); }
-  s = s.replace(/(^|\D)\d{1,4}[\/.-]\d{1,2}[\/.-]\d{2,4}(?!\d)/g, "$1 date ").replace(/(^|\D)\d{1,2}:\d{2}(?!\d)/g, "$1 time "); // dates and times
-  return s.replace(/(\d)[\s.()_\/,*#~|:;+-]+(?=\d)/g, "$1");
+  s = s.replace(new RegExp(PHONE_DATETIME, "g"), " date ");
+  return s.replace(new RegExp(PHONE_JOIN, "g"), "$1");
 }
 export function hasPhone(text) {
   if (!text) return false;

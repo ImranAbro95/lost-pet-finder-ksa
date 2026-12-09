@@ -829,6 +829,8 @@ $job$);
 -- a) Screening for the new pages. Same patterns as guard.js MORE_RULES and MORE_FREE (keep in step). Text that mentions money,
 --    payment, a deposit, shipping, delivery, a courier, a rehoming fee or insurance is held as 'payment'; a wild or exotic animal
 --    as 'wild'; then the v1.17 screen_text runs ('sale', 'payment', 'insult', 'impersonation', 'contact'). "No fee" is set aside.
+-- Updated by v1.28 (B20261207043300): the v1.24 screen_more (AED, dirham, PKR, rupees, JazzCash, Easypaisa), so replaying
+-- the migration files in filename order never undoes it. Keep identical to the v1.24 screen_more in schema.sql section 22.
 create or replace function public.screen_more(t text) returns text language plpgsql immutable set search_path = public as $$
 declare s text; r text[];
 begin
@@ -838,7 +840,7 @@ begin
   s := regexp_replace(s, 'no (rehoming )?fees?|free of charge|without (any )?(fees?|payment|money)|no money|no payment|بدون (اي )?(رسوم|مقابل|فلوس|مبلغ)|لا يوجد رسوم|ما فيه رسوم', ' ', 'g');
   foreach r slice 1 in array array[
     ['wild', '(^|[^a-z0-9_])(lions?|lioness|tigers?|cheetahs?|leopards?|panthers?|jaguars?|pumas?|lynx|caracals?|monkeys?|apes?|baboons?|chimps?|chimpanzees?|gorillas?|falcons?|hawks?|eagles?|owls?|vultures?|snakes?|pythons?|cobras?|vipers?|foxes|fox|wolf|wolves|bears?|hyenas?|crocodiles?|alligators?|turtles?|tortoises?|lizards?|iguanas?|chameleons?|scorpions?|tarantulas?|deer|gazelles?|oryx|ibex)([^a-z0-9_]|$)|(^|[^ء-ي])(و|ب|ف|ل)?(ال)?(اسد|اسود الغاب|لبوه|نمر|نمور|شيتا|ببر|وشق|قرد|قرود|سعدان|بابون|شمبانزي|غوريلا|صقر|صقور|شاهين|نسر|نسور|عقاب|بوم|ثعبان|ثعابين|افعي|افاعي|كوبرا|ثعلب|ثعالب|ذئب|ذياب|دب|دببه|ضبع|تمساح|تماسيح|سلحفاه|سلاحف|سحليه|ورل|ضب|حرباء|عقرب|عقارب|غزال|غزلان|وعل)(ه|ات|ين|ان)?([^ء-ي]|$)'],
-    ['payment', '(^|[^a-z0-9_])(money|cash|pay|paid|paying|payment|payments|price|prices|fee|fees|rehoming fee|deposit|deposits|shipping|ship|shipped|delivery|deliver|delivered|courier|couriers|cargo|insurance|insured|sar|riyals?|transfer|stc ?pay|iban)([^a-z0-9_]|$)|(^|[^ء-ي])(و|ب|ف|ل)?(ال)?(فلوس|مبلغ|سعر|رسوم|رسم|عربون|دفع|ادفع|يدفع|تدفع|مدفوع|شحن|توصيل|مندوب|تامين|ريال|كاش|تحويل|حواله|ايبان)(ه|ات|ين|ان)?([^ء-ي]|$)']] loop
+    ['payment', '(^|[^a-z0-9_])(money|cash|pay|paid|paying|payment|payments|price|prices|fee|fees|rehoming fee|deposit|deposits|shipping|ship|shipped|delivery|deliver|delivered|courier|couriers|cargo|insurance|insured|sar|riyals?|aed|dirhams?|pkr|rs|rupees?|transfer|stc ?pay|iban|jazz ?cash|easy ?paisa)([^a-z0-9_]|$)|(^|[^ء-ي])(و|ب|ف|ل)?(ال)?(فلوس|مبلغ|سعر|رسوم|رسم|عربون|دفع|ادفع|يدفع|تدفع|مدفوع|شحن|توصيل|مندوب|تامين|ريال|درهم|دراهم|روبيه|كاش|تحويل|حواله|ايبان)(ه|ات|ين|ان)?([^ء-ي]|$)']] loop
     if s ~ r[2] then return r[1]; end if;
   end loop;
   return public.screen_text(s);
@@ -1660,4 +1662,33 @@ do $$ begin
     create trigger privacy_log_quota before insert on public.privacy_log for each row execute function public.guard_record_quota(); end if;
   if not exists (select 1 from pg_trigger where tgrelid = 'public.consents'::regclass and tgname = 'consents_quota') then
     create trigger consents_quota before insert on public.consents for each row execute function public.guard_record_quota(); end if;
+end $$;
+
+-- 25. v1.28 (backlog B20261209092259, owner decision 2026-12-09): stronger phone filter. No DROP; safe to re-run.
+--     Same rules as guard.js phoneText (keep in step): every invisible format character AND combining mark is removed
+--     (keycap emoji digits); any run of characters that are not letters or digits between digits counts as a separator
+--     (• · = ' ! ? & % [ ] and the like); a date or time is set aside only when it is a real one (day 1-31, month 1-12,
+--     hour 0-23) and is not chained to another number, so 966-55-123-4567, 0551-23-45-67 and 055 12:34 567 are refused
+--     while 'Seen 24.11.2026, 10:30' and 'Seen 1/12/2026 - 2/12/2026' still pass. has_phone (section 22) is unchanged.
+create or replace function public.phone_text(t text) returns text language plpgsql immutable set search_path = public as $$
+declare s text; prev text; w text[];
+begin
+  if t is null then return ''; end if;
+  s := lower(translate(normalize(t, NFKC), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹إأآة', '01234567890123456789اااه'));
+  s := regexp_replace(s, '[\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F\u0300-\u036F\u0483-\u0489\u0591-\u05C7\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7-\u06E8\u06EA-\u06ED\u08D3-\u08E1\u08E3-\u08FF\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE00-\uFE0F\uFE20-\uFE2F\U000E0100-\U000E01EF]', '', 'g');
+  s := regexp_replace(s, '[\u2010-\u2015\u2212]', '-', 'g');
+  foreach w slice 1 in array array[
+    ['zero|oh','0'],['one','1'],['two','2'],['three','3'],['four','4'],['five','5'],['six','6'],['seven','7'],['eight','8'],['nine','9'],
+    ['صفر','0'],['واحد|واحده','1'],['اثنين|اثنان|اثنتين|اثنتان','2'],['ثلاثه|ثلاث','3'],['اربعه|اربع','4'],['خمسه|خمس','5'],
+    ['سته|ست','6'],['سبعه|سبع','7'],['ثمانيه|ثماني|ثمان','8'],['تسعه|تسع','9']] loop
+    s := regexp_replace(s, '(^|[^a-z؀-ۿ])(?:' || w[1] || ')(?=[^a-z؀-ۿ]|$)', '\1' || w[2], 'g');
+  end loop;
+  loop
+    prev := s;
+    s := regexp_replace(regexp_replace(s, '(\d)o', '\10', 'g'), 'o(?=\d)', '0', 'g');
+    s := regexp_replace(regexp_replace(s, '(\d)[il]', '\11', 'g'), '[il](?=\d)', '1', 'g');
+    exit when s = prev;
+  end loop;
+  s := regexp_replace(s, '(?<!\d[^a-z\u0620-\u064A\u066E-\u06D3\u06D5-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFC0-9]*)(?:(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1[0-2])[/.-](?:\d{4}|\d{2})|(?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\d|3[01])[/.-](?:\d{4}|\d{2})|\d{4}[/.-](?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\d|3[01])|(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)(?:[^a-z\u0620-\u064A\u066E-\u06D3\u06D5-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFC0-9]*(?:(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1[0-2])[/.-](?:\d{4}|\d{2})|(?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\d|3[01])[/.-](?:\d{4}|\d{2})|\d{4}[/.-](?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\d|3[01])|(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?))*(?![^a-z\u0620-\u064A\u066E-\u06D3\u06D5-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFC0-9]*\d)', ' date ', 'g');
+  return regexp_replace(s, '(\d)[^a-z\u0620-\u064A\u066E-\u06D3\u06D5-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFC0-9]+(?=\d)', '\1', 'g');
 end $$;
