@@ -587,3 +587,38 @@ set role anon; select set_config('request.jwt.claim.sub','',false);
 select t_true('stories: a visitor sees the 2 stories still public', $q$select count(*) = 2 from public.reunion_stories$q$);
 select t_no('stories: a visitor cannot add a story', $q$insert into public.reunion_stories (case_id, story, consent_version) values ('25250000-0000-0000-0000-000000000008', 'This is my story about it', 'story-2026-12-09')$q$, 'row-level security|permission');
 reset role;
+-- v1.27: upload and record limits per person (B20261130043338)
+reset role; select set_config('request.jwt.claim.sub','',false);
+insert into auth.users values ('27000000-0000-0000-0000-000000000001','q1@example.test'),('27000000-0000-0000-0000-000000000002','q2@example.test'),
+ ('27000000-0000-0000-0000-000000000003','q3@example.test'),('27000000-0000-0000-0000-000000000004','q4@example.test');
+insert into public.profiles (user_id, privacy_version, accepted_at, is_adult, is_admin, blocked) values
+ ('27000000-0000-0000-0000-000000000001','2026-12-09',now(),true,false,false),('27000000-0000-0000-0000-000000000002','2026-12-09',now(),true,false,false),
+ ('27000000-0000-0000-0000-000000000003','2026-12-09',now(),true,false,false),('27000000-0000-0000-0000-000000000004','2026-12-09',now(),true,false,false);
+insert into storage.objects (bucket_id, name, created_at) select 'pet-photos', '27000000-0000-0000-0000-000000000002/old' || i || '.jpg', now() - interval '3 days' from generate_series(1, 79) i;
+select t_true('quotas: the photo bucket takes files up to 1 MB', $q$select file_size_limit = 1048576 from storage.buckets where id = 'pet-photos'$q$);
+set role authenticated; select set_config('request.jwt.claim.sub','27000000-0000-0000-0000-000000000001',false);
+select t_ok('quotas: 20 photo uploads in a day are allowed', $q$insert into storage.objects (bucket_id, name) select 'pet-photos', '27000000-0000-0000-0000-000000000001/p' || i || '.jpg' from generate_series(1, 20) i$q$);
+select t_no('quotas: the 21st photo upload in a day is refused', $q$insert into storage.objects (bucket_id, name) values ('pet-photos', '27000000-0000-0000-0000-000000000001/p21.jpg')$q$, 'row-level security');
+select t_ok('quotas: a post with own uploaded photos still saves', $q$insert into public.cases (id,kind,species,colors,city,event_date,photos) values
+  ('27270000-0000-0000-0000-000000000001','lost','cat','grey','riyadh',current_date,
+   array['https://bpgplywscvfwfqdhwgfk.supabase.co/storage/v1/object/public/pet-photos/27000000-0000-0000-0000-000000000001/p1.jpg'])$q$);
+select set_config('request.jwt.claim.sub','27000000-0000-0000-0000-000000000002',false);
+select t_ok('quotas: the 80th file in total is allowed', $q$insert into storage.objects (bucket_id, name) values ('pet-photos', '27000000-0000-0000-0000-000000000002/n80.jpg')$q$);
+select t_no('quotas: the 81st file in total is refused', $q$insert into storage.objects (bucket_id, name) values ('pet-photos', '27000000-0000-0000-0000-000000000002/n81.jpg')$q$, 'row-level security');
+select set_config('request.jwt.claim.sub','dddddddd-0000-0000-0000-000000000004',false);
+select t_ok('quotas: moderators are not limited (25 uploads)', $q$insert into storage.objects (bucket_id, name) select 'pet-photos', 'dddddddd-0000-0000-0000-000000000004/m' || i || '.jpg' from generate_series(1, 25) i$q$);
+select set_config('request.jwt.claim.sub','27000000-0000-0000-0000-000000000003',false);
+select t_ok('quotas: accepting the notice 10 times in a day is allowed', $q$select public.accept_privacy('2026-12-09', true) from generate_series(1, 10)$q$);
+select t_no('quotas: accept_privacy flood is refused', $q$select public.accept_privacy('2026-12-09', true) from generate_series(1, 10)$q$, 'rate_limit: records');
+select t_no('quotas: direct consent-insert flood is refused', $q$insert into public.consents (user_id, purpose, version) select auth.uid(), 'public_post', 'x' from generate_series(1, 60)$q$, 'rate_limit: records');
+select set_config('request.jwt.claim.sub','27000000-0000-0000-0000-000000000004',false);
+select t_no('quotas: log_privacy flood is refused', $q$select public.log_privacy('export', 'x') from generate_series(1, 60)$q$, 'rate_limit: records');
+select t_ok('quotas: 49 privacy log rows are allowed', $q$select public.log_privacy('export', 'x') from generate_series(1, 49)$q$);
+select t_ok('quotas: withdraw_whatsapp 60 times does not fail (consent withdrawal always works)', $q$select public.withdraw_whatsapp() from generate_series(1, 60)$q$);
+reset role;
+select t_true('quotas: the withdraw flood wrote no more than 50 log rows', $q$select count(*) = 50 from public.privacy_log where user_id = '27000000-0000-0000-0000-000000000004'$q$);
+set role authenticated; select set_config('request.jwt.claim.sub','27000000-0000-0000-0000-000000000004',false);
+select t_ok('quotas: deleting the account still works over the limit', $q$select public.delete_my_account()$q$);
+reset role; select set_config('request.jwt.claim.sub','',false);
+select t_true('quotas: the account is gone', $q$select not exists (select 1 from auth.users where id = '27000000-0000-0000-0000-000000000004')$q$);
+select t_true('quotas: visitors cannot call the quota helpers', $q$select not has_function_privilege('anon','public.upload_quota_ok()','execute') and not has_function_privilege('anon','public.record_quota_ok()','execute')$q$);

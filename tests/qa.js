@@ -774,7 +774,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.19 Layout','360 px: the home page with the new section never scrolls sideways', !(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)));
   { const sch=src('repo/supabase/schema.sql'), mig=src('repo/supabase/migrations/20261204150000_v1_21_lock_internal_functions.sql').split('\n').slice(2).join('\n');
     const trig=[...sch.matchAll(/create or replace function public\.(\w+)\(\) returns trigger/g)].map(m=>m[1]);
-    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story)/.test(f)&&!mig.includes('public.'+f+'()'));
+    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story|record_quota)/.test(f)&&!mig.includes('public.'+f+'()'));
     R('v1.21 Database','every older trigger function is locked (not callable as an API endpoint), migration = schema section 20', sch.includes('-- 20. v1.21')&&sch.includes(mig.trim())&&!missing.length&&!/^\s*drop\b/im.test(mig), missing.join()); }
   // ---- v1.22: administrator dashboard
   { await q.setViewportSize({width:390,height:844}); await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); const wasIn=await q.evaluate(()=>{ try { return localStorage.getItem('lpf-demo-user'); } catch(e){ return null; } }); if(!wasIn) await signin(q); await reload(q,'#dashboard',900);
@@ -1080,21 +1080,33 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const ids=I.CITIES.map(c=>c.id);
   R('v1.24 Countries','three countries (Saudi Arabia, UAE, Pakistan); every city has a country, EN + AR names and a map point; ids are unique', I.COUNTRIES.map(c=>c.id).join()==='sa,ae,pk' && I.CITIES.every(c=>['sa','ae','pk'].includes(c.country)&&c.en&&c.ar&&isFinite(c.lat)&&isFinite(c.lng)) && new Set(ids).size===ids.length);
   R('v1.24 Countries','UAE has its 7 emirates plus Al Ain; Pakistan has Karachi, Lahore, Islamabad, Rawalpindi, Faisalabad, Multan, Peshawar, Quetta', ['dubai','abudhabi','sharjah','ajman','rak','fujairah','uaq','alain'].every(i=>I.countryOf(i)==='ae') && ['karachi','lahore','islamabad','rawalpindi','faisalabad','multan','peshawar','quetta'].every(i=>I.countryOf(i)==='pk') && I.countryOf('riyadh')==='sa' && I.countryOf('unknown')==='sa');
-  // country guessed from the device time zone (no location, no IP)
+  // country guessed from the device time zone (no location, no IP); v1.26: shown as a quiet line, changed in a small sheet
+  const pickCountry=async(q,id,where='#countryBrowse')=>{ await q.click(where+' [data-country-open]'); await q.waitForTimeout(150); await q.click(`#countrySheet [data-country-pick="${id}"]`); await q.waitForTimeout(600); };
   for(const [tz,want] of [['Asia/Dubai','ae'],['Asia/Karachi','pk'],['Asia/Riyadh','sa'],['Europe/London','sa']]){ const q=await newPage({timezoneId:tz}); await fresh(q);
-    R('v1.24 Country picker',`time zone ${tz} starts on ${want}`, (await q.inputValue('#countryHome'))===want); await q.context().close(); }
+    const name=I.COUNTRIES.find(c=>c.id===want).en;
+    R('v1.24 Country picker',`time zone ${tz} starts on ${want} without asking (Home says "Pets in ${name}")`, ((await q.textContent('#countryHome'))||'').includes('Pets in '+name) && !(await q.$('#app select[data-country]'))); await q.context().close(); }
   const q=await newPage({timezoneId:'Asia/Karachi'}); let nom=[]; q.on('request',r=>{ if(r.url().includes('nominatim')) nom.push(r.url()); }); await fresh(q);
-  R('v1.24 Country picker','Home shows the picker with a label; Pakistan has none of the Riyadh example posts', !!(await q.$('label.country-pick select#countryHome')) && (await q.$$('#app .grid .card')).length===0);
+  R('v1.26 Country','Home asks nothing: no country picker, just a quiet "Pets in Pakistan · Change" line; Pakistan has none of the Riyadh example posts', !(await q.$('#app select')) && !(await q.$('.country-pick')) && !!(await q.$('#countryHome button[data-country-open]')) && (await q.$$('#app .grid .card')).length===0);
+  R('v1.26 Country','the footer shows the country with a Change link on every page', ((await q.textContent('#countryFoot'))||'').includes('Pakistan') && !!(await q.$('#countryFoot [data-country-open]')));
+  await q.click('#countryHome [data-country-open]'); await q.waitForTimeout(200);
+  const sheet=await q.evaluate(()=>{ const d=document.getElementById('countrySheet'); return d && {open:d.open, opts:[...d.querySelectorAll('[data-country-pick]')].map(b=>({id:b.dataset.countryPick,p:b.getAttribute('aria-pressed'),h:b.getBoundingClientRect().height})), title:d.querySelector('h2').textContent}; });
+  R('v1.26 Country','"Change" opens a small sheet with Saudi Arabia, UAE and Pakistan (current one marked), each at least 44 px tall', sheet && sheet.open && sheet.opts.map(o=>o.id).join()==='sa,ae,pk' && sheet.opts.find(o=>o.id==='pk').p==='true' && sheet.opts.every(o=>o.h>=44) && sheet.title==='Choose your country', JSON.stringify(sheet));
+  await q.click('#countryCancel'); await q.waitForTimeout(200);
+  R('v1.26 Country','Cancel closes the sheet and keeps the country', !(await q.evaluate(()=>document.getElementById('countrySheet').open)) && ((await q.textContent('#countryHome'))||'').includes('Pakistan'));
   await go(q,'#browse-lost',500); const pkCities=await q.$$eval('#fCity option',o=>o.map(x=>x.value).filter(Boolean));
   R('v1.24 Lists','Pakistan: the city filter lists only Pakistani cities, and the Riyadh examples are not shown', pkCities.length===12 && pkCities.every(c=>['karachi','lahore','islamabad','rawalpindi','faisalabad','multan','peshawar','quetta','hyderabad-pk','sialkot','gujranwala','other-pk'].includes(c)) && (await q.$$('#results .card')).length===0, pkCities.join());
-  await q.selectOption('#countryBrowse','ae'); await q.waitForTimeout(600);
+  await pickCountry(q,'ae');
   R('v1.24 Lists','changing the country on a list switches it to UAE cities and is remembered', (await q.$$eval('#fCity option',o=>o.map(x=>x.value).filter(Boolean))).includes('dubai') && (await q.evaluate(()=>localStorage.getItem('lpf-country')))==='ae');
-  await q.selectOption('#countryBrowse','pk'); await q.waitForTimeout(500);
+  await pickCountry(q,'pk');
   await signin(q); await go(q,'#report-lost',400);
-  const rc=await q.$$eval('#city option',o=>o.map(x=>x.value)); R('v1.24 Report form','Pakistan: city choices are Pakistani, Karachi first', rc[0]==='karachi' && rc.every(c=>I.countryOf(c)==='pk'), rc.join());
+  const rc=await q.$$eval('#city option',o=>o.map(x=>x.value)); R('v1.24 Report form','Pakistan: city choices are Pakistani, Karachi first', rc[0]==='karachi' && rc.slice(0,-1).every(c=>I.countryOf(c)==='pk'), rc.join());
+  R('v1.26 Report form','the last city choice is "Different country…"', rc.at(-1)==='__country' && (await q.$eval('#city option:last-child',o=>o.textContent))==='Different country…');
   await q.setInputFiles('#photos','c2.jpg'); await q.click('#nextBtn'); await q.waitForTimeout(150); await q.click('label.chip:has-text("cream / beige")'); await q.click('#nextBtn'); await q.waitForTimeout(150);
   await q.fill('#addrQ','Gulberg'); await q.click('#addrGo'); await q.waitForTimeout(1500);
   R('v1.24 Address','address search is limited to the chosen country (countrycodes=pk)', nom.length>0 && nom.every(u=>u.includes('countrycodes=pk')), nom.join(' '));
+  await q.focus('#city'); await q.selectOption('#city','__country'); await q.waitForTimeout(250);
+  R('v1.26 Report form','choosing "Different country…" opens the country sheet and keeps the chosen city', await q.evaluate(()=>document.getElementById('countrySheet').open) && (await q.inputValue('#city'))==='karachi');
+  await q.click('#countryCancel'); await q.waitForTimeout(200);
   await q.selectOption('#city','lahore'); await q.fill('#district','Gulberg'); await q.click('#nextBtn'); await q.waitForTimeout(150);
   await q.fill('#public_whatsapp','0300 1234567'); await q.check('#waOk'); await q.check('#consent'); await q.click('#nextBtn'); await q.waitForTimeout(2200);
   const pkId=(await H(q)).slice(6);
@@ -1106,7 +1118,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const wa=await q.$$eval('a[href*="wa.me/"]',a=>a.map(x=>x.href).join(' '));
   R('v1.24 WhatsApp','seen by someone else, a Pakistani number 0300… becomes wa.me/92300…', wa.includes('wa.me/923001234567'), wa);
   await go(q,'#browse-lost',500); const inPk=(await q.$$eval('#results .card',c=>c.length));
-  await q.selectOption('#countryBrowse','sa'); await q.waitForTimeout(600); const inSa=await q.$$eval('#results a[href]',a=>a.map(x=>x.getAttribute('href')));
+  await pickCountry(q,'sa'); const inSa=await q.$$eval('#results a[href]',a=>a.map(x=>x.getAttribute('href')));
   R('v1.24 Lists','the Lahore post is listed under Pakistan and not under Saudi Arabia', inPk===1 && !inSa.some(h=>h.includes(pkId)), inPk+' '+inSa.length);
   // legal pages follow the country
   const legal={}; for(const c of ['sa','ae','pk']){ await q.evaluate(c=>localStorage.setItem('lpf-country',c),c); await q.reload(); await q.waitForTimeout(300); await go(q,'#privacy',500); legal[c]=await q.textContent('#app'); await go(q,'#terms',400); legal[c]+=' || '+await q.textContent('#app'); }
@@ -1122,8 +1134,8 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   // 360 px: picker visible, no sideways scroll, header site name not cut (EN + AR)
   await q.setViewportSize({width:360,height:780}); const bad=[];
   for(const l of ['en','ar']){ await q.evaluate(l=>localStorage.setItem('lpf-lang',l),l); await q.reload(); await q.waitForTimeout(400);
-    for(const r of ['#home','#browse-found']){ await go(q,r,450); const m=await q.evaluate(()=>({sw:document.documentElement.scrollWidth>innerWidth+1, pick:(()=>{const e=document.querySelector('.country-pick select'); if(!e) return 0; const b=e.getBoundingClientRect(); return b.height>=44 && b.width>0})(), cut:(()=>{const e=document.getElementById('brandShort'); return e && e.scrollWidth>e.clientWidth+1})()})); if(m.sw||!m.pick||m.cut) bad.push(l+r+JSON.stringify(m)); } }
-  R('v1.24 Layout','360 px EN + AR: country picker visible (44 px tall) on Home and lists, no sideways scroll, site name not cut', !bad.length, bad.join(' '));
+    for(const r of ['#home','#browse-found']){ await go(q,r,450); const m=await q.evaluate(()=>({sw:document.documentElement.scrollWidth>innerWidth+1, pick:(()=>{const e=document.querySelector('#app .country-line [data-country-open]'); if(!e) return 0; const b=e.getBoundingClientRect(); return b.height>=44 && b.width>0})(), cut:(()=>{const e=document.getElementById('brandShort'); return e && e.scrollWidth>e.clientWidth+1})()})); if(m.sw||!m.pick||m.cut) bad.push(l+r+JSON.stringify(m)); } }
+  R('v1.24 Layout','360 px EN + AR: the country "Change" link is visible (44 px tap height) on Home and lists, no sideways scroll, site name not cut', !bad.length, bad.join(' '));
   await q.context().close();
   // filters (app and database are checked separately in tests/sql)
   const yes=['call 0501234567','+971 50 123 4567','971501234567','0300 1234567','+92 300 1234567','923001234567','3001234567','04 123 4567','042 3576 1234','zero three zero zero one two three four five six seven','00971501234567'];
@@ -1146,7 +1158,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.25 Privacy','notice 2026-12-09 lists the reunion story (what, separate consent, who sees it, how long, export) in EN + AR', L.NOTICE_VERSION>='2026-12-09' && /<td>Reunion story<\/td>/.test(pe) && /separately if you share a reunion story/.test(pe) && /your reunion story if you share one/.test(pe) && /A reunion story is removed from view if the post is reopened/.test(pe) && /suggested places and reunion stories\)/.test(pe)
     && /<td>قصة العودة<\/td>/.test(pa) && /لنشر قصة العودة/.test(pa) && /وقصة العودة إن نشرتها/.test(pa) && /تختفي قصة العودة إذا أُعيد فتح المنشور/.test(pa) && /اقترحتها وقصص العودة\)/.test(pa));
   const md=path.join(ROOT,'repo','supabase','migrations'); const mf=fs.readdirSync(md).find(f=>/_v1_25_reunion_stories\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const sql=src('repo/supabase/schema.sql');
-  R('v1.25 Database','migration v1_25 exists, has no DROP or DELETE FROM, schema.sql ends with it; row rules, consent version, phone + screening refusal and a 5-a-day limit', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.trimEnd().endsWith(mig.trimEnd())
+  R('v1.25 Database','migration v1_25 exists, has no DROP or DELETE FROM, schema.sql contains it (v1.27 follows it); row rules, consent version, phone + screening refusal and a 5-a-day limit', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.includes(mig.trimEnd())
     && /alter table public\.reunion_stories enable row level security/.test(mig) && /c\.status = 'reunited' and c\.held_for is null/.test(mig) && /consent_version text not null/.test(mig) && /public\.has_phone\(new\.story\)/.test(mig) && /public\.screen_text\(new\.story\)/.test(mig) && /rate_limit: stories/.test(mig) && /on delete cascade/.test(mig) && new RegExp(mig.match(/consent_version ~ '([^']+)'/)[1]).test(D.STORY_CONSENT), mf||'missing');
   R('v1.25 Export','"Download my data" includes reunion stories in both the live and demo stores', (src('data.js').match(/reunion_stories:/g)||[]).length===2);
   const q=await newPage(); await fresh(q); await signin(q); const id=await post(q,'lost',{name:'Story Cat'});
@@ -1186,6 +1198,21 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.25 Stories','no page errors', q._errs.length===0, q._errs.join(';'));
   await q.context().close();
 }
+
+// ---------- 13e. v1.27: upload and record limits per person (B20261130043338) ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const sql=src('repo/supabase/schema.sql'); const md=path.join(ROOT,'repo','supabase','migrations');
+  const mf=fs.readdirSync(md).find(f=>/_v1_27_upload_record_limits\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const body=mig.split('\n').slice(2).join('\n').trim();
+  R('v1.27 Database','migration v1_27 exists, has no DROP or DELETE FROM, sorts after every other migration, and schema.sql ends with it (section 24)', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.trimEnd().endsWith(body) && fs.readdirSync(md).sort().at(-1)===mf, mf||'missing');
+  R('v1.27 Database','photo uploads: 20 a day and 80 files per person, moderators unlimited, in the upload row rule; bucket limit 1 MB', /< 20\n/.test(body) && /\) < 80\)/.test(body) && /public\.is_admin\(\) or/.test(body) && /and public\.can_post\(\) and public\.upload_quota_ok\(\)\);/.test(body) && /file_size_limit = 1048576/.test(body));
+  R('v1.27 Database','consent and privacy-log rows: 50 a day per person; deleting the account and withdrawing consent are never blocked', /< 50/.test(body) && /alter policy "consents: add own" on public\.consents with check \(user_id = auth\.uid\(\) and public\.record_quota_ok\(\)\)/.test(body) && /new\.action in \('delete_account', 'withdraw'\) then return null/.test(body) && /rate_limit: records/.test(body) && /revoke execute on function public\.guard_record_quota\(\) from public, anon, authenticated/.test(body));
+  const D=src('data.js'), S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS, g=await import('file://'+path.join(ROOT,'guard.js'));
+  R('v1.27 Upload','a refused photo upload shows the daily-limit message (EN + AR mention 20 photos)', D.includes('/row-level security|violates row|unauthorized/i.test(') && D.includes('? limitError("photos") : error;') && g.errKind(g.limitError('photos'))==='limit' && S.en.errLimit.includes('20 photos') && S.ar.errLimit.includes('20 صورة'));
+  const q=await newPage(); await fresh(q);
+  const sz=await q.evaluate(async()=>{ const m=await import('/data.js'); const c=document.createElement('canvas'); c.width=2400; c.height=1800; const x=c.getContext('2d'); const im=x.createImageData(c.width,c.height);
+    for(let i=0;i<im.data.length;i+=4){ im.data[i]=Math.random()*255; im.data[i+1]=Math.random()*255; im.data[i+2]=Math.random()*255; im.data[i+3]=255; } x.putImageData(im,0,0);
+    const big=await new Promise(r=>c.toBlob(r,'image/png')); const out=await m.shrink(big,1280,0.8); return {in:big.size,out:out.size,max:m.SHRINK_MAX,type:out.type}; });
+  R('v1.27 Upload','a very detailed photo is shrunk below 900 KB (bucket limit 1 MB) and stays a JPEG', sz.out>0 && sz.out<=sz.max && sz.max<=1048576 && sz.type==='image/jpeg', JSON.stringify(sz));
+  R('v1.27 Upload','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));

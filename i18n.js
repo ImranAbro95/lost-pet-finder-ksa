@@ -1,7 +1,7 @@
 // Text in English and Arabic. Add a key in both languages when you add text to the site.
 export const STRINGS = {
   en: {
-    appName: "Lost Pet Finder", appShort: "Pet Finder", countryLabel: "Country", countrySet: "Showing posts in {c}",
+    appName: "Lost Pet Finder", appShort: "Pet Finder", countryLabel: "Country", countrySet: "Showing posts in {c}", countryIn: "Pets in {c}", countryChange: "Change", countryTitle: "Choose your country", countryHelp: "We picked this from your phone's time zone. Posts, cities and the privacy notice follow it.", countryOther: "Different country…", countryCancel: "Cancel",
     tagline: "Lost or found a pet in Saudi Arabia, the UAE or Pakistan? Post it here and we search for matches every hour.",
     navHome: "Home", navLost: "Lost pets", navFound: "Found pets", navMine: "My posts",
     iLost: "I lost a pet", iFound: "I found a pet",
@@ -81,7 +81,7 @@ export const STRINGS = {
     posterLastSeen: "Last seen", posterFoundAt: "Found in", posterMarks: "Marks",
     posterAskLost: "Have you seen this pet? Please call", posterAskFound: "Is this your pet? Please call",
     posterScan: "Scan for more photos", posterScanWa: "Scan to message on WhatsApp",
-    errLimit: "You have reached today's limit for this (5 posts, 40 messages with at most 10 to the same person, 10 reports or 10 sightings a day; deleted posts still count). It keeps the site free of spam. Please try again tomorrow.",
+    errLimit: "You have reached today's limit for this (5 posts, 20 photos, 40 messages with at most 10 to the same person, 10 reports or 10 sightings a day; deleted posts still count). It keeps the site free of spam. Please try again tomorrow.",
     errDuplicate: "You sent this same message a few minutes ago. Please wait for a reply before writing again.", errPhoneText: "Please remove the phone number from this text. To show a number, use the separate WhatsApp field: it appears only if you tick the box. This protects you from scammers.",
     installTitle: "Add to your home screen", installSub: "Open it like an app, even with a weak connection.", installBtn: "Install", installLater: "Not now", installIOS: "In Safari tap Share, then \"Add to Home Screen\".",
     shareOn: "Share on", shareNative: "More apps",
@@ -160,7 +160,7 @@ export const STRINGS = {
     accountShort: "Account", signinShort: "Sign in / Sign up", newItems: "{n} new", newsLine: "Since your last visit: {m} new messages and {p} new posts that may match yours."
   },
   ar: {
-    appName: "مفقودات الحيوانات الأليفة", appShort: "مفقودات الحيوانات", countryLabel: "الدولة", countrySet: "تُعرض الآن منشورات {c}",
+    appName: "مفقودات الحيوانات الأليفة", appShort: "مفقودات الحيوانات", countryLabel: "الدولة", countrySet: "تُعرض الآن منشورات {c}", countryIn: "الحيوانات في {c}", countryChange: "تغيير", countryTitle: "اختر دولتك", countryHelp: "اخترناها من المنطقة الزمنية لهاتفك. المنشورات والمدن وسياسة الخصوصية تتبعها.", countryOther: "دولة أخرى…", countryCancel: "إلغاء",
     tagline: "فقدت حيوانك الأليف أو لقيت حيواناً في السعودية أو الإمارات أو باكستان؟ انشره هنا ونبحث عن تطابق كل ساعة.",
     navHome: "الرئيسية", navLost: "حيوانات مفقودة", navFound: "حيوانات معثور عليها", navMine: "منشوراتي",
     iLost: "فقدت حيواني", iFound: "لقيت حيواناً",
@@ -240,7 +240,7 @@ export const STRINGS = {
     posterLastSeen: "آخر مكان شوهد فيه", posterFoundAt: "مكان العثور عليه", posterMarks: "علامات مميزة",
     posterAskLost: "هل رأيته؟ يرجى الاتصال", posterAskFound: "هل هذا حيوانك؟ يرجى الاتصال",
     posterScan: "امسح لمزيد من الصور", posterScanWa: "امسح للمراسلة عبر واتساب",
-    errLimit: "وصلت إلى الحد اليومي لهذا الإجراء (5 منشورات، أو 40 رسالة منها 10 كحد أقصى للشخص نفسه، أو 10 بلاغات، أو 10 مشاهدات يومياً؛ والمنشورات المحذوفة تُحسب أيضاً). هذا يحمي الموقع من الرسائل المزعجة. حاول مرة أخرى غداً.",
+    errLimit: "وصلت إلى الحد اليومي لهذا الإجراء (5 منشورات، أو 20 صورة، أو 40 رسالة منها 10 كحد أقصى للشخص نفسه، أو 10 بلاغات، أو 10 مشاهدات يومياً؛ والمنشورات المحذوفة تُحسب أيضاً). هذا يحمي الموقع من الرسائل المزعجة. حاول مرة أخرى غداً.",
     errDuplicate: "أرسلت هذه الرسالة نفسها قبل دقائق. انتظر الرد قبل أن تكتب مرة أخرى.", errPhoneText: "يرجى حذف رقم الهاتف من هذا النص. لإظهار رقمك استخدم خانة واتساب المخصصة، ولن يظهر إلا إذا وضعت علامة الموافقة. هذا يحميك من المحتالين.",
     installTitle: "أضفه إلى الشاشة الرئيسية", installSub: "افتحه كتطبيق حتى مع اتصال ضعيف.", installBtn: "تثبيت", installLater: "ليس الآن", installIOS: "في Safari اضغط مشاركة ثم \"إضافة إلى الشاشة الرئيسية\".",
     shareOn: "شارك على", shareNative: "تطبيقات أخرى",
