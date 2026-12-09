@@ -433,6 +433,9 @@ export function mountHelp({ getLang, cfg }) {
   panel.id = "helpPanel"; panel.className = "help-panel"; panel.hidden = true;
   panel.setAttribute("role", "dialog"); panel.setAttribute("aria-labelledby", "helpTitle");
   document.body.append(fab, panel);
+  // v1.29 (B20261207112014): slide the button away while scrolling down, bring it back on scroll up (phones, via CSS).
+  let lastY = scrollY;
+  addEventListener("scroll", () => { const y = scrollY; if (Math.abs(y - lastY) > 8) { document.body.classList.toggle("fab-away", y > lastY && y > 120); lastY = y; } }, { passive: true });
   const lang = () => (getLang() === "ar" ? "ar" : "en");
   const btns = (list, cls) => list.map(e => `<button type="button" class="help-q ${cls}" data-hq="${escH(e.id)}">${escH(e.q[lang()])}</button>`).join("");
   function render() {
