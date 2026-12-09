@@ -1,4 +1,4 @@
-import { LIMITS, limitError, phoneError, dupError, rowHasPhone, hasPhone, edgeDigits, screenRow, SCREEN_FIELDS, screenMore, screenText, textsHavePhone, MORE_SPECIES, MORE_LIMITS } from "./guard.js";
+import { LIMITS, limitError, phoneError, dupError, rowHasPhone, hasPhone, edgeDigits, screenRow, SCREEN_FIELDS, screenMore, screenText, textsHavePhone, MORE_SPECIES, MORE_LIMITS, roundRowPin } from "./guard.js";
 // v1.25 reunion stories (B008): the consent wording version stored with each story (i18n storyConsent; schema.sql section 23).
 export const STORY_CONSENT = "story-2026-12-09";
 export const STORY_LIMITS = { min: 10, max: 400, perDay: 5 };
@@ -216,13 +216,13 @@ class SupabaseStore {
 
   async createCase(row) {
     await this.ensureUser();
-    const { data, error } = await this.sb.from("cases").insert(row).select("id").single();
+    const { data, error } = await this.sb.from("cases").insert(roundRowPin(row)).select("id").single();
     if (error) throw error;
     return data.id;
   }
 
   async updateCase(id, patch) {
-    const { error } = await this.sb.from("cases").update(patch).eq("id", id);
+    const { error } = await this.sb.from("cases").update(roundRowPin(patch)).eq("id", id);
     if (error) throw error;
   }
 
@@ -629,7 +629,7 @@ class DemoStore {
     const id = "d" + Math.random().toString(36).slice(2, 10);
     // Same as the database (schema.sql section 18): screened posts wait for a moderator. The demo user is also the demo
     // moderator, so the demo screens every post (the database does not screen moderators' own posts).
-    this.db.cases.push({ ...row, id, owner_id: this.uid, status: "open", held_for: screenRow(row), created_at: new Date().toISOString() });
+    this.db.cases.push({ ...roundRowPin(row), id, owner_id: this.uid, status: "open", held_for: screenRow(row), created_at: new Date().toISOString() });
     this._quota().posts++;
     this._save();
     return id;
@@ -637,7 +637,7 @@ class DemoStore {
   async updateCase(id, patch) {
     if (rowHasPhone(patch)) throw phoneError();
     const c = this.db.cases.find(x => x.id === id);
-    patch = { ...patch };
+    patch = roundRowPin(patch);
     // Only a moderator releases a held post; an edit is screened again (an owner's edit never clears held_for).
     if ("held_for" in patch && !(this.db.profile && this.db.profile.is_admin)) delete patch.held_for;
     if (c && SCREEN_FIELDS.some(k => k in patch && patch[k] !== c[k])) { const why = screenRow({ ...c, ...patch }); if (why) patch.held_for = why; }

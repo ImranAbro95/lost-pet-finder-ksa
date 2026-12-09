@@ -45,6 +45,13 @@ export function hasPhone(text) {
   return /(^|\D)((\+|00)?(966|971)|0)?5\d{8}(\D|$)|(^|\D)((\+|00)?92|0)?3[0-4]\d{8}(\D|$)|(\+|(^|\D)00)\d{9,14}(\D|$)|(^|\D)0[1-9]\d{7,9}(\D|$)/.test(phoneText(text));
 }
 
+// v1.30 (B20261203101238, owner decision 2026-12-09): a post's map pin is public, so it is kept to 3 decimals (about 100 m),
+// never to the metre: "Use my location" at home must not publish the home. The database rounds the same way (schema.sql
+// section 27, public.round_case_pin); public maps draw it as a ~150 m circle. Matching only uses 2-60 km bands.
+export const PIN_DECIMALS = 3;
+export const roundPin = v => (v == null || v === "" || !isFinite(+v)) ? null : Math.round(+v * 1000) / 1000;
+export const roundRowPin = row => { const r = { ...row }; if ("lat" in r) r.lat = roundPin(r.lat); if ("lng" in r) r.lng = roundPin(r.lng); return r; };
+
 export function limitError(what) { const e = new Error("rate_limit: " + what); e.code = "limit"; return e; }
 export function phoneError() { const e = new Error("phone_in_text"); e.code = "phone"; return e; }
 export function dupError() { const e = new Error("duplicate_message"); e.code = "dup"; return e; }

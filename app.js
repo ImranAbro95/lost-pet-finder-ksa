@@ -4,7 +4,7 @@ import { scoreMatch } from "./match.js";
 import { computeFingerprints, missingWork, photoMatchPct, BASIC_MODEL } from "./ai.js";
 import { renderPoster, canvasBlob, SIZES } from "./poster.js";
 import { icon, HERO_ART } from "./icons.js";
-import { hasPhone, rowHasPhone, edgeDigits, errKind, LIMITS } from "./guard.js";
+import { hasPhone, rowHasPhone, edgeDigits, errKind, LIMITS, roundPin } from "./guard.js";
 import { NOTICE_VERSION, privacyHtml, termsHtml } from "./legal.js";
 import { searchPlaces, reversePlace, matchCity, myLocation } from "./geo.js";
 import { initMore, isMoreRoute, routeMore, drawMoreAdmin, redFlag } from "./more.js";
@@ -696,13 +696,16 @@ async function viewBrowse(kind) {
 function drawMap(box, rows) {
   if (!window.L) { box.hidden = true; return; }
   killMap();
-  const withPin = rows.filter(c => typeof c.lat === "number" && typeof c.lng === "number");
+  // v1.30: pins are public, so they are drawn as an area of about 150 m around a point rounded to ~100 m, never as an exact spot.
+  const withPin = rows.filter(c => typeof c.lat === "number" && typeof c.lng === "number").map(c => ({ ...c, lat: roundPin(c.lat), lng: roundPin(c.lng) }));
   const center = withPin[0] ? [withPin[0].lat, withPin[0].lng] : [countryById(getCountry()).lat, countryById(getCountry()).lng];
   activeMap = L.map(box).setView(center, 11);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(activeMap);
   const pts = [];
   withPin.forEach(c => {
-    const m = L.circleMarker([c.lat, c.lng], { radius: 9, color: c.kind === "lost" ? "#B4232A" : "#1F6F4A", fillOpacity: .7 }).addTo(activeMap);
+    const col = c.kind === "lost" ? "#B4232A" : "#1F6F4A";
+    L.circle([c.lat, c.lng], { radius: 150, color: col, weight: 1, fillOpacity: .15, interactive: false, className: "pin-area" }).addTo(activeMap);
+    const m = L.circleMarker([c.lat, c.lng], { radius: 9, color: col, fillOpacity: .7 }).addTo(activeMap);
     const div = document.createElement("div");
     const a = document.createElement("a"); a.href = "#case-" + c.id; a.textContent = titleOf(c);
     const p = document.createElement("div"); p.textContent = placeLine(c) + " · " + c.event_date;
@@ -782,6 +785,7 @@ function viewReport(kind) {
      <label>${esc(t(lost ? "fDateLost" : "fDateFound"))}<input id="event_date" type="date" value="${esc(d("event_date") || today())}" max="${today()}"></label>
      <div class="chips"><button type="button" class="chip-btn" data-date="${today()}">${esc(t("today"))}</button><button type="button" class="chip-btn" data-date="${yest}">${esc(t("yesterday"))}</button></div>
      <div id="pinWrap"><div class="fieldset-q">${esc(t("fPin"))} ${optional}</div><div id="pickMap" class="map small"></div>
+       <small class="muted" id="pinPrivacy">${icon("shield")} ${esc(t("fPinPrivacy"))}</small>
        <button class="btn sm" type="button" id="clearPin" hidden>${esc(t("fPinClear"))}</button></div>
      <p class="err" data-err="3" hidden role="alert"></p>
    </fieldset>
@@ -806,7 +810,7 @@ function viewReport(kind) {
   document.body.classList.add("in-wizard");
 
   // ---- state ----
-  let step = 1, pin = (draft.lat != null && draft.lng != null) ? { lat: draft.lat, lng: draft.lng } : null, marker = null, files = [];
+  let step = 1, pin = (draft.lat != null && draft.lng != null) ? { lat: roundPin(draft.lat), lng: roundPin(draft.lng) } : null, marker = null, files = [];
   const form = document.getElementById("rf");
   const val = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
   const radio = name => { const el = form.querySelector(`input[name="${name}"]:checked`); return el ? el.value : ""; };
@@ -856,7 +860,7 @@ function viewReport(kind) {
     saveDraft();
   };
   const setPin = (lat, lng, zoom) => {
-    pin = { lat: +(+lat).toFixed(5), lng: +(+lng).toFixed(5) };
+    pin = { lat: roundPin(lat), lng: roundPin(lng) }; // v1.30: ~100 m, the pin is public
     if (activeMap && window.L) {
       if (marker) marker.setLatLng([pin.lat, pin.lng]); else marker = L.marker([pin.lat, pin.lng]).addTo(activeMap);
       activeMap.setView([pin.lat, pin.lng], zoom || Math.max(activeMap.getZoom(), 15));
@@ -898,8 +902,8 @@ function viewReport(kind) {
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(activeMap);
     if (pin) { marker = L.marker(c0).addTo(activeMap); document.getElementById("clearPin").hidden = false; }
     activeMap.on("click", e => {
-      pin = { lat: +e.latlng.lat.toFixed(5), lng: +e.latlng.lng.toFixed(5) };
-      if (marker) marker.setLatLng(e.latlng); else marker = L.marker(e.latlng).addTo(activeMap);
+      pin = { lat: roundPin(e.latlng.lat), lng: roundPin(e.latlng.lng) }; // v1.30: ~100 m, the pin is public
+      if (marker) marker.setLatLng([pin.lat, pin.lng]); else marker = L.marker([pin.lat, pin.lng]).addTo(activeMap);
       document.getElementById("clearPin").hidden = false; saveDraft();
       reverseFill(pin.lat, pin.lng);
     });
