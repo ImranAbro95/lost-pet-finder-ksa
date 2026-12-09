@@ -1,6 +1,6 @@
 # Transfer risk assessment: data stored outside Saudi Arabia
 
-Version 2026-11-28. Complete before launch and keep with this pack.
+Version 2026-12-09 (v1.31: UAE and Pakistan added). Complete before launch and keep with this pack.
 
 **What is transferred:** account email and ID, post content (pet photos, area, optional WhatsApp number), private messages, consent records. No sensitive data, no credit data, no children's data.
 
@@ -21,5 +21,16 @@ Version 2026-11-28. Complete before launch and keep with this pack.
 | Address text sent to Nominatim | Only typed words or a map point, no identity; one search per press of "Find"; users are told in the privacy notice |
 | Processor breach | Supabase security commitments; breach runbook |
 | Law change: draft 2026 amendment (Art. 23) proposes storing personal data inside the Kingdom; draft Art. 34 proposes registration for offshore transfers | Track the amendments; if adopted, move to a Saudi-hosted database (e.g. Google Cloud Dammam or Oracle Jeddah/Riyadh) and register with SDAIA if required |
+
+## UAE and Pakistan users (since v1.24)
+
+**UAE and Pakistan (since v1.24): waiting for lawyer review (backlog B20261205184501).**
+
+The same data goes to the same processors and region for every country; nothing extra is collected.
+
+| Country | Transfer | Basis stated in the notice | To confirm with a lawyer |
+| --- | --- | --- | --- |
+| United Arab Emirates | Out of the UAE to the Supabase region [region] | The user's consent, data minimised, with the safeguards the UAE law requires for transfers abroad | Whether consent is enough or the region needs an adequacy decision or contract clauses; which authority supervises; any registration |
+| Pakistan | Out of Pakistan to the Supabase region [region] | The user's consent | Whether a data protection law has passed by launch, and any localisation or registration rule it sets |
 
 Decision: [approve / revise], date, signed by [operator].

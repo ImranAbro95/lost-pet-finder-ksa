@@ -1,9 +1,17 @@
 // Privacy notice and terms (Arabic + English). v1.24 (owner decision 2026-12-05): the country-specific parts follow the visitor's
-// chosen country: Saudi Arabia (PDPL, SDAIA), the UAE (Federal Decree-Law No. 45 of 2021, UAE Data Office) or Pakistan (no general
+// chosen country: Saudi Arabia (PDPL, SDAIA), the UAE (Federal Decree-Law No. 45 of 2021; v1.31: the supervising authority is named neutrally until a lawyer confirms it) or Pakistan (no general
 // data protection law in force yet; PECA 2016). Information, not legal advice: the UAE and Pakistan wording waits for lawyer review.
 // Change NOTICE_VERSION whenever the meaning changes: signed-in users are then asked to accept again.
+// Rule (v1.31, B20261207112016): NOTICE_DATE is the real release date of the wording, never a future date, and NOTICE_VERSION
+// starts with it (add a letter when the wording changes twice on one day). The pages show "Updated <date> (version id ...)".
 import { getCountry } from "./i18n.js";
-export const NOTICE_VERSION = "2026-12-09"; // v1.25: reunion stories; v1.30 (same day): map pins rounded to about 100 m
+export const NOTICE_DATE = "2026-12-09";
+export const NOTICE_VERSION = "2026-12-09b"; // v1.25 reunion stories; v1.30 map pins ~100 m; v1.31 neutral UAE authority wording
+export function noticeUpdated(lang) {
+  let d = NOTICE_DATE;
+  try { d = new Intl.DateTimeFormat(lang === "ar" ? "ar-u-ca-gregory-nu-latn" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(NOTICE_DATE + "T12:00:00Z")); } catch (e) { /* keep ISO date */ }
+  return lang === "ar" ? `آخر تحديث ${d} (رقم الإصدار <bdi>${NOTICE_VERSION}</bdi>)` : `Updated ${d} (version id <bdi>${NOTICE_VERSION}</bdi>)`;
+}
 
 // The parts of the notice and terms that differ by country.
 const LAW = {
@@ -24,14 +32,14 @@ const LAW = {
     en: { intro: "Written in plain language under the UAE Federal Decree-Law No. 45 of 2021 on the Protection of Personal Data (PDPL).",
       transferH: "Transfers outside the UAE",
       transfer: r => `Data is stored on Supabase servers in ${r}, which is outside the UAE. We transfer only the minimum needed to provide the service to you, on the basis of your consent and with the safeguards the UAE law requires for transfers abroad.`,
-      complain: "You may also complain to the UAE Data Office.",
-      breach: "If a breach could harm you, we will notify the UAE Data Office and tell you without undue delay.",
+      complain: "You may also complain to the competent UAE data protection authority.",
+      breach: "If a breach could harm you, we will notify the competent UAE data protection authority as the law requires, and tell you without undue delay.",
       law: "These terms are governed by the laws of the United Arab Emirates." },
     ar: { intro: "نكتب هذه السياسة بلغة بسيطة وفق المرسوم بقانون اتحادي رقم 45 لسنة 2021 بشأن حماية البيانات الشخصية في دولة الإمارات.",
       transferH: "النقل خارج الإمارات",
       transfer: r => `تُحفظ البيانات على خوادم Supabase في ${r}، أي خارج دولة الإمارات. ننقل فقط الحد الأدنى اللازم لتقديم الخدمة لك، بناءً على موافقتك ومع الضمانات التي يتطلبها القانون الإماراتي للنقل إلى الخارج.`,
-      complain: "ويحق لك تقديم شكوى إلى مكتب الإمارات للبيانات.",
-      breach: "إذا حدث تسريب قد يضر بك فسنبلغ مكتب الإمارات للبيانات ونبلغك دون تأخير.",
+      complain: "ويحق لك تقديم شكوى إلى الجهة المختصة بحماية البيانات في دولة الإمارات.",
+      breach: "إذا حدث تسريب قد يضر بك فسنبلغ الجهة المختصة بحماية البيانات في دولة الإمارات وفق ما يتطلبه القانون، ونبلغك دون تأخير.",
       law: "تخضع هذه الشروط لقوانين دولة الإمارات العربية المتحدة." } },
   pk: {
     en: { intro: "Written in plain language. Pakistan does not yet have a general personal data protection law in force; we give you the same protections and rights as everyone else who uses the service, and the Prevention of Electronic Crimes Act 2016 applies.",
@@ -61,7 +69,7 @@ export function privacyHtml(lang, cfg, country = getCountry()) {
   const mail = esc(cfg.contactEmail || (lang === "ar" ? "[البريد الإلكتروني للتواصل]" : "[contact email]"));
   const region = esc(cfg.dataRegion || (lang === "ar" ? "[منطقة الخوادم]" : "[server region]"));
   if (lang === "ar") return `
-  <p class="muted">الإصدار ${NOTICE_VERSION}. ${X.intro}</p>${whichVersion(lang, X.c)}
+  <p class="muted" id="noticeVer">${noticeUpdated("ar")}. ${X.intro}</p>${whichVersion(lang, X.c)}
   <h2>من نحن</h2><p>يشغّل ${op} خدمة «مفقودات الحيوانات الأليفة»، وهي خدمة مجانية لمساعدة الناس على إيجاد حيواناتهم المفقودة. للتواصل بخصوص بياناتك: <bdi>${mail}</bdi>.</p>
   <h2>ما البيانات التي نجمعها ولماذا</h2>
   <table class="legal"><tr><th>البيانات</th><th>الغرض</th><th>إلزامية؟</th></tr>
@@ -99,7 +107,7 @@ export function privacyHtml(lang, cfg, country = getCountry()) {
   <h2>نصيحة للصور</h2><p>صوّر الحيوان فقط. تجنب ظهور وجوه الناس وأرقام المنازل ولوحات السيارات.</p>
   <h2>التغييرات</h2><p>إذا غيّرنا هذه السياسة تغييراً مهماً فسنعرض الإصدار الجديد ونطلب موافقتك مرة أخرى.</p>`;
   return `
-  <p class="muted">Version ${NOTICE_VERSION}. ${X.intro}</p>${whichVersion(lang, X.c)}
+  <p class="muted" id="noticeVer">${noticeUpdated("en")}. ${X.intro}</p>${whichVersion(lang, X.c)}
   <h2>Who we are</h2><p>Lost Pet Finder is a free service run by ${op} to help people find lost pets. For anything about your data: <bdi>${mail}</bdi>.</p>
   <h2>What we collect and why</h2>
   <table class="legal"><tr><th>Data</th><th>Why</th><th>Required?</th></tr>
@@ -141,7 +149,7 @@ export function privacyHtml(lang, cfg, country = getCountry()) {
 export function termsHtml(lang, country = getCountry()) {
   const X = lawFor(lang, country);
   if (lang === "ar") return `
-  <p class="muted">الإصدار ${NOTICE_VERSION}</p>
+  <p class="muted" id="termsVer">${noticeUpdated("ar")}</p>
   <ul><li>الخدمة مجانية ومقدمة كما هي، ولا نضمن العثور على أي حيوان.</li>
   <li>انشر فقط عن حيوانات مفقودة أو معثور عليها فعلاً، وبمعلومات صحيحة.</li>
   <li>يُمنع: بيع الحيوانات، الإعلانات، طلب المال مقابل إعادة حيوان، الاحتيال، المحتوى المسيء، ونشر بيانات أشخاص آخرين.</li>
@@ -157,7 +165,7 @@ export function termsHtml(lang, country = getCountry()) {
   <li>التقييمات آراء المستخدمين ويجب أن تكون صادقة؛ لا نوصي بأي عيادة. النصائح الصحية معلومات عامة وليست تشخيصاً أو علاجاً: تواصل مع طبيب بيطري مرخّص.</li>
   <li>${X.law}</li></ul>${whichVersion(lang, X.c)}`;
   return `
-  <p class="muted">Version ${NOTICE_VERSION}</p>
+  <p class="muted" id="termsVer">${noticeUpdated("en")}</p>
   <ul><li>The service is free and provided as it is; we cannot promise any pet will be found.</li>
   <li>Post only about pets that are really lost or found, with true information.</li>
   <li>Not allowed: selling animals, adverts, asking for money to return a pet, scams, offensive content, and posting other people's personal details.</li>
