@@ -1122,7 +1122,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.24 Lists','the Lahore post is listed under Pakistan and not under Saudi Arabia', inPk===1 && !inSa.some(h=>h.includes(pkId)), inPk+' '+inSa.length);
   // legal pages follow the country
   const legal={}; for(const c of ['sa','ae','pk']){ await q.evaluate(c=>localStorage.setItem('lpf-country',c),c); await q.reload(); await q.waitForTimeout(300); await go(q,'#privacy',500); legal[c]=await q.textContent('#app'); await go(q,'#terms',400); legal[c]+=' || '+await q.textContent('#app'); }
-  R('v1.24 Legal','privacy and terms follow the country: SDAIA + Saudi law / UAE Data Office + Decree-Law 45 of 2021 / Pakistan PECA 2016, each saying which version it is', /SDAIA/.test(legal.sa) && /laws of Saudi Arabia/.test(legal.sa) && /UAE Data Office/.test(legal.ae) && /No\. 45 of 2021/.test(legal.ae) && !/SDAIA/.test(legal.ae) && /laws of the United Arab Emirates/.test(legal.ae) && /Electronic Crimes Act 2016/.test(legal.pk) && !/SDAIA/.test(legal.pk) && /laws of Pakistan/.test(legal.pk) && ['sa','ae','pk'].every(c=>/This is the version for/.test(legal[c])));
+  R('v1.24 Legal','privacy and terms follow the country: SDAIA + Saudi law / neutral UAE authority + Decree-Law 45 of 2021 / Pakistan PECA 2016, each saying which version it is', /SDAIA/.test(legal.sa) && /laws of Saudi Arabia/.test(legal.sa) && /competent UAE data protection authority/.test(legal.ae) && !/Data Office/.test(legal.ae) && /No\. 45 of 2021/.test(legal.ae) && !/SDAIA/.test(legal.ae) && /laws of the United Arab Emirates/.test(legal.ae) && /Electronic Crimes Act 2016/.test(legal.pk) && !/SDAIA/.test(legal.pk) && /laws of Pakistan/.test(legal.pk) && ['sa','ae','pk'].every(c=>/This is the version for/.test(legal[c])));
   R('v1.24 Legal','the notice says the country is guessed from the time zone inside the browser, never from location or IP', /guessed from your device's time zone/.test(legal.pk) && /do not use your location or IP address/.test(legal.pk));
   // emergency and vets
   await go(q,'#emergency',600); R('v1.24 Emergency','the Saudi ministry line (939) is shown only in Saudi Arabia', !(await q.$('#mewaBox')));
@@ -1298,6 +1298,21 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   await q.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await go(q,'#report-lost',300); await q.reload(); await q.waitForTimeout(600);
   R('v1.30 Pins','Arabic report form has the warning in Arabic', (await q.textContent('#pinPrivacy')).includes('مقرّباً إلى نحو 100 متر'));
   R('v1.30','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+
+// ---------- v1.31 Notice date and UAE wording (B20261207112016, B20261205184933) ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const LG=await import('file://'+path.join(ROOT,'legal.js')+'?v131'); const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS;
+  const today=new Date().toISOString().slice(0,10);
+  R('v1.31 Notice','the notice date is a real date, never in the future, and the version id starts with it (release rule)', /^\d{4}-\d{2}-\d{2}$/.test(LG.NOTICE_DATE) && LG.NOTICE_DATE<=today && LG.NOTICE_VERSION.startsWith(LG.NOTICE_DATE) && LG.NOTICE_VERSION>='2026-12-09b', LG.NOTICE_DATE+' '+LG.NOTICE_VERSION);
+  R('v1.31 Notice','privacy and terms show "Updated <date> (version id …)" in EN + AR, not a bare version', LG.noticeUpdated('en').startsWith('Updated 9 December 2026 (version id') && LG.noticeUpdated('ar').startsWith('آخر تحديث 9 ديسمبر 2026 (رقم الإصدار') && !/>Version \$\{NOTICE_VERSION\}|الإصدار \$\{NOTICE_VERSION\}/.test(src('legal.js')) && S.en.consentVersion==='version id' && S.ar.consentVersion==='رقم الإصدار');
+  R('v1.31 Legal','UAE notice names the authority neutrally in EN + AR (no "Data Office" / "مكتب الإمارات للبيانات")', !/Data Office|مكتب الإمارات للبيانات/.test(src('legal.js')) && /competent UAE data protection authority/.test(src('legal.js')) && /الجهة المختصة بحماية البيانات في دولة الإمارات/.test(src('legal.js')));
+  const pack=['README.md','ropa.md','transfer-assessment.md','breach-runbook.md','rights-requests.md'].map(f=>[f,src('repo/compliance/'+f)]);
+  const miss=pack.filter(([f,t])=>!(/UAE|United Arab Emirates/.test(t) && /Pakistan/.test(t))).map(([f])=>f);
+  R('v1.31 Compliance','compliance pack covers the UAE and Pakistan in README, ROPA, transfers, breach and rights files, marked for lawyer review', !miss.length && pack.every(([f,t])=>/lawyer review/i.test(t)), miss.join());
+  const dates=pack.flatMap(([f,t])=>[...t.matchAll(/Version (\d{4}-\d{2}-\d{2})/g)].map(m=>[f,m[1]])).filter(([f,d])=>d>today);
+  R('v1.31 Compliance','no compliance file carries a future version date', !dates.length, JSON.stringify(dates));
+  const q=await newPage(); await fresh(q); await go(q,'#privacy',500); const pv=await q.textContent('#noticeVer'); await go(q,'#terms',400); const tv=await q.textContent('#termsVer');
+  R('v1.31 Notice','the privacy and terms pages show the update date and version id', pv.includes('Updated 9 December 2026') && pv.includes(LG.NOTICE_VERSION) && tv.includes('Updated 9 December 2026'), pv.slice(0,80));
+  R('v1.31','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));
