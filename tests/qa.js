@@ -400,14 +400,14 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const t0=geoReq.length; R('Address','requests are spaced at least 1 second apart (OpenStreetMap rule)', t0===3);
   await q.fill('#district','My own street'); await q.click('#useLoc'); await q.waitForTimeout(1800);
   const d2=await q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-draft-lost')||'{}'));
-  R('Address','"Use my location" places the pin at the device location', d2.lat===24.7744 && d2.lng===46.6181, JSON.stringify(d2));
+  R('Address','"Use my location" places the pin at the device location, rounded to about 100 m (v1.30)', d2.lat===24.774 && d2.lng===46.618, JSON.stringify(d2));
   R('Address','a district the person typed is never overwritten', (await q.inputValue('#district'))==='My own street');
   await q.fill('#district',''); await q.click('#useLoc'); await q.waitForTimeout(1800);
   R('Address','an empty district is filled from the location', (await q.inputValue('#district'))==='Hittin' && (await q.inputValue('#city'))==='riyadh');
   R('Address','buttons are big enough to tap', await q.$$eval('#addrGo,#useLoc',b=>b.every(x=>x.getBoundingClientRect().height>=44)));
   await q.click('#nextBtn'); await q.waitForTimeout(150); await q.check('#consent'); await q.click('#nextBtn'); await q.waitForTimeout(2200);
   const cid=(await H(q)).slice(6); const saved=await q.evaluate(id=>JSON.parse(localStorage.getItem('lpf-demo-v1')).cases.find(c=>c.id===id),cid);
-  R('Address','published post keeps the pin', saved && saved.lat===24.7744 && saved.lng===46.6181, JSON.stringify(saved&&{lat:saved.lat,lng:saved.lng}));
+  R('Address','published post keeps the pin, rounded to about 100 m (v1.30)', saved && saved.lat===24.774 && saved.lng===46.618, JSON.stringify(saved&&{lat:saved.lat,lng:saved.lng}));
   // other websites
   const links=await q.$$eval('#otherSites a',a=>a.map(x=>({s:x.dataset.site,h:x.href,t:x.target,r:x.rel})));
   const by=Object.fromEntries(links.map(l=>[l.s,decodeURIComponent(l.h)]));
@@ -774,7 +774,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.19 Layout','360 px: the home page with the new section never scrolls sideways', !(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)));
   { const sch=src('repo/supabase/schema.sql'), mig=src('repo/supabase/migrations/20261204150000_v1_21_lock_internal_functions.sql').split('\n').slice(2).join('\n');
     const trig=[...sch.matchAll(/create or replace function public\.(\w+)\(\) returns trigger/g)].map(m=>m[1]);
-    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story|record_quota)/.test(f)&&!mig.includes('public.'+f+'()'));
+    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story|record_quota)|^round_case_pin$/.test(f)&&!mig.includes('public.'+f+'()'));
     R('v1.21 Database','every older trigger function is locked (not callable as an API endpoint), migration = schema section 20', sch.includes('-- 20. v1.21')&&sch.includes(mig.trim())&&!missing.length&&!/^\s*drop\b/im.test(mig), missing.join()); }
   // ---- v1.22: administrator dashboard
   { await q.setViewportSize({width:390,height:844}); await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); const wasIn=await q.evaluate(()=>{ try { return localStorage.getItem('lpf-demo-user'); } catch(e){ return null; } }); if(!wasIn) await signin(q); await reload(q,'#dashboard',900);
@@ -1239,7 +1239,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.29 Screening','held for review: ransom and money-to-return, prices, cheap / buy, disguised words (F0R SALE, f.o.r s.a.l.e, b1tch), new insults, site-team claims, WhatsApp / IG, EN + AR ('+HOLD.length+' cases)', !a.length, a.join(' | '));
   R('v1.29 Screening','not held: rewards (also a bare "1000 SAR"), "not for sale", the donkey farm, normal descriptions and dates ('+OK.length+' cases)', !b.length && g.screenText('1000 SAR')===null, b.join(' | '));
   const md=path.join(ROOT,'repo','supabase','migrations'), sql=src('repo/supabase/schema.sql'); const mf=fs.readdirSync(md).find(f=>/_v1_29_screening\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const body=mig.split('\n').slice(2).join('\n').trim();
-  R('v1.29 Database','migration v1_29 exists, has no DROP or DELETE FROM, is the newest file, schema.sql ends with it (section 26), and uses exactly the guard.js screening patterns', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.trimEnd().endsWith(body) && fs.readdirSync(md).sort().at(-1)===mf
+  R('v1.29 Database','migration v1_29 exists, has no DROP or DELETE FROM, schema.sql has it (section 26), and uses exactly the guard.js screening patterns', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.includes(body)
     && g.SCREEN_RULES.every(([r,p])=>mig.includes(`['${r}', '${p}']`)) && g.SCREEN_DEOB_RULES.every(([r,p])=>mig.includes(`['${r}', '${p}']`)) && mig.includes(`s !~ '${g.SCREEN_REWARD}' and s ~ '${g.SCREEN_RANSOM}'`) && g.SCREEN_DEOB_STEPS.every(([p])=>mig.includes(`regexp_replace(d, '${p}'`)), mf||'missing');
   const A=src('app.js'); const MONEY_RE=eval(A.match(/const MONEY_RE = (\/.*\/i);/)[1]), CODE_RE=eval(A.match(/const CODE_RE = (\/.*\/i);/)[1]);
   const normMsg=eval(A.match(/const normMsg = ([\s\S]*?\.replace\(\/\\bs\[\\s\.\]\*a\[\\s\.\]\*r\\b\\\.\?\/gi, "sar"\));/)[1]);
@@ -1263,6 +1263,41 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   await q.setViewportSize({width:1280,height:800}); await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); await q.reload(); await q.waitForTimeout(400); await go(q,'#home',600); await q.evaluate(()=>scrollTo(0,400)); await q.waitForTimeout(300);
   R('v1.29 Help button','desktop keeps the labelled Help button while scrolling', (await fabBox()).shown && ((await q.textContent('#helpFab'))||'').includes('Help'));
   R('v1.29','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+
+// ---------- v1.30 Map pins rounded to about 100 m (B20261203101238) ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const g=await import('file://'+path.join(ROOT,'guard.js')); const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS;
+  const cases=[[24.71234,24.712],[46.67891,46.679],[21.56549,21.565],[39.15551,39.156],[24.7744,24.774],['24.81052',24.811],[null,null],['',null],['x',null]];
+  const bad=cases.filter(([a,b])=>g.roundPin(a)!==b); const rr=g.roundRowPin({lat:24.71234,lng:46.67891,colors:'grey'}), rp=g.roundRowPin({status:'open'});
+  R('v1.30 Pins','roundPin keeps 3 decimals (about 100 m) and turns empty or bad values into null; roundRowPin only touches lat / lng', !bad.length && rr.lat===24.712 && rr.lng===46.679 && rr.colors==='grey' && !('lat' in rp), JSON.stringify(bad));
+  R('v1.30 Pins','report form warns that the pin is public and rounded (EN + AR)', S.en.fPinPrivacy==="The pin is shown to everyone, rounded to about 100 m. Don't put it on your home." && S.ar.fPinPrivacy==='يظهر الدبوس للجميع مقرّباً إلى نحو 100 متر. لا تضعه على منزلك.');
+  const ls=src('legal.js');
+  R('v1.30 Pins','privacy notice says a published pin is rounded to about 100 m (EN + AR)', ls.includes('A published pin is saved and shown rounded to about 100 m') && ls.includes('ويُحفظ الدبوس المنشور ويُعرض مقرّباً إلى نحو 100 متر') && ls.includes('optional map pin (rounded to about 100 m)') && ls.includes('دبوس الخريطة الاختياري (مقرّباً إلى نحو 100 متر)'));
+  R('v1.30 Pins','ROPA row 2 records the rounding', /\| 2 \| Lost\/found posts \|[^\n]*rounded to 3 decimals, about 100 m/.test(src('repo/compliance/ropa.md')));
+  const md=path.join(ROOT,'repo','supabase','migrations'), sql=src('repo/supabase/schema.sql'); const mf=fs.readdirSync(md).find(f=>/_v1_30_round_pins\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const body=mig.split('\n').slice(1).join('\n').trim();
+  R('v1.30 Database','migration v1_30 exists, has no DROP or DELETE FROM, is the newest file, schema.sql ends with it (section 27), rounds new and existing pins to 3 decimals', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.trimEnd().endsWith(body) && fs.readdirSync(md).sort().at(-1)===mf
+    && /round\(new\.lat::numeric, 3\)/.test(mig) && /round\(new\.lng::numeric, 3\)/.test(mig) && /before insert or update of lat, lng on public\.cases/.test(mig) && /update public\.cases set lat = round\(lat::numeric, 3\)/.test(mig) && g.PIN_DECIMALS===3, mf||'missing');
+  // A tiny stand-in for the map library (outside sites are blocked in QA) that records what is drawn.
+  const LSTUB=()=>{ window.__L=[]; const obj=(kind,args)=>{ const o={kind,args,addTo(m){ window.__L.push({kind,args}); return o; },bindPopup(){return o;},setLatLng(ll){ o.args=[ll]; return o; },remove(){}}; return o; };
+    window.L={ map(){ const m={h:{},setView(){return m;},fitBounds(){return m;},getZoom(){return 11;},on(e,f){ m.h[e]=f; return m; },remove(){}}; window.__map=m; return m; },
+      tileLayer(){ return {addTo(){}}; }, circle:(c,o)=>obj('circle',[c,o]), circleMarker:(c,o)=>obj('circleMarker',[c,o]), marker:c=>obj('marker',[c]) }; };
+  const q=await newPage(); await q.addInitScript(LSTUB); await fresh(q);
+  await q.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.push({id:'oldpin',owner_id:'someone-else',kind:'lost',species:'cat',pet_name:'Example old pin',breed:'',sex:'unknown',age_group:'unknown',colors:'grey',eye_color:'',markings:'',description:'',city:'riyadh',district:'Hittin',lat:24.71234,lng:46.67891,event_date:new Date().toISOString().slice(0,10),photos:[],status:'open',public_whatsapp:null,reward:null,created_at:new Date().toISOString()}); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); }); await q.reload(); await q.waitForTimeout(400);
+  await go(q,'#browse-lost',800); await q.click('#vMap'); await q.waitForTimeout(400);
+  const drawn=await q.evaluate(()=>window.__L);
+  const areas=drawn.filter(x=>x.kind==='circle'), dots=drawn.filter(x=>x.kind==='circleMarker'), all=[...areas,...dots].map(x=>x.args[0]).flat();
+  R('v1.30 Pins','public browse map draws each pin as a ~150 m area around a point with at most 3 decimals (an old 5-decimal pin is shown rounded)', areas.length>0 && areas.length===dots.length && areas.every(x=>x.args[1].radius===150) && all.every(v=>Math.round(v*1000)/1000===v) && areas.some(x=>x.args[0][0]===24.712&&x.args[0][1]===46.679), JSON.stringify(drawn).slice(0,160));
+  await signin(q); await go(q,'#report-lost',400); await q.setInputFiles('#photos','c2.jpg'); await q.click('#nextBtn'); await q.waitForTimeout(150);
+  await q.click('label.chip:has-text("white")'); await q.click('#nextBtn'); await q.waitForTimeout(300);
+  R('v1.30 Pins','step 3 shows the public-pin warning under the map', await q.isVisible('#pinPrivacy') && (await q.textContent('#pinPrivacy')).includes('rounded to about 100 m'));
+  await q.evaluate(()=>window.__map.h.click({latlng:{lat:24.77447,lng:46.61812}})); await q.waitForTimeout(200);
+  const d3=await q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-draft-lost')||'{}'));
+  R('v1.30 Pins','tapping the map stores the pin rounded to about 100 m', d3.lat===24.774 && d3.lng===46.618, JSON.stringify({lat:d3.lat,lng:d3.lng}));
+  await q.fill('#district','Hittin'); await q.click('#nextBtn'); await q.waitForTimeout(150); await q.check('#consent'); await q.click('#nextBtn'); await q.waitForTimeout(2200);
+  const cid=(await H(q)).slice(6); const sv=await q.evaluate(id=>{ const c=JSON.parse(localStorage.getItem('lpf-demo-v1')).cases.find(c=>c.id===id); return c&&{lat:c.lat,lng:c.lng}; },cid);
+  R('v1.30 Pins','the published post keeps only the rounded pin', sv && sv.lat===24.774 && sv.lng===46.618, JSON.stringify(sv));
+  await q.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await go(q,'#report-lost',300); await q.reload(); await q.waitForTimeout(600);
+  R('v1.30 Pins','Arabic report form has the warning in Arabic', (await q.textContent('#pinPrivacy')).includes('مقرّباً إلى نحو 100 متر'));
+  R('v1.30','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));

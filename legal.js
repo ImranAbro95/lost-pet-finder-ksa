@@ -3,7 +3,7 @@
 // data protection law in force yet; PECA 2016). Information, not legal advice: the UAE and Pakistan wording waits for lawyer review.
 // Change NOTICE_VERSION whenever the meaning changes: signed-in users are then asked to accept again.
 import { getCountry } from "./i18n.js";
-export const NOTICE_VERSION = "2026-12-09"; // v1.25: reunion stories
+export const NOTICE_VERSION = "2026-12-09"; // v1.25: reunion stories; v1.30 (same day): map pins rounded to about 100 m
 
 // The parts of the notice and terms that differ by country.
 const LAW = {
@@ -66,7 +66,7 @@ export function privacyHtml(lang, cfg, country = getCountry()) {
   <h2>ما البيانات التي نجمعها ولماذا</h2>
   <table class="legal"><tr><th>البيانات</th><th>الغرض</th><th>إلزامية؟</th></tr>
   <tr><td>بريدك ومعرّف حسابك في Google</td><td>تسجيل الدخول وحماية المنشورات من إساءة الاستخدام</td><td>نعم، للنشر والمراسلة فقط</td></tr>
-  <tr><td>منشوراتك: صور الحيوان والوصف والحي والتاريخ ودبوس الخريطة الاختياري</td><td>عرضها للعامة ومطابقة الحيوانات المفقودة والمعثور عليها</td><td>الصورة واللون والتاريخ نعم، والباقي اختياري</td></tr>
+  <tr><td>منشوراتك: صور الحيوان والوصف والحي والتاريخ ودبوس الخريطة الاختياري (مقرّباً إلى نحو 100 متر)</td><td>عرضها للعامة ومطابقة الحيوانات المفقودة والمعثور عليها</td><td>الصورة واللون والتاريخ نعم، والباقي اختياري</td></tr>
   <tr><td>رقم واتساب</td><td>يظهر على منشورك فقط إذا أضفته</td><td>اختياري</td></tr>
   <tr><td>قصة العودة</td><td>نص قصير تكتبه بعد عودة حيوانك، والصورة الأولى للمنشور إن اخترتها، ووقت موافقتك وإصدار نصها. تظهر للجميع في الصفحة الرئيسية وفي المنشور ما دام بحالة «عاد لأهله»، بدون بريدك أو رقمك</td><td>اختيارية، بموافقة منفصلة</td></tr>
   <tr><td>الرسائل الخاصة</td><td>تمكين التواصل بين الطرفين</td><td>اختيارية</td></tr>
@@ -85,7 +85,7 @@ export function privacyHtml(lang, cfg, country = getCountry()) {
   <h2>الأساس النظامي</h2><p>نعالج بياناتك بناءً على موافقتك: عند إنشاء الحساب، وعند نشر كل منشور، وبموافقة منفصلة لإظهار رقم واتساب، وبموافقة منفصلة لنشر قصة العودة. يمكنك سحب موافقتك في أي وقت من «حسابي».</p>
   <h2>من يرى البيانات أو يعالجها</h2>
   <ul><li><b>العامة:</b> محتوى منشوراتك فقط (بدون بريدك)، وقصة العودة إن نشرتها.</li>
-  <li><b>مقدمو الخدمة نيابة عنا:</b> Supabase (قاعدة البيانات وتخزين الصور)، Google (تسجيل الدخول)، Cloudflare (استضافة الموقع وإحصاءات الزيارات بدون ملفات تعريف الارتباط: تُحسب الزيارات بشكل إجمالي دون التعرف عليك). وعند استخدام الخريطة أو الذكاء الاصطناعي يحمّل متصفحك صور الخرائط من OpenStreetMap ونموذج الذكاء الاصطناعي من Hugging Face وjsDelivr دون إرسال بياناتك الشخصية. وإذا بحثت عن عنوان، يرسل متصفحك الكلمات التي كتبتها أو نقطة الخريطة إلى خدمة Nominatim التابعة لـ OpenStreetMap لإيجاد المكان، دون اسمك أو بريدك. ولا يُستخدم موقع جهازك إلا إذا ضغطت «استخدم موقعي» ووافقت في المتصفح، ويُستخدم فقط لوضع الدبوس الذي يمكنك تحريكه أو إزالته قبل النشر.</li>
+  <li><b>مقدمو الخدمة نيابة عنا:</b> Supabase (قاعدة البيانات وتخزين الصور)، Google (تسجيل الدخول)، Cloudflare (استضافة الموقع وإحصاءات الزيارات بدون ملفات تعريف الارتباط: تُحسب الزيارات بشكل إجمالي دون التعرف عليك). وعند استخدام الخريطة أو الذكاء الاصطناعي يحمّل متصفحك صور الخرائط من OpenStreetMap ونموذج الذكاء الاصطناعي من Hugging Face وjsDelivr دون إرسال بياناتك الشخصية. وإذا بحثت عن عنوان، يرسل متصفحك الكلمات التي كتبتها أو نقطة الخريطة إلى خدمة Nominatim التابعة لـ OpenStreetMap لإيجاد المكان، دون اسمك أو بريدك. ولا يُستخدم موقع جهازك إلا إذا ضغطت «استخدم موقعي» ووافقت في المتصفح، ويُستخدم فقط لوضع الدبوس الذي يمكنك تحريكه أو إزالته قبل النشر. ويُحفظ الدبوس المنشور ويُعرض مقرّباً إلى نحو 100 متر، لا في النقطة الدقيقة.</li>
   <li><b>مسؤول الموقع</b> (الجهة المشغّلة المذكورة أعلاه) يمكنه أن يرى، لحماية الموقع ومساعدتك: البريد الإلكتروني لكل حساب، وتاريخ إنشائه وآخر تسجيل دخول له، وهل وافق على هذه السياسة، وقائمة بما فعله في الموقع (المنشورات والمشاهدات والبلاغات وطلبات الرعاية وعروضها وإعلانات التبني وطلباته والتقييمات، ومتى أُرسلت الرسائل وإلى أي حساب). ولا يرى المسؤول نص أي رسالة أبداً، إلا إذا أبلغ عنها من استلمها.</li>
   <li><b>المشرفون:</b> يطّلعون على المنشورات والرسائل المبلّغ عنها فقط للتحقق من البلاغ، وعلى المنشورات التي أوقفها الموقع للمراجعة، وعلى المشاهدات عند الحاجة للتحقق من إساءة الاستخدام.</li>
   <li><b>صاحب منشور الفقدان:</b> يرى المشاهدات التي تُرسل عن منشوره (المنطقة والوقت والملاحظة ونقطة الخريطة)، ولا يرى بريد المرسل.</li>
@@ -104,7 +104,7 @@ export function privacyHtml(lang, cfg, country = getCountry()) {
   <h2>What we collect and why</h2>
   <table class="legal"><tr><th>Data</th><th>Why</th><th>Required?</th></tr>
   <tr><td>Your Google email and account ID</td><td>To sign you in and protect posts from misuse</td><td>Only to post or send messages</td></tr>
-  <tr><td>Your posts: pet photos, description, area, date, optional map pin</td><td>To show them publicly and match lost and found pets</td><td>Photo, colour and date yes; the rest optional</td></tr>
+  <tr><td>Your posts: pet photos, description, area, date, optional map pin (rounded to about 100 m)</td><td>To show them publicly and match lost and found pets</td><td>Photo, colour and date yes; the rest optional</td></tr>
   <tr><td>WhatsApp number</td><td>Shown on your post only if you add it</td><td>Optional</td></tr>
   <tr><td>Reunion story</td><td>A short text you write after your pet is back, the post's first photo if you choose, and when you agreed and to which wording. Shown to everyone on the home page and on the post while it is marked reunited, never with your email or number</td><td>Optional, with a separate consent</td></tr>
   <tr><td>Private messages</td><td>So people can contact each other</td><td>Optional</td></tr>
@@ -123,7 +123,7 @@ export function privacyHtml(lang, cfg, country = getCountry()) {
   <h2>Legal basis</h2><p>We process your data with your consent: when you create your account, each time you publish a post, separately if you choose to show a WhatsApp number, and separately if you share a reunion story. You can withdraw consent at any time in My account.</p>
   <h2>Who sees or handles it</h2>
   <ul><li><b>The public:</b> only the content of your posts (never your email), and your reunion story if you share one.</li>
-  <li><b>Service providers working for us:</b> Supabase (database and photo storage), Google (sign-in), Cloudflare (website hosting, and visit statistics without cookies: visits are counted in total, without identifying you). When you use the map or AI photo search, your browser downloads map images from OpenStreetMap and the AI model from Hugging Face and jsDelivr; no personal data is sent to them. If you search for an address, your browser sends the words you typed, or the map point, to OpenStreetMap's Nominatim service to find the place, without your name or email. Your device location is used only if you press "Use my location" and allow it in your browser, and only to place the pin, which you can move or remove before publishing.</li>
+  <li><b>Service providers working for us:</b> Supabase (database and photo storage), Google (sign-in), Cloudflare (website hosting, and visit statistics without cookies: visits are counted in total, without identifying you). When you use the map or AI photo search, your browser downloads map images from OpenStreetMap and the AI model from Hugging Face and jsDelivr; no personal data is sent to them. If you search for an address, your browser sends the words you typed, or the map point, to OpenStreetMap's Nominatim service to find the place, without your name or email. Your device location is used only if you press "Use my location" and allow it in your browser, and only to place the pin, which you can move or remove before publishing. A published pin is saved and shown rounded to about 100 m, never to the exact spot.</li>
   <li><b>The site's administrator</b> (the operator named above) can see, to keep the site safe and to help you: each account's email, when it was created and last signed in, whether it accepted this notice, and a list of what it did on the site (posts, sightings, reports, care requests and offers, adoption listings and applications, ratings, and when messages were sent and to which account). The administrator never sees what a message says, unless the person who received it reports it.</li>
   <li><b>Moderators:</b> see reported posts and messages only to check a report, posts the site held for review, and sightings when they need to check for misuse.</li>
   <li><b>The owner of a lost post:</b> sees the sightings sent about that post (area, time, note and map point), never the sender's email.</li>
