@@ -62,6 +62,13 @@ The anon key is meant to be public; the rules in `schema.sql` protect the data. 
 - **Held for review (v1.17)**: a post whose text seems to sell an animal, ask for payment, insult someone, claim to be the site team, or carry social-media handles or an email is saved but shown only to its owner and moderators. Moderators see it under **Moderation → Held for review** and choose **Approve and publish** or **Keep hidden**. The word lists are in `guard.js` (`SCREEN_RULES`) and `schema.sql` (`screen_text`); keep both the same.
 - **Spam**: if fake posts still appear, switch on CAPTCHA in Supabase → Authentication → Attack Protection (free with Cloudflare Turnstile).
 
+## Release v1.28 (2026-12-09): stronger phone filter, safe migration order
+
+Database change in `supabase/migrations/20261209170000_v1_28_phone_filter.sql` (same text as `schema.sql` section 25; safe to run twice; no DROP). The CTO applies it to the live project after the release PR is merged.
+- **Phone filter:** numbers split with dashes, dots or slashes (966-55-123-4567, 0551-23-45-67), with any symbol between the digits (• · = ! ? & % [ ] ،), or written as keycap emoji digits are now refused. A date or time is set aside only when it is a real one and stands on its own, so "Seen 24.11.2026, 10:30" still passes. The same rules are in `guard.js` (`phoneText`) and the database (`public.phone_text`).
+- **Migration order:** the v1.18 file (dated 6 Dec, after v1.24) now carries the v1.24 payment screening, so replaying the files in order keeps AED / PKR payments held.
+- **Tested:** `bash tests/sql/run.sh supabase/schema.sql supabase/migrations/20261209170000_v1_28_phone_filter.sql` (replays every migration in order) and `node tests/qa.js`.
+
 ## Release v1.27 (2026-12-07): upload and record limits
 
 Database change in `supabase/migrations/20261207193500_v1_27_upload_record_limits.sql` (same text as `schema.sql` section 24; safe to run twice; no DROP). Applied to the live project by the CTO after the release PR is merged. Site change: a refused upload shows the daily-limit message, and photos are kept under 900 KB.
@@ -69,7 +76,7 @@ Database change in `supabase/migrations/20261207193500_v1_27_upload_record_limit
 
 ## Release v1.18 (2026-12-06): More – Pet care, Adopt, Vets & health, Help
 
-**Run this first, then upload the files:** Supabase → SQL Editor → New query → paste `supabase/migrations/20261206120000_v1_18_care_adoption_vets.sql` → **Run** (safe to run twice; no DROP). It adds the new tables, rules, limits and the daily job `lpf-more-retention`. `supabase/schema.sql` (section 19) holds the same changes for a fresh install. Then upload the changed site files (including the new `more.js`, `help.js`, `vets.json` and `scripts/vets-refresh.mjs`). Signed-in people are asked to accept the new privacy notice (version 2026-12-06).
+**Run this first, then upload the files:** Supabase → SQL Editor → New query → paste `supabase/migrations/20261206120000_v1_18_care_adoption_vets.sql` → **Run** (safe to run twice; no DROP). It adds the new tables, rules, limits and the daily job `lpf-more-retention`. `supabase/schema.sql` (section 19) holds the same changes for a fresh install. Since v1.28 this file also carries the v1.24 payment screening (AED, PKR, JazzCash, Easypaisa), so running it again never undoes v1.24. Then upload the changed site files (including the new `more.js`, `help.js`, `vets.json` and `scripts/vets-refresh.mjs`). Signed-in people are asked to accept the new privacy notice (version 2026-12-06).
 
 - **More** (5th tab on phones, a header link on computers): Pet care, Adopt, Vets & health, Help. The lost/found flow stays first. Everything is free; text that mentions money, payment, a deposit, shipping, delivery, a courier, a rehoming fee or insurance, or names a wild/exotic animal, is **held for review** (Moderation page). Animals: cat, dog, pet bird, rabbit, small rodent only.
 - **Pet care**: an owner asks (dates from today, at most 30 days, district only, never an address); neighbours tap "I can help" (5 a day); the owner accepts one and only then a private two-person chat opens (either may share a map pin). Meet-first checklist, "Mark as done" with an optional thank-you note (no star ratings of people). 3 open requests per person; requests close after their end date.
@@ -87,7 +94,7 @@ node scripts/vets-refresh.mjs
 
 It makes ONE request to the free Overpass API for Saudi Arabia (veterinary clinics, animal hospitals, pet shops) and writes `vets.json` next to `index.html` (it refuses to write more than 300 KB). Check the summary it prints, then commit `vets.json` to GitHub. `node scripts/vets-refresh.mjs --dry-run` only prints the summary. The data is © OpenStreetMap contributors (ODbL); the site shows that line wherever the places appear. The website itself never calls Overpass.
 
-- **Tested:** `bash tests/sql/run.sh supabase/schema.sql supabase/migrations/20261206120000_v1_18_care_adoption_vets.sql` (also on a v1.17 database: run the v1.17 schema, then the migration) and `node tests/qa.js`.
+- **Tested:** `bash tests/sql/run.sh supabase/schema.sql supabase/migrations/20261206120000_v1_18_care_adoption_vets.sql` (also on a v1.17 database: run the v1.17 schema, then the migration) and `node tests/qa.js`. Since v1.28, `run.sh` also replays every file in `supabase/migrations` in filename order, twice, before the checks.
 
 ## Release v1.17 (2026-12-05): sightings and safety
 

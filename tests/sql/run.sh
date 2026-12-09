@@ -18,5 +18,13 @@ su postgres -c "$P -f /tmp/lpf_schema_local.sql" >/dev/null 2>/tmp/lpf_err || { 
 su postgres -c "$P -f /tmp/lpf_mig.sql" >/dev/null 2>/tmp/lpf_err || { echo "MIGRATION FAILED"; cat /tmp/lpf_err; exit 1; }
 su postgres -c "$P -f /tmp/lpf_mig.sql" >/dev/null 2>/tmp/lpf_err || { echo "MIGRATION RE-RUN FAILED"; cat /tmp/lpf_err; exit 1; }
 echo "schema x2 + migration x2: no error"
+# v1.28 (B20261207043300): also replay EVERY migration file in filename order, twice, so a later file can never silently
+# undo an earlier one (the checks below then run on the replayed database).
+MD="$(dirname "$MIG")"
+for pass in 1 2; do for m in $(ls "$MD"/*.sql | sort); do
+  sed -e 's/^create extension if not exists pg_net[^;]*;/-- (pg_net stubbed)/' "$m" > /tmp/lpf_replay.sql; chmod 644 /tmp/lpf_replay.sql
+  su postgres -c "$P -f /tmp/lpf_replay.sql" >/dev/null 2>/tmp/lpf_err || { echo "REPLAY FAILED $(basename "$m")"; cat /tmp/lpf_err; exit 1; }
+done; done
+echo "all migrations replayed x2 in filename order: no error"
 grep -v '^[[:space:]]*--' "$MIG" | grep -qi '\bdrop\b' && echo "CHECK FAIL migration contains DROP" || echo "CHECK PASS migration has no DROP"
 su postgres -c "psql -X -d lpftest -f /tmp/checks.sql" 2>&1 | grep -o 'CHECK .*'
