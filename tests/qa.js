@@ -1314,6 +1314,20 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.31 Notice','the privacy and terms pages show the update date and version id', pv.includes('Updated 9 December 2026') && pv.includes(LG.NOTICE_VERSION) && tv.includes('Updated 9 December 2026'), pv.slice(0,80));
   R('v1.31','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 
+// ---------- v1.32 Self-healing fixes (B20261210112038, B20261210112040) ----------
+{ const q=await newPage(); await fresh(q); await signin(q);
+  await go(q,'#report-lost',400); await q.click('#nextBtn'); await q.waitForTimeout(150);
+  const shown=await q.isVisible('[data-err="1"]'); await q.setInputFiles('#photos','c2.jpg'); await q.waitForTimeout(300);
+  R('v1.32 Report form','"Add at least one photo" disappears as soon as a photo is added', shown && await q.isHidden('[data-err="1"]'));
+  const hit=await q.evaluate(()=>{ const b=document.querySelector('#previews .pv-x, .previews .pv-x'); if(!b) return null; b.scrollIntoView({block:'center'}); const r=b.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
+    const at=(dx,dy)=>{ const e=document.elementFromPoint(cx+dx,cy+dy); return !!e && (e===b||b.contains(e)); }; return {w:r.width, ok:[[21,0],[-21,0],[0,21],[0,-21]].every(([x,y])=>at(x,y))}; });
+  R('v1.32 Report form','remove-photo X has a touch area of at least 44 px (taps 21 px from its centre still hit it)', hit && hit.ok, JSON.stringify(hit));
+  const one=async()=>q.evaluate(()=>{ const b=document.querySelector('#noticeVer bdi.nowrap, #termsVer bdi.nowrap'); return b ? b.getClientRects().length : -1; });
+  const bad=[]; for(const l of ['en','ar']){ await q.evaluate(l=>localStorage.setItem('lpf-lang',l),l); await q.reload(); await q.waitForTimeout(400);
+    for(const h of ['#privacy','#terms']){ await go(q,h,500); const n=await one(); if(n!==1) bad.push(l+h+':'+n); } }
+  R('v1.32 Notice','at 390 px the version id stays on one line on Privacy and Terms (EN + AR)', !bad.length, bad.join(' '));
+  R('v1.32','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));
 

@@ -10,7 +10,7 @@ export const NOTICE_VERSION = "2026-12-09b"; // v1.25 reunion stories; v1.30 map
 export function noticeUpdated(lang) {
   let d = NOTICE_DATE;
   try { d = new Intl.DateTimeFormat(lang === "ar" ? "ar-u-ca-gregory-nu-latn" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(NOTICE_DATE + "T12:00:00Z")); } catch (e) { /* keep ISO date */ }
-  return lang === "ar" ? `آخر تحديث ${d} (رقم الإصدار <bdi>${NOTICE_VERSION}</bdi>)` : `Updated ${d} (version id <bdi>${NOTICE_VERSION}</bdi>)`;
+  return lang === "ar" ? `آخر تحديث ${d} (رقم الإصدار <bdi class="nowrap">${NOTICE_VERSION}</bdi>)` : `Updated ${d} (version id <bdi class="nowrap">${NOTICE_VERSION}</bdi>)`;
 }
 
 // The parts of the notice and terms that differ by country.

@@ -226,7 +226,7 @@ async function viewAccount() {
       <a class="btn" href="#mine">${icon("paw")}${esc(t("editPosts"))}</a></div></div>
     <div class="panel stack"><h2>${esc(t("consentsTitle"))}</h2>
       ${consents.length ? `<ul class="consent-list">${consents.map(c => `<li>${icon("check")}<div><b>${esc(purpose(c.purpose))}</b>
-        <div class="meta"><span><bdi>${esc((c.given_at || "").slice(0, 10))}</bdi>${c.version && c.version !== "post" ? ` · ${esc(t("consentVersion"))} <bdi>${esc(c.version)}</bdi>` : ""}${c.withdrawn_at ? ` · <span class="withdrawn">${esc(t("consentWithdrawn"))} <bdi>${esc(c.withdrawn_at.slice(0, 10))}</bdi></span>` : ""}</span></div></div></li>`).join("")}</ul>` : `<p class="muted">—</p>`}
+        <div class="meta"><span><bdi>${esc((c.given_at || "").slice(0, 10))}</bdi>${c.version && c.version !== "post" ? ` · ${esc(t("consentVersion"))} <bdi class="nowrap">${esc(c.version)}</bdi>` : ""}${c.withdrawn_at ? ` · <span class="withdrawn">${esc(t("consentWithdrawn"))} <bdi>${esc(c.withdrawn_at.slice(0, 10))}</bdi></span>` : ""}</span></div></div></li>`).join("")}</ul>` : `<p class="muted">—</p>`}
       <p class="help">${esc(t("withdrawHelp"))}</p></div>
     ${waActive ? `<div class="panel stack" id="waPanel"><h2>${esc(t("removeWaTitle"))}</h2><p class="muted">${esc(t("removeWaText"))}</p>
       <div><button class="btn" id="removeWa" type="button">${icon("whatsapp")}${esc(t("removeWaBtn"))}</button></div></div>` : ""}
@@ -844,6 +844,8 @@ function viewReport(kind) {
   document.getElementById("photos").addEventListener("change", ev => {
     const add = Array.from(ev.target.files || []).filter(f => f.type.startsWith("image/"));
     files = files.concat(add).slice(0, 4); ev.target.value = ""; drawPrev();
+    // v1.32 (B20261210112038): a photo was added, so the "Add at least one photo" error goes away at once.
+    if (files.length) { const e1 = form.querySelector('[data-err="1"]'); if (e1) { e1.hidden = true; e1.textContent = ""; } }
   });
 
   // ---- address search, "use my location" and map pick (step 3) ----
