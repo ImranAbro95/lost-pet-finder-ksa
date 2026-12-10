@@ -5,7 +5,7 @@
    Elevation only for things that float: the sticky header, the phone tab bar, the toast and the help chat. */
 :root {
   /* colour */
-  --bg: #EEF4F3; --surface: #FFFFFF; --surface-2: #E4EEED; --ink: #10222A; --muted: #43575E; --line: #CFE0DE; --line-strong: #A9C6C3;
+  --bg: #E6EAE8; --surface: #FFFFFF; --surface-2: #DDE5E3; --ink: #14232A; --muted: #43575E; --line: #CBD6D3; --line-strong: #A3B8B4;
   --brand: #0B6B6B; --brand-strong: #0B4F55; --brand-ink: #FFFFFF; --brand-soft: #DDEEEC;
   --lost: #C8432B; --lost-text: #A8341F; --lost-soft: #FBEAE6; --lost-ink: #FFFFFF;
   --found: #1E7A4C; --found-text: #17663F; --found-soft: #E1F2E8; --found-ink: #FFFFFF;
@@ -13,8 +13,9 @@
   --warn: #7A4E00; --warn-soft: #FFF1D1;
   --hero: #0B4F55; --hero-ink: #F2FBFA; --hero-muted: #BFE3DF;
   --map-bg: #0B6B6B; --map-road: #2A8584; --map-block: #127A79; --map-ring: rgba(242,184,75,.18); --map-ring2: rgba(242,184,75,.34);
+  --board: #0F4C52; --board-edge: #0A3A3F; --board-ink: #F2FBFA; --board-muted: #BFDCD8; --paper: #FCFCFA; --paper-ink: #14232A; --tape: rgba(242,209,107,.82);
   /* shape: radii follow hierarchy */
-  --r-panel: 20px; --r-card: 14px; --r-input: 12px; --r-pill: 999px;
+  --r-panel: 14px; --r-card: 8px; --r-input: 10px; --r-pill: 999px;
   --radius: var(--r-panel); --radius-sm: var(--r-input);
   --shadow: none; /* cards and panels sit on borders, not shadows */
   --elev: 0 1px 0 var(--line), 0 6px 20px rgba(11,79,85,.08);
@@ -22,7 +23,7 @@
   --focus: var(--brand);
   /* type: one pair, scale ≈1.25 (13/15/17/21/27/34/42) */
   --font: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
-  --display: "Readex Pro", "IBM Plex Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+  --display: "Changa", "IBM Plex Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
   --fs-xs: .8125rem; --fs-sm: .9375rem; --fs-md: 1.0625rem; --fs-lg: 1.3125rem; --fs-xl: 1.6875rem; --fs-2xl: 2.125rem; --fs-3xl: 2.625rem;
   --track: -.015em;
   /* space: 8 px grid */
@@ -35,7 +36,7 @@
   --lost: #F08F78; --lost-text: #F6A592; --lost-soft: #3A1E19; --lost-ink: #1B0A06;
   --found: #6FD39C; --found-text: #83DDAC; --found-soft: #13342A; --found-ink: #05200F;
   --hope: #F5C766; --hope-ink: #2A1C00; --warn: #F4C56A; --warn-soft: #33290F;
-  --hero: #0A2E33; --hero-ink: #EAF7F6; --hero-muted: #9FCDC8;
+  --board: #0B2E33; --board-edge: #07211F; --paper: #F1F4F3; --hero: #0A2E33; --hero-ink: #EAF7F6; --hero-muted: #9FCDC8;
   --map-bg: #0E3E44; --map-road: #1D5A60; --map-block: #13484F;
   --elev: 0 1px 0 var(--line), 0 6px 20px rgba(0,0,0,.35); --shadow-lg: 0 2px 6px rgba(0,0,0,.35), 0 16px 36px rgba(0,0,0,.45);
   color-scheme: dark; } }
@@ -45,7 +46,7 @@
   --lost: #F08F78; --lost-text: #F6A592; --lost-soft: #3A1E19; --lost-ink: #1B0A06;
   --found: #6FD39C; --found-text: #83DDAC; --found-soft: #13342A; --found-ink: #05200F;
   --hope: #F5C766; --hope-ink: #2A1C00; --warn: #F4C56A; --warn-soft: #33290F;
-  --hero: #0A2E33; --hero-ink: #EAF7F6; --hero-muted: #9FCDC8;
+  --board: #0B2E33; --board-edge: #07211F; --paper: #F1F4F3; --hero: #0A2E33; --hero-ink: #EAF7F6; --hero-muted: #9FCDC8;
   --map-bg: #0E3E44; --map-road: #1D5A60; --map-block: #13484F;
   --elev: 0 1px 0 var(--line), 0 6px 20px rgba(0,0,0,.35); --shadow-lg: 0 2px 6px rgba(0,0,0,.35), 0 16px 36px rgba(0,0,0,.45);
   color-scheme: dark; }
@@ -61,7 +62,7 @@ img { max-width: 100%; }
 [hidden] { display: none !important; }
 bdi { unicode-bidi: isolate; }
 h1, h2, h3 { font-family: var(--display); line-height: 1.2; text-wrap: balance; margin: 0 0 .4em; letter-spacing: var(--track); color: var(--ink); }
-h1 { font-size: clamp(var(--fs-xl), 4.4vw, var(--fs-2xl)); font-weight: 700; color: var(--brand-strong); }
+h1 { font-size: clamp(var(--fs-xl), 4.4vw, var(--fs-2xl)); font-weight: 700; color: var(--ink); }
 h2 { font-size: clamp(var(--fs-lg), 3vw, var(--fs-xl)); font-weight: 600; }
 h3 { font-size: var(--fs-md); font-weight: 600; }
 /* Arabic is never letter-spaced */
@@ -713,3 +714,122 @@ a.dash-tile:hover { border-color: var(--brand); }
 .story-card blockquote, .story-panel blockquote { margin: 0; padding-inline-start: 12px; border-inline-start: 3px solid var(--found, var(--brand)); white-space: pre-wrap; overflow-wrap: anywhere; }
 .story-body .link-arrow { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 400px) { .story-card { grid-template-columns: 72px minmax(0, 1fr); } .story-card img, .story-card .ph { width: 72px; height: 72px; } }
+
+/* ---------- v1.32 "noticeboard" ----------
+   The hero is a neighbourhood noticeboard: the newest real posts pinned on it as taped paper flyers, with the counts
+   written along its bottom edge. Masking-tape yellow is the only decoration on the site. Headings use Changa, a
+   condensed street-sign face that has Arabic and Latin; body text stays IBM Plex Sans Arabic. */
+h1, h2, h3 { font-weight: 700; }
+.hero h1 { font-size: clamp(2.5rem, 6.2vw, 4.25rem); font-weight: 800; line-height: 1.02; letter-spacing: -.01em; color: var(--ink); max-width: 12ch; margin-bottom: 16px; }
+html[lang="ar"] .hero h1 { line-height: 1.2; letter-spacing: 0; }
+.hero .lead { font-size: var(--fs-md); color: var(--muted); }
+.hero-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; }
+@media (min-width: 561px) { .brand { font-weight: 700; font-size: 1.125rem; } }
+.cta { border-radius: 10px; }
+.cta b { font-weight: 700; }
+.section-head h2 { font-size: clamp(1.5rem, 3.2vw, 1.9rem); }
+.home-more, .stories { margin-top: var(--s6); }
+
+/* the board */
+.board { background: var(--board); color: var(--board-ink); border-radius: 18px; padding: 22px 22px 0; border: 1px solid var(--board-edge);
+  box-shadow: inset 0 0 0 6px var(--board-edge); position: relative; min-width: 0;
+  background-image: radial-gradient(rgba(255,255,255,.06) 1px, transparent 1.4px); background-size: 14px 14px; }
+.board-title { font-size: var(--fs-md); font-weight: 600; color: var(--board-muted); margin: 0 4px 14px; letter-spacing: 0; }
+.board-pins { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; padding: 10px 4px 22px; }
+.board .hero-art { display: block; max-width: 320px; margin: 0 auto 16px; }
+.pin { position: relative; display: grid; background: var(--paper); color: var(--paper-ink); text-decoration: none; border-radius: 3px; padding: 0 0 12px;
+  box-shadow: 0 1px 1px rgba(0,0,0,.18), 0 10px 18px -8px rgba(0,0,0,.45); transform: rotate(var(--tilt, -2deg)); transform-origin: 50% 0;
+  transition: transform .18s ease-out; animation: pin-in .45s cubic-bezier(.2,.8,.3,1.2) both; animation-delay: var(--delay, 0s); min-width: 0; }
+.pin:nth-child(1) { --tilt: -2.5deg; --delay: .05s; }
+.pin:nth-child(2) { --tilt: 1.8deg; --delay: .17s; margin-top: 18px; }
+.pin:nth-child(3) { --tilt: -1deg; --delay: .29s; margin-top: 6px; }
+.pin::before { content: ""; position: absolute; top: -11px; left: 50%; width: 64px; height: 22px; margin-left: -32px; background: var(--tape);
+  transform: rotate(calc(var(--tilt, -2deg) * -1.6)); z-index: 2; box-shadow: 0 1px 1px rgba(0,0,0,.08); }
+.pin:hover, .pin:focus-visible { transform: rotate(0deg) translateY(-3px); }
+.pin:focus-visible { outline: 3px solid var(--tape); outline-offset: 4px; }
+.pin .band { border-radius: 3px 3px 0 0; font-size: var(--fs-xs); padding: 6px 10px; min-height: 30px; }
+.pin-photo { position: relative; aspect-ratio: 1 / 1; overflow: hidden; background: #E4EBE9; }
+.pin-photo .thumb, .pin-photo .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pin-photo .ph { height: 100%; display: grid; place-content: center; justify-items: center; gap: 4px; color: #4A5E64; font-size: var(--fs-sm); }
+.pin-photo .ph .ic { width: 34px; height: 34px; }
+.pin-photo .badges { position: absolute; top: 6px; inset-inline-start: 6px; }
+.pin-name { font-family: var(--display); font-size: 1.125rem; font-weight: 700; line-height: 1.2; padding: 10px 12px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pin-place { font-size: var(--fs-xs); color: #3F5359; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes pin-in { from { opacity: 0; transform: translateY(-14px) rotate(0deg); } }
+
+/* the counts sit along the bottom edge of the board, like a written tally */
+.board .stats { background: transparent; border: 0; border-top: 1px solid rgba(255,255,255,.16); border-radius: 0; margin: 0 -22px; padding: 4px 10px; }
+.board .stat { padding: 12px 12px 14px; }
+.board .stat + .stat { border-inline-start: 1px solid rgba(255,255,255,.12); }
+.board .stat b { color: #FFFFFF; font-size: 1.75rem; font-weight: 700; }
+.board .stat span { color: var(--board-muted); }
+.board .stat.lost .ic { color: #FF9C86; } .board .stat.found .ic { color: #86DDA9; } .board .stat.reunited .ic { color: #F2D16B; }
+
+/* services: a quiet two-column list, not a wall of cards */
+.home-more .more-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s4); border-top: 1px solid var(--line-strong); }
+.home-more .more-card { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 16px 4px; min-height: 72px; }
+.home-more .more-card:hover { background: rgba(255,255,255,.5); }
+.home-more .more-card > .ic:first-child { background: transparent; padding: 0; width: 28px; height: 28px; }
+.home-more .more-card b { font-size: 1.125rem; font-weight: 700; color: var(--ink); }
+.emergency-btn { border-radius: 10px; }
+
+/* how it works really is a sequence, so it is numbered */
+.tips { background: transparent; border: 0; border-radius: 0; gap: var(--s4); }
+.tip { padding: 0; border-top: 2px solid var(--ink); padding-top: 14px; }
+.tip + .tip { border-inline-start: 0; }
+.tip .ic { display: none; }
+.tip::before { content: counter(how); font-family: var(--display); font-weight: 800; font-size: 2.75rem; line-height: 1; color: var(--brand); }
+.tip h3 { font-size: 1.25rem; }
+
+/* post cards: paper corners instead of rounded app tiles */
+.card .title { font-weight: 700; font-size: 1.125rem; }
+
+@media (max-width: 900px) {
+  .hero-in { grid-template-columns: 1fr; gap: var(--s4); }
+  .hero .board .hero-art { display: block; }
+}
+@media (max-width: 560px) {
+  .hero h1 { font-size: 2.6rem; }
+  .board { padding: 16px 12px 0; border-radius: 14px; box-shadow: inset 0 0 0 4px var(--board-edge); }
+  .board-pins { gap: 10px; padding: 8px 0 18px; }
+  .pin .band { font-size: .6875rem; padding: 5px 6px; gap: 4px; min-height: 26px; }
+  .pin .band .ic { width: 12px; height: 12px; }
+  .pin-name { font-size: .9375rem; padding: 8px 8px 0; }
+  .pin-place { padding: 0 8px; }
+  .pin::before { width: 44px; margin-left: -22px; height: 18px; top: -9px; }
+  .pin-photo .badges { display: none; }
+  .board .stats { margin: 0 -12px; padding: 2px 4px; }
+  .board .stat { padding: 10px 8px 12px; }
+  .board .stat b { font-size: 1.375rem; }
+  .home-more .more-grid { grid-template-columns: 1fr; }
+  .tips { grid-template-columns: 1fr; gap: var(--s3); }
+  .tip { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) and (min-width: 561px) { .tips { grid-template-columns: 1fr; } .tip { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .pin { animation: none; } .pin:hover, .pin:focus-visible { transform: rotate(var(--tilt)); } }
+/* v1.32 refinements: the tape sits on a strip of bare paper above the band, never over text */
+.pin { padding-top: 12px; }
+.pin .band { border-radius: 0; white-space: nowrap; }
+.pin .band > span { overflow: hidden; text-overflow: ellipsis; }
+.pin::before { top: -8px; height: 20px; }
+.home-more .more-card { flex-direction: row; align-items: center; }
+.home-more .more-card > div { text-align: start; }
+@media (max-width: 560px) {
+  .board-pins { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding-inline: 4px; }
+  .pin:nth-child(3) { display: none; }
+  .pin { padding-top: 10px; }
+  .pin .band { font-size: .75rem; }
+  .pin-name { font-size: 1rem; }
+}
+@media (min-width: 561px) { .pin .band { font-size: .75rem; padding-inline: 8px; gap: 5px; } }
+
+/* v1.32 review fixes */
+/* a flyer is paper in light and dark mode alike: its photo well and placeholder stay light and readable */
+.pin-photo, .pin-photo .thumb, .pin-photo .ph { background: #E4EBE9; }
+.pin-photo .ph, .pin-photo .ph span { color: #3F5359; }
+/* tablets: flyers keep a flyer size instead of stretching across the board */
+@media (max-width: 900px) and (min-width: 561px) {
+  .board-pins { max-width: 600px; margin-inline: auto; }
+  .pin-photo { aspect-ratio: 4 / 3; }
+}
+.hero { padding-bottom: var(--s3); }
