@@ -138,6 +138,14 @@ function cardHtml(c) {
     <div class="title"><bdi>${esc(titleOf(c))}</bdi></div>
     <div class="meta">${icon("pin")}<span>${esc(placeLine(c))}</span></div></div></a>`;
 }
+// v1.32: a post pinned on the home noticeboard, drawn as a taped paper flyer.
+function pinHtml(c) {
+  c = shown(c);
+  const label = `${t(c.kind)}: ${titleOf(c)}, ${placeLine(c)}, ${ago(c.event_date)}`;
+  const extra = extraPills(c);
+  return `<a class="pin" href="#case-${esc(c.id)}" aria-label="${esc(label)}">${bandHtml(c)}<div class="pin-photo">${thumbHtml(c)}${extra ? `<div class="badges">${extra}</div>` : ""}</div>
+    <b class="pin-name"><bdi>${esc(titleOf(c))}</bdi></b><span class="pin-place">${esc(placeLine(c))}</span></a>`;
+}
 function emptyHtml(msg, ctaHref, ctaText, cls = "") {
   return `<div class="empty">${icon("paw")}<p>${esc(msg)}</p>${ctaHref ? `<a class="btn ${cls}" href="${ctaHref}">${esc(ctaText)}</a>` : ""}</div>`;
 }
@@ -438,6 +446,8 @@ async function viewHome() {
     store.listCases({ kind: "lost", limit: 1000 }), store.listCases({ kind: "found", limit: 1000 })])).map(r => inCountry(r));
   const lost = allLost.slice(0, 8), found = allFound.slice(0, 8);
   const reunited = store.countReunited ? await store.countReunited() : 0;
+  // v1.32 noticeboard: the newest open posts, lost and found taking turns, pinned in the hero (at most 3).
+  const pinned = []; for (let i = 0; pinned.length < 3 && (i < lost.length || i < found.length); i++) { if (lost[i]) pinned.push(lost[i]); if (found[i] && pinned.length < 3) pinned.push(found[i]); }
   const stories = store.listStories ? (await store.listStories(12).catch(() => [])).filter(x => countryOf(x.case.city) === getCountry()).slice(0, 3) : [];
   app.innerHTML = `
   <section class="hero" aria-labelledby="heroTitle"><div class="hero-in">
@@ -452,13 +462,16 @@ async function viewHome() {
       ${installCardHtml()}
       <ul class="trust"><li>${icon("check")}${esc(t("trustFree"))}</li><li>${icon("check")}${esc(t("trustNoSignup"))}</li><li>${icon("check")}${esc(t("trustPrivate"))}</li></ul>
     </div>
-    ${HERO_ART}
+    <section class="board" aria-labelledby="boardTitle">
+      <h2 id="boardTitle" class="board-title">${esc(t("boardTitle"))}</h2>
+      ${pinned.length ? `<div class="board-pins">${pinned.map(pinHtml).join("")}</div>` : HERO_ART}
+      <div class="stats" role="list">
+        <div class="stat lost" role="listitem">${icon("search")}<div><b>${allLost.length}</b><span>${esc(t("statLost"))}</span></div></div>
+        <div class="stat found" role="listitem">${icon("heart")}<div><b>${allFound.length}</b><span>${esc(t("statFound"))}</span></div></div>
+        <div class="stat reunited" role="listitem">${icon("sparkle")}<div><b>${reunited}</b><span>${esc(t("statReunited"))}</span></div></div>
+      </div>
+    </section>
   </div></section>
-  <div class="stats" role="list">
-    <div class="stat lost" role="listitem">${icon("search")}<div><b>${allLost.length}</b><span>${esc(t("statLost"))}</span></div></div>
-    <div class="stat found" role="listitem">${icon("heart")}<div><b>${allFound.length}</b><span>${esc(t("statFound"))}</span></div></div>
-    <div class="stat reunited" role="listitem">${icon("sparkle")}<div><b>${reunited}</b><span>${esc(t("statReunited"))}</span></div></div>
-  </div>
   ${countryLine("countryHome")}
   ${stories.length ? `<section class="stories" id="storiesHome" aria-labelledby="storiesTitle">
     <div class="section-head"><div><h2 id="storiesTitle">${esc(t("storyTitle"))}</h2><p>${esc(t("storySub"))}</p></div></div>
