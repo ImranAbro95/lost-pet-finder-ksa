@@ -301,13 +301,17 @@ html[lang="ar"] legend { letter-spacing: 0; }
 .drop span { color: var(--muted); font-size: var(--fs-sm); max-width: 42ch; }
 .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; }
 .drop:focus-within, .drop:hover { border-color: var(--brand); border-style: solid; }
-.previews { display: flex; gap: 12px; flex-wrap: wrap; }
+.previews { display: flex; gap: 16px; flex-wrap: wrap; }
 .previews:empty { display: none; }
 .pv { position: relative; }
 .pv img { width: 100px; height: 100px; object-fit: cover; border-radius: var(--r-input); border: 1px solid var(--line); display: block; }
 .pv-x { position: absolute; top: -8px; inset-inline-end: -8px; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--surface); background: var(--ink); color: var(--bg);
   display: grid; place-items: center; cursor: pointer; padding: 0; }
 .pv-x .ic { width: 16px; height: 16px; }
+/* v1.32 (B20261210112038): the X keeps its 34 px look but its touch area is 44 px (hard rule 5). */
+.pv-x::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; } /* padding box 30 px + 2 x 9 = 48 px */
+/* v1.32 (B20261210112040): ids such as the notice version id never break at a hyphen. */
+.nowrap { white-space: nowrap; }
 /* Progress: four slim bars with the step number and name */
 .progress { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 0; margin: var(--s3) 0 var(--s2); }
 .progress li { display: flex; align-items: center; gap: 8px; font-size: var(--fs-xs); color: var(--muted); padding-top: 10px; border-top: 4px solid var(--line); min-width: 0; max-width: none; border-radius: 2px; }

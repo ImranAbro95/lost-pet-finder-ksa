@@ -119,7 +119,7 @@ async function viewUser(id) {
       <div><dt>${esc(t("dashJoined"))}</dt><dd><bdi>${esc(fmt(u.signed_up))}</bdi></dd></div>
       <div><dt>${esc(t("dashLastIn"))}</dt><dd><bdi>${esc(fmt(u.last_sign_in))}</bdi></dd></div>
       <div><dt>${esc(t("dashProvider"))}</dt><dd>${esc(u.provider || "—")}</dd></div>
-      <div><dt>${esc(t("dashNotice"))}</dt><dd><bdi>${esc(u.accepted_at ? fmt(u.accepted_at) + " · " + (u.privacy_version || "") : "—")}</bdi></dd></div>
+      <div><dt>${esc(t("dashNotice"))}</dt><dd><bdi>${esc(u.accepted_at ? fmt(u.accepted_at) : "—")}</bdi>${u.accepted_at && u.privacy_version ? ` · <bdi class="nowrap">${esc(u.privacy_version)}</bdi>` : ""}</dd></div>
       <div><dt>ID</dt><dd><bdi class="small">${esc(u.user_id)}</bdi></dd></div>
     </dl></div>
     <div class="dash-grid small" id="dashCounts">${COUNT_KEYS.map(k => `<div class="dash-tile"><span>${esc(t("dashC_" + k))}</span><b>${u[k] || 0}</b></div>`).join("")}</div>
