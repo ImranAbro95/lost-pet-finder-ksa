@@ -3,7 +3,7 @@ import { openStore, shrink } from "./data.js";
 import { scoreMatch } from "./match.js";
 import { computeFingerprints, missingWork, photoMatchPct, BASIC_MODEL } from "./ai.js";
 import { renderPoster, canvasBlob, SIZES } from "./poster.js";
-import { icon } from "./icons.js";
+import { icon, HERO_ART } from "./icons.js";
 import { hasPhone, rowHasPhone, edgeDigits, errKind, LIMITS, roundPin } from "./guard.js";
 import { NOTICE_VERSION, privacyHtml, termsHtml } from "./legal.js";
 import { searchPlaces, reversePlace, matchCity, myLocation } from "./geo.js";
@@ -60,8 +60,16 @@ const caseLink = id => {
   if (store && !store.demo && /^[0-9a-f-]{36}$/i.test(id)) return (site || location.origin) + "/p/" + id;
   return (site ? site + "/" : location.origin + location.pathname) + "#case-" + id;
 };
-const titleOf = c => c.pet_name || c.breed || speciesWord(c.species);
+// v1.33: with no name or breed the title is "Dog · brown" rather than repeating the species label on the photo.
+const titleOf = c => c.pet_name || c.breed || (c.colors ? `${speciesWord(c.species)} · ${String(c.colors).split(/[,،]/)[0].trim()}` : speciesWord(c.species));
+// v1.33: dates read as "7 Dec 2026" / "7 ديسمبر 2026", never raw ISO.
+const fmtDay = d => { try { return new Intl.DateTimeFormat(lang === "ar" ? "ar-u-ca-gregory-nu-latn" : "en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(String(d).slice(0, 10) + "T12:00:00Z")); } catch (e) { return d; } };
+// v1.33: "1 pet missing", Arabic dual and plural forms (same Intl.PluralRules approach as the lists).
+const plural = (key, n) => { let pr = "other"; try { pr = new Intl.PluralRules(lang === "ar" ? "ar" : "en").select(n); } catch (e) { /* fallback */ } const S = STRINGS[lang] || {}; return S[key + "_" + pr] ? t(key + "_" + pr) : S[key + "_other"] ? t(key + "_other") : t(key); };
 const today = () => new Date().toISOString().slice(0, 10);
+// v1.33: the "Pets in … · Change" line shows once: under the stats on Home, in the footer elsewhere.
+function syncFootCountry() { const cf = document.getElementById("countryFoot"); if (cf) cf.hidden = /^#?(home)?$/.test(location.hash); }
+window.addEventListener("hashchange", syncFootCountry);
 const shortId = id => String(id || "").replace(/[^a-z0-9]/gi, "").slice(-4).toUpperCase();
 const REASONS = { near: { en: "close by", ar: "قريب" }, colour: { en: "colours match", ar: "الألوان متطابقة" }, eyes: { en: "same eye colour", ar: "نفس لون العيون" }, breed: { en: "same breed family", ar: "نفس فصيلة السلالة" }, date: { en: "dates fit", ar: "التواريخ مناسبة" } };
 
@@ -85,6 +93,7 @@ function setLang(l) {
   const bs = document.getElementById("brandShort"); if (bs) bs.textContent = t("appShort");
   document.getElementById("langBtn").textContent = t("lang");
   const cf = document.getElementById("countryFoot"); if (cf) cf.innerHTML = countryLine("countryFootLine");
+  syncFootCountry();
   document.getElementById("safetyLine").textContent = t("safety");
   document.getElementById("privacyTitle").textContent = t("privacy") + ":";
   document.getElementById("privacyText").textContent = t("privacyText");
@@ -137,19 +146,6 @@ function cardHtml(c) {
     <div class="body">
     <div class="title"><bdi>${esc(titleOf(c))}</bdi></div>
     <div class="meta">${icon("pin")}<span>${esc(placeLine(c))}</span></div></div></a>`;
-}
-// v1.32: a post pinned on the home noticeboard, drawn as a taped paper flyer.
-function pinHtml(c) {
-  c = shown(c);
-  const label = `${t(c.kind)}: ${titleOf(c)}, ${placeLine(c)}, ${ago(c.event_date)}`;
-  const extra = extraPills(c);
-  return `<a class="pin" href="#case-${esc(c.id)}" aria-label="${esc(label)}">${bandHtml(c)}<div class="pin-photo">${thumbHtml(c)}${extra ? `<div class="badges">${extra}</div>` : ""}</div>
-    <b class="pin-name"><bdi>${esc(titleOf(c))}</bdi></b><span class="pin-place">${esc(placeLine(c))}</span></a>`;
-}
-// v1.34: an empty board shows one blank flyer waiting for the first post in the chosen country.
-function boardEmptyHtml() {
-  return `<div class="pin pin-empty" id="boardEmpty">${icon("paw")}<b class="pin-name">${esc(t("boardEmptyTitle"))}</b>
-    <span>${esc(t("boardEmptyText").replace("{c}", countryById(getCountry())[lang]))}</span></div>`;
 }
 function emptyHtml(msg, ctaHref, ctaText, cls = "") {
   return `<div class="empty">${icon("paw")}<p>${esc(msg)}</p>${ctaHref ? `<a class="btn ${cls}" href="${ctaHref}">${esc(ctaText)}</a>` : ""}</div>`;
@@ -355,7 +351,7 @@ function refreshHeader() {
   const tools = document.querySelector(".tools");
   let a = document.getElementById("acctBtn");
   if (!a && tools) { a = document.createElement("a"); a.id = "acctBtn"; a.className = "lang"; tools.prepend(a); }
-  if (a) { a.href = store.uid ? "#account" : "#signin"; a.innerHTML = `${icon("user")}<span class="tool-label">${esc(t(store.uid ? "accountShort" : "signinShort"))}</span>`;
+  if (a) { a.href = store.uid ? "#account" : "#signin"; a.innerHTML = `${icon("user")}<span class="tool-label">${esc(t(store.uid ? "accountShort" : "signinShort"))}</span>`; a.title = t(store.uid ? "accountShort" : "signinShort");
     a.setAttribute("aria-label", t(store.uid ? "accountShort" : "signinShort")); }
   const foot = document.querySelector(".foot");
   if (foot && !document.getElementById("legalLinks")) { const p = document.createElement("p"); p.id = "legalLinks"; foot.append(p); }
@@ -451,8 +447,6 @@ async function viewHome() {
     store.listCases({ kind: "lost", limit: 1000 }), store.listCases({ kind: "found", limit: 1000 })])).map(r => inCountry(r));
   const lost = allLost.slice(0, 8), found = allFound.slice(0, 8);
   const reunited = store.countReunited ? await store.countReunited() : 0;
-  // v1.32 noticeboard: the newest open posts, lost and found taking turns, pinned in the hero (at most 3).
-  const pinned = []; for (let i = 0; pinned.length < 3 && (i < lost.length || i < found.length); i++) { if (lost[i]) pinned.push(lost[i]); if (found[i] && pinned.length < 3) pinned.push(found[i]); }
   const stories = store.listStories ? (await store.listStories(12).catch(() => [])).filter(x => countryOf(x.case.city) === getCountry()).slice(0, 3) : [];
   app.innerHTML = `
   <section class="hero" aria-labelledby="heroTitle"><div class="hero-in">
@@ -467,16 +461,14 @@ async function viewHome() {
       ${installCardHtml()}
       <ul class="trust"><li>${icon("check")}${esc(t("trustFree"))}</li><li>${icon("check")}${esc(t("trustNoSignup"))}</li><li>${icon("check")}${esc(t("trustPrivate"))}</li></ul>
     </div>
-    <section class="board" aria-labelledby="boardTitle">
-      <h2 id="boardTitle" class="board-title">${esc(t("boardTitle"))}</h2>
-      <div class="board-pins">${pinned.length ? pinned.map(pinHtml).join("") : boardEmptyHtml()}</div>
-      <div class="stats" role="list">
-        <div class="stat lost" role="listitem">${icon("search")}<div><b>${allLost.length}</b><span>${esc(t("statLost"))}</span></div></div>
-        <div class="stat found" role="listitem">${icon("heart")}<div><b>${allFound.length}</b><span>${esc(t("statFound"))}</span></div></div>
-        <div class="stat reunited" role="listitem">${icon("sparkle")}<div><b>${reunited}</b><span>${esc(t("statReunited"))}</span></div></div>
-      </div>
-    </section>
+    ${HERO_ART}
   </div></section>
+  <div class="stats" role="list">
+    <div class="stat lost" role="listitem">${icon("search")}<div><b>${allLost.length}</b><span>${esc(plural("statLost", allLost.length))}</span></div></div>
+    <div class="stat found" role="listitem">${icon("heart")}<div><b>${allFound.length}</b><span>${esc(plural("statFound", allFound.length))}</span></div></div>
+    ${reunited ? `<div class="stat reunited" role="listitem">${icon("sparkle")}<div><b>${reunited}</b><span>${esc(plural("statReunited", reunited))}</span></div></div>`
+      : `<div class="stat reunited hope" role="listitem">${icon("sparkle")}<div><span class="hope-line">${esc(t("statHope"))}</span></div></div>`}
+  </div>
   ${countryLine("countryHome")}
   ${stories.length ? `<section class="stories" id="storiesHome" aria-labelledby="storiesTitle">
     <div class="section-head"><div><h2 id="storiesTitle">${esc(t("storyTitle"))}</h2><p>${esc(t("storySub"))}</p></div></div>
@@ -485,7 +477,7 @@ async function viewHome() {
     <div class="section-head"><div><h2 id="homeMoreTitle">${esc(t("homeMoreTitle"))}</h2><p>${esc(t("homeMoreSub"))}</p></div></div>
     <div class="more-grid">${[["#care", "heart", "care", "homeCare"], ["#adopt", "home", "adopt", "homeAdopt"], ["#vets", "vet", "vets", "homeVets"], ["#help", "help", "help", "homeHelp"]]
       .map(([href, ic, k, id]) => `<a class="more-card" id="${id}" href="${href}">${icon(ic)}<div><b>${esc(t(k + "Title"))}</b><span>${esc(t(k + "Sub"))}</span></div>${icon("arrow", "ic flip")}</a>`).join("")}</div>
-    <a class="btn urgent emergency-btn" href="#emergency" id="homeEmergency">${icon("alert")}${esc(t("emergencyBtn"))}</a>
+    <a class="more-card emerg" href="#emergency" id="homeEmergency">${icon("alert")}<div><b>${esc(t("emergencyBtn"))}</b><span>${esc(t("emergencyHomeSub"))}</span></div>${icon("arrow", "ic flip")}</a>
   </section>
   <div class="section-head"><div><h2>${esc(t("recentFound"))}</h2><p>${esc(t("recentFoundSub"))}</p></div><a class="link-arrow" href="#browse-found">${esc(t("seeAll"))} ${icon("arrow", "ic flip")}</a></div>
   <div class="grid">${found.map(cardHtml).join("") || emptyHtml(t("emptyFound"), "#report-found", t("iFound"), "found")}</div>
@@ -726,7 +718,7 @@ function drawMap(box, rows) {
     const m = L.circleMarker([c.lat, c.lng], { radius: 9, color: col, fillOpacity: .7 }).addTo(activeMap);
     const div = document.createElement("div");
     const a = document.createElement("a"); a.href = "#case-" + c.id; a.textContent = titleOf(c);
-    const p = document.createElement("div"); p.textContent = placeLine(c) + " · " + c.event_date;
+    const p = document.createElement("div"); p.textContent = placeLine(c) + " · " + fmtDay(c.event_date);
     div.append(a, p); m.bindPopup(div); pts.push([c.lat, c.lng]);
   });
   if (pts.length > 1) activeMap.fitBounds(pts, { padding: [30, 30], maxZoom: 14 });
@@ -960,7 +952,7 @@ function viewReport(kind) {
     document.getElementById("review").innerHTML = `<div class="fieldset-q">${esc(t("reviewTitle"))}</div>
       <div class="match">${src ? `<div class="thumb"><img src="${esc(src)}" alt=""></div>` : `<div class="thumb"></div>`}
       <div class="stack" style="gap:4px"><div><span class="pill ${kind}">${esc(t(kind))}</span></div><b>${esc(title)}</b>
-      <div class="meta">${esc(place)} · <bdi>${esc(val("event_date"))}</bdi></div><div class="meta">${esc(colourText())}${radio("eyes") ? " · " + esc(radio("eyes")) : ""}</div></div></div>`;
+      <div class="meta">${esc(place)} · <bdi>${esc(fmtDay(val("event_date")))}</bdi></div><div class="meta">${esc(colourText())}${radio("eyes") ? " · " + esc(radio("eyes")) : ""}</div></div></div>`;
   };
 
   const show = n => {
@@ -1062,7 +1054,7 @@ async function viewCase(id) {
       <dl class="facts">
         ${fact("fSpecies", speciesWord(c.species))}${fact("fBreed", v.breed)}${fact("fSex", c.sex !== "unknown" ? t(c.sex) : "")}
         ${fact("fAge", c.age_group !== "unknown" ? t(c.age_group) : "")}${fact("fColors", v.colors)}${fact("fEyes", v.eye_color)}
-        ${fact("fMarks", v.markings)}${fact("area", placeLine(v))}${fact("date", c.event_date)}
+        ${fact("fMarks", v.markings)}${fact("area", placeLine(v))}${fact("date", fmtDay(c.event_date))}
       </dl>
       ${v.description ? `<div class="panel"><h3>${esc(t("fDesc"))}</h3><p dir="auto" style="margin:0;white-space:pre-wrap">${esc(v.description)}</p></div>` : ""}
       ${mine && c.kind === "lost" ? `<div class="panel stack" id="ownerSights"><h3>${icon("pin")} ${esc(t("sightingsTitle"))}</h3><div class="list" id="sightList"></div></div>` : ""}

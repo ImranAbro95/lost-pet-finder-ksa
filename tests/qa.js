@@ -757,7 +757,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   // ---- v1.19: Care, adoption and vets on the home page; "More" renamed "Services"
   await q.setViewportSize({width:390,height:844}); await go(q,'#home',600);
   { const hm=await q.evaluate(()=>{ const sec=document.querySelector('.home-more'); const grid=document.querySelector('main .grid');
-      const cards=[...document.querySelectorAll('.home-more .more-card')].map(a=>({id:a.id,h:a.getAttribute('href'),ht:Math.round(a.getBoundingClientRect().height)}));
+      const cards=[...document.querySelectorAll('.home-more .more-grid .more-card')].map(a=>({id:a.id,h:a.getAttribute('href'),ht:Math.round(a.getBoundingClientRect().height)}));
       const em=document.getElementById('homeEmergency');
       return {sec:!!sec, before: !!(sec&&grid&&(sec.compareDocumentPosition(grid)&Node.DOCUMENT_POSITION_FOLLOWING)), cards, em: em?em.getAttribute('href'):null, emH: em?Math.round(em.getBoundingClientRect().height):0,
         title:(document.getElementById('homeMoreTitle')||{}).textContent||''}; });
@@ -768,7 +768,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.19 Navigation','the 5th tab is now called "Services" (was "More")', (await q.$eval('.tabbar a[data-nav="more"]',a=>a.textContent.trim()))==='Services' && (await q.$eval('.top .nav a[data-nav="more"]',a=>a.textContent.trim()))==='Services');
   await q.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await reload(q,'#home',600);
   { const ar=await q.evaluate(()=>({tab:document.querySelector('.tabbar a[data-nav="more"]').textContent.trim(), title:(document.getElementById('homeMoreTitle')||{}).textContent||'',
-      cards:[...document.querySelectorAll('.home-more .more-card b')].map(b=>b.textContent), dir:document.documentElement.dir}));
+      cards:[...document.querySelectorAll('.home-more .more-grid .more-card b')].map(b=>b.textContent), dir:document.documentElement.dir}));
     R('v1.19 Language','Arabic: "الخدمات" tab, home section title and the four cards in Arabic, right-to-left', ar.tab==='الخدمات' && ar.title==='الرعاية والتبني والأطباء' && ar.cards.length===4 && ar.cards.every(x=>/[؀-ۿ]/.test(x)) && ar.dir==='rtl', JSON.stringify(ar)); }
   await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); await q.setViewportSize({width:360,height:800}); await reload(q,'#home',600);
   R('v1.19 Layout','360 px: the home page with the new section never scrolls sideways', !(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)));
@@ -1327,6 +1327,35 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
     for(const h of ['#privacy','#terms']){ await go(q,h,500); const n=await one(); if(n!==1) bad.push(l+h+':'+n); } }
   R('v1.32 Notice','at 390 px the version id stays on one line on Privacy and Terms (EN + AR)', !bad.length, bad.join(' '));
   R('v1.32','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+
+// ---------- v1.33 Design review (header, stats, emergency, dates, titles) ----------
+{ const bad=[]; const q=await newPage();
+  for(const lang of ['en','ar']) for(const w of [1024,1280,1440]){ await q.setViewportSize({width:w,height:900}); await go(q,'#home',100); await q.evaluate(l=>{localStorage.clear();localStorage.setItem('lpf-lang',l)},lang); await q.reload(); await q.waitForTimeout(500);
+    const m=await q.evaluate(()=>{ const h=document.querySelector('header.top').getBoundingClientRect().height, nav=[...document.querySelectorAll('header .nav a')].filter(a=>a.getBoundingClientRect().height>46).length,
+      tools=[...document.querySelectorAll('header .tools > *')].filter(a=>a.getBoundingClientRect().height>46).length, vis=[...document.querySelectorAll('.brand span')].filter(s=>s.getBoundingClientRect().width>2),
+      cut=vis.some(s=>s.scrollWidth>s.clientWidth+1), bar=document.getElementById('demoBar').getBoundingClientRect().top; return {h:Math.round(h),nav,tools,cut,bar:Math.round(bar)}; });
+    if(m.h>70||m.nav||m.tools||m.cut||m.bar<m.h-1) bad.push(lang+w+JSON.stringify(m)); }
+  R('v1.33 Header','desktop header stays on one line in EN and AR at 1024 / 1280 / 1440 px: no wrapped labels, site name not cut, demo notice not covered', !bad.length, bad.join(' '));
+  await q.setViewportSize({width:1024,height:900}); const nm=await q.evaluate(()=>{ const a=document.querySelector('header .tools a'), b=document.getElementById('sizeBtn'); return [a&&a.textContent.trim(), b&&(b.getAttribute('aria-label')||b.textContent.trim())]; });
+  R('v1.33 Header','icon-only header buttons keep an accessible name', nm.every(Boolean), JSON.stringify(nm));
+  await q.setViewportSize({width:390,height:844}); await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); await q.reload(); await q.waitForTimeout(500); await go(q,'#home',500);
+  const st=await q.evaluate(()=>[...document.querySelectorAll('.stats .stat')].map(x=>x.innerText.replace(/\s+/g,' ').trim()));
+  R('v1.33 Stats','home tiles use singular / plural and show hope instead of "0 back home" (EN)', st[0]==='1 pet missing' && st[1]==='2 pets found' && st[2]==='Most lost pets are found close to home' && !st.join('|').includes('0 back'), st.join(' | '));
+  R('v1.33 Home','country line shows once on Home (footer copy hidden), and the footer copy shows on other pages', await q.isHidden('#countryFoot') && (await go(q,'#browse-lost',500), await q.isVisible('#countryFoot')));
+  await go(q,'#home',500); const em=await q.evaluate(()=>{ const e=document.getElementById('homeEmergency'); const r=e.getBoundingClientRect(); return {cls:e.className, href:e.getAttribute('href'), h:r.height, txt:e.textContent}; });
+  R('v1.33 Home','emergency is a red card with a one-line explanation that opens #emergency', /more-card/.test(em.cls) && /emerg/.test(em.cls) && em.href==='#emergency' && em.h>=44 && em.txt.includes('what to do right now'), JSON.stringify(em));
+  await q.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await q.reload(); await q.waitForTimeout(500); await go(q,'#home',500);
+  const sa=await q.evaluate(()=>[...document.querySelectorAll('.stats .stat')].map(x=>x.innerText.replace(/\s+/g,' ').trim()));
+  R('v1.33 Stats','Arabic tiles use the dual form and the hope line', sa[1]==='2 حيوانان معثور عليهما' && sa[2]==='معظم الحيوانات المفقودة توجد قريباً من البيت', sa.join(' | '));
+  R('v1.33 Home','Arabic emergency card text', (await q.textContent('#homeEmergency')).includes('ماذا تفعل الآن'));
+  await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); await q.reload(); await q.waitForTimeout(500);
+  await go(q,'#case-ex1',700); const dd=await q.$$eval('.facts dd',d=>d.map(x=>x.textContent.trim())); const last=dd[dd.length-1];
+  R('v1.33 Post','post date reads like "7 Dec 2026", not an ISO date', /^\d{1,2} [A-Z][a-z]{2} \d{4}$/.test(last), last);
+  const ph=await q.evaluate(()=>{ const m=document.getElementById('mainPhoto'); return m.querySelector('img') ? -1 : Math.round(m.getBoundingClientRect().height); });
+  R('v1.33 Post','a post without photos gets a short placeholder (at most 200 px)', ph===-1 || ph<=200, ph);
+  const A=fs.readFileSync(path.join(ROOT,'app.js'),'utf8'); const tf=eval('(speciesWord=>'+A.match(/const titleOf = (c => [^\n]+);/)[1]+')')(s=>({dog:'Dog',cat:'Cat'})[s]);
+  R('v1.33 Cards','a post with no name or breed is titled with species and first colour ("Dog · brown"), not just "Dog"', tf({species:'dog',colors:'brown, white'})==='Dog · brown' && tf({species:'cat'})==='Cat' && tf({species:'cat',pet_name:'Luna'})==='Luna');
+  R('v1.33','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));
