@@ -837,3 +837,7 @@ html[lang="ar"] .hero h1 { line-height: 1.2; letter-spacing: 0; }
   .pin-photo { aspect-ratio: 4 / 3; }
 }
 .hero { padding-bottom: var(--s3); }
+/* v1.33: the board fits however many posts there are (1 to 3): flyers centre and share the width, up to a flyer size */
+.board-pins { display: flex; justify-content: center; }
+.pin { flex: 1 1 0; max-width: 220px; }
+@media (max-width: 560px) { .pin { max-width: none; } }
