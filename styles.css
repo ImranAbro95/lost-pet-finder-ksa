@@ -86,6 +86,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .brand { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 600; color: var(--brand-strong); text-decoration: none; margin-inline-end: auto; font-size: var(--fs-md); letter-spacing: var(--track); min-width: 0; min-height: 44px; }
 .brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav { display: flex; gap: 2px; }
+.nav a, .lang, .tsize, .brand span { white-space: nowrap; }
 .nav a { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: var(--muted); padding: 8px 14px; min-height: 44px; border-radius: var(--r-pill); font-weight: 500; font-size: var(--fs-sm); }
 .nav a:hover { color: var(--ink); background: var(--surface-2); }
 .nav a.on { background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
@@ -413,7 +414,7 @@ details summary { cursor: pointer; color: var(--muted); font-weight: 600; font-s
   /* Phones: messages show at the top, under the header, so they never cover the buttons they talk about. */
   .toast { bottom: auto; top: calc(70px + env(safe-area-inset-top, 0px)); }
   .brand { font-size: .98rem; }
-  .tool-label { display: none; }
+  .tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } .card:active, .cta:active, .btn:active { transform: none; } .hero-text { animation: none; } }
 
@@ -546,6 +547,20 @@ table.legal th { background: var(--surface-2); }
 
 /* v1.17: short site name on phones (the full name stays for screen readers) */
 .brand-short { display: none; }
+/* v1.35 (B20261207112015): the desktop header never wraps. Labels move to screen-reader text and the short name is used when space is tight. */
+.tool-label { white-space: nowrap; }
+@media (max-width: 1279px) and (min-width: 561px) {
+  .tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .brand .brand-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .brand .brand-short { display: inline; }
+  .nav a { padding-inline: 11px; }
+}
+@media (min-width: 561px) { /* Arabic labels are longer and the header column is at most 1120 px, so Arabic desktops always use the compact header */
+  [dir="rtl"] .tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  [dir="rtl"] .brand .brand-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  [dir="rtl"] .brand .brand-short { display: inline; }
+  [dir="rtl"] .nav a { padding-inline: 11px; }
+}
 @media (max-width: 430px) {
   .brand .brand-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .brand .brand-short { display: inline; }
@@ -651,6 +666,20 @@ body.in-wizard .help-fab, body.help-open .help-fab { display: none; }
 .home-more { margin: var(--s1) 0 0; }
 .home-more .more-grid { margin: 0 0 12px; }
 .home-more .emergency-btn { display: flex; justify-content: center; width: 100%; margin: 0; }
+/* v1.35: the emergency entry is a card like the others, marked red, across the full row */
+.home-more .more-card.emerg { display: flex; flex-direction: row; align-items: center; gap: 16px; padding: 14px 20px; width: 100%; margin-top: 12px; background: var(--lost-soft); border-color: color-mix(in srgb, var(--lost) 35%, transparent); min-height: 72px; }
+.home-more .more-card.emerg > .ic:first-child { background: var(--lost); color: #fff; }
+.home-more .more-card.emerg b { color: var(--lost-text); }
+.home-more .more-card.emerg:hover { border-color: var(--lost); }
+.home-more .more-card.emerg > div { flex: 1; }
+.home-more .more-card.emerg > div b { display: block; }
+.stat.hope .hope-line { font-size: var(--fs-sm); font-weight: 500; line-height: 1.35; }
+/* v1.35: with no reunions yet the hope line takes its own row under the two counts, so it never squeezes into a third column */
+.stats:has(.stat.hope) { grid-template-columns: 1fr 1fr; }
+.stats .stat.reunited.hope { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 10px; border-inline-start: 0; border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
+@media (max-width: 560px) { .stat.hope .hope-line { font-size: var(--fs-sm); } }
+/* v1.35: a post without photos gets a short placeholder, not a large empty square */
+.gallery .main:has(> .ph) { aspect-ratio: auto; height: 180px; }
 /* stacked tiles (icon, name, one line) at every width: 4 across on wide screens, 2 x 2 on phones */
 .home-more .more-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .home-more .more-card { flex-direction: column; align-items: flex-start; gap: 10px; padding: 18px; min-height: 0; }
