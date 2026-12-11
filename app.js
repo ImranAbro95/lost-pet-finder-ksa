@@ -3,7 +3,7 @@ import { openStore, shrink } from "./data.js";
 import { scoreMatch } from "./match.js";
 import { computeFingerprints, missingWork, photoMatchPct, BASIC_MODEL } from "./ai.js";
 import { renderPoster, canvasBlob, SIZES } from "./poster.js";
-import { icon, HERO_ART } from "./icons.js";
+import { icon } from "./icons.js";
 import { hasPhone, rowHasPhone, edgeDigits, errKind, LIMITS, roundPin } from "./guard.js";
 import { NOTICE_VERSION, privacyHtml, termsHtml } from "./legal.js";
 import { searchPlaces, reversePlace, matchCity, myLocation } from "./geo.js";
@@ -145,6 +145,11 @@ function pinHtml(c) {
   const extra = extraPills(c);
   return `<a class="pin" href="#case-${esc(c.id)}" aria-label="${esc(label)}">${bandHtml(c)}<div class="pin-photo">${thumbHtml(c)}${extra ? `<div class="badges">${extra}</div>` : ""}</div>
     <b class="pin-name"><bdi>${esc(titleOf(c))}</bdi></b><span class="pin-place">${esc(placeLine(c))}</span></a>`;
+}
+// v1.34: an empty board shows one blank flyer waiting for the first post in the chosen country.
+function boardEmptyHtml() {
+  return `<div class="pin pin-empty" id="boardEmpty">${icon("paw")}<b class="pin-name">${esc(t("boardEmptyTitle"))}</b>
+    <span>${esc(t("boardEmptyText").replace("{c}", countryById(getCountry())[lang]))}</span></div>`;
 }
 function emptyHtml(msg, ctaHref, ctaText, cls = "") {
   return `<div class="empty">${icon("paw")}<p>${esc(msg)}</p>${ctaHref ? `<a class="btn ${cls}" href="${ctaHref}">${esc(ctaText)}</a>` : ""}</div>`;
@@ -464,7 +469,7 @@ async function viewHome() {
     </div>
     <section class="board" aria-labelledby="boardTitle">
       <h2 id="boardTitle" class="board-title">${esc(t("boardTitle"))}</h2>
-      ${pinned.length ? `<div class="board-pins">${pinned.map(pinHtml).join("")}</div>` : HERO_ART}
+      <div class="board-pins">${pinned.length ? pinned.map(pinHtml).join("") : boardEmptyHtml()}</div>
       <div class="stats" role="list">
         <div class="stat lost" role="listitem">${icon("search")}<div><b>${allLost.length}</b><span>${esc(t("statLost"))}</span></div></div>
         <div class="stat found" role="listitem">${icon("heart")}<div><b>${allFound.length}</b><span>${esc(t("statFound"))}</span></div></div>

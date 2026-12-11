@@ -841,3 +841,10 @@ html[lang="ar"] .hero h1 { line-height: 1.2; letter-spacing: 0; }
 .board-pins { display: flex; justify-content: center; }
 .pin { flex: 1 1 0; max-width: 220px; }
 @media (max-width: 560px) { .pin { max-width: none; } }
+
+/* v1.34: empty board: one blank flyer, still taped, inviting the first post */
+.pin-empty { max-width: 280px; padding: 28px 22px 24px; text-align: center; justify-items: center; gap: 8px; animation: none; }
+.pin-empty > .ic { width: 40px; height: 40px; color: var(--brand); }
+.pin-empty .pin-name { padding: 0; white-space: normal; font-size: 1.25rem; }
+.pin-empty span { font-size: var(--fs-sm); color: #3F5359; line-height: 1.5; text-wrap: pretty; }
+@media (max-width: 560px) { .pin-empty { max-width: 260px; } }
