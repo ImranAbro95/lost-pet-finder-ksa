@@ -165,6 +165,9 @@ function emptyHtml(msg, ctaHref, ctaText, cls = "") {
 }
 
 /* ---------- accounts, consent and PDPL rights ---------- */
+// v1.36: a consent row given for a post links to that post (the post, care request or adoption listing).
+const CONSENT_REF = { cases: "#case-", care_requests: "#care-", adoption_listings: "#adopt-" };
+const consentRef = c => (c.ref_id && CONSENT_REF[c.ref_table] ? CONSENT_REF[c.ref_table] + c.ref_id : "");
 const NEXT_KEY = "lpf-next";
 function setNext(h) { try { sessionStorage.setItem(NEXT_KEY, h); } catch (e) { /* optional */ } }
 function takeNext() { let h = null; try { h = sessionStorage.getItem(NEXT_KEY); sessionStorage.removeItem(NEXT_KEY); } catch (e) { /* optional */ } return h || "#home"; }
@@ -221,7 +224,7 @@ async function viewConsent() {
     const ok = ["cPrivacy", "cTerms", "cAdult"].every(id => document.getElementById(id).checked);
     const err = document.getElementById("cErr");
     if (!ok) { err.textContent = t("consentNeedAll"); err.hidden = false; return; }
-    try { await store.acceptPrivacy(NOTICE_VERSION, true); location.hash = takeNext(); }
+    try { await store.acceptPrivacy(NOTICE_VERSION, true, getCountry()); location.hash = takeNext(); }
     catch (e) { console.error(e); err.textContent = t("errSave"); err.hidden = false; }
   };
   document.getElementById("cNo").onclick = async () => { await store.signOut(); location.hash = "#home"; refreshHeader(); };
@@ -247,8 +250,8 @@ async function viewAccount() {
       <div class="row"><button class="btn" id="dlBtn" type="button">${icon("poster")}${esc(t("downloadData"))}</button>
       <a class="btn" href="#mine">${icon("paw")}${esc(t("editPosts"))}</a></div></div>
     <div class="panel stack"><h2>${esc(t("consentsTitle"))}</h2>
-      ${consents.length ? `<ul class="consent-list">${consents.map(c => `<li>${icon("check")}<div><b>${esc(purpose(c.purpose))}</b>
-        <div class="meta"><span><bdi>${esc((c.given_at || "").slice(0, 10))}</bdi>${c.version && c.version !== "post" ? ` · ${esc(t("consentVersion"))} <bdi class="nowrap">${esc(c.version)}</bdi>` : ""}${c.withdrawn_at ? ` · <span class="withdrawn">${esc(t("consentWithdrawn"))} <bdi>${esc(c.withdrawn_at.slice(0, 10))}</bdi></span>` : ""}</span></div></div></li>`).join("")}</ul>` : `<p class="muted">—</p>`}
+      ${consents.length ? `<ul class="consent-list">${consents.map(c => `<li>${icon("check")}<div>${consentRef(c) ? `<a class="consent-ref" href="${esc(consentRef(c))}"><b>${esc(purpose(c.purpose))}</b></a>` : `<b>${esc(purpose(c.purpose))}</b>`}
+        <div class="meta"><span><bdi>${esc((c.given_at || "").slice(0, 10))}</bdi>${c.version && c.version !== "post" ? ` · ${esc(t("consentVersion"))} <bdi class="nowrap">${esc(c.version)}</bdi>` : ""}${c.notice_country ? ` · <span class="consent-country">${esc(countryById(c.notice_country).short[lang] || countryById(c.notice_country).short.en)}</span>` : ""}${c.withdrawn_at ? ` · <span class="withdrawn">${esc(t("consentWithdrawn"))} <bdi>${esc(c.withdrawn_at.slice(0, 10))}</bdi></span>` : ""}</span></div></div></li>`).join("")}</ul>` : `<p class="muted">—</p>`}
       <p class="help">${esc(t("withdrawHelp"))}</p></div>
     ${waActive ? `<div class="panel stack" id="waPanel"><h2>${esc(t("removeWaTitle"))}</h2><p class="muted">${esc(t("removeWaText"))}</p>
       <div><button class="btn" id="removeWa" type="button">${icon("whatsapp")}${esc(t("removeWaBtn"))}</button></div></div>` : ""}
@@ -308,7 +311,7 @@ async function viewEdit(id) {
       district: v("district") || null, description: v("description") || null, public_whatsapp: wa || null };
     if (c.kind === "lost") { patch.pet_name = v("pet_name") || null; patch.reward = v("reward") || null; }
     try {
-      await store.updateCase(c.id, patch); if (wa && !c.public_whatsapp) await store.addConsent("public_whatsapp");
+      await store.updateCase(c.id, patch); // v1.36: the database writes the linked WhatsApp consent row itself
       const after = await store.getCase(c.id).catch(() => null);
       toast(after && after.held_for ? t("heldToast") : t("saved2")); location.hash = "#case-" + c.id;
     }
@@ -512,12 +515,23 @@ async function viewHome() {
 
 /* ---------- poster maker (open to everyone; nothing leaves the browser) ---------- */
 const PM_KEY = "lpf-poster-draft";
+// v1.36 (B20261128184949): unsent report and poster drafts stay in this browser for at most 7 days (privacy notice says so).
+const DRAFT_DAYS = 7;
+const readDraft = key => {
+  try {
+    const o = JSON.parse(localStorage.getItem(key) || "null");
+    if (o && typeof o === "object" && typeof o._at === "number" && Date.now() - o._at < DRAFT_DAYS * 864e5) { delete o._at; return o; }
+    if (o !== null) localStorage.removeItem(key); // too old, or saved before v1.36 without a date
+  } catch (e) { try { localStorage.removeItem(key); } catch (e2) { /* optional */ } }
+  return {};
+};
+const writeDraft = (key, o) => { try { localStorage.setItem(key, JSON.stringify({ ...o, _at: Date.now() })); } catch (e) { /* optional */ } };
 const waLink = phone => { const dg = String(phone || "").replace(/[^\d]/g, "").replace(/^00/, "").replace(/^0/, countryById(getCountry()).dial); return dg.length >= 9 ? "https://wa.me/" + dg : ""; };
 
 async function viewPosterMaker(caseId) {
   const c = caseId ? await store.getCase(caseId) : null;
   let draft = {};
-  if (!c) { try { draft = JSON.parse(localStorage.getItem(PM_KEY) || "{}") || {}; } catch (e) { draft = {}; } }
+  if (!c) draft = readDraft(PM_KEY);
   const st = c ? {
     kind: c.kind, species: c.species, name: c.pet_name || "", breed: c.breed || "", sex: c.sex || "unknown", colors: c.colors || "",
     eyes: c.eye_color || "", marks: c.markings || "", note: "", city: c.city || defaultCity(), district: c.district || "", date: c.event_date || today(),
@@ -609,7 +623,7 @@ async function viewPosterMaker(caseId) {
 
   async function draw() {
     const v = read(), my = ++seq;
-    if (!c) { try { localStorage.setItem(PM_KEY, JSON.stringify(v)); } catch (e) { /* optional */ } }
+    if (!c) writeDraft(PM_KEY, v);
     document.getElementById("pmIntro").className = "form-intro " + v.kind;
     const also = document.getElementById("pmAlso"); if (also) also.href = "#report-" + v.kind;
     const print = v.size === "a4" || v.size === "a5";
@@ -750,8 +764,7 @@ const SPECIES = ["cat", "dog", "bird", "other"];
 function viewReport(kind) {
   const lost = kind === "lost";
   const DKEY = "lpf-draft-" + kind;
-  let draft = {};
-  try { draft = JSON.parse(localStorage.getItem(DKEY) || "{}") || {}; } catch (e) { draft = {}; }
+  const draft = readDraft(DKEY);
   const restored = Object.keys(draft).length > 0;
   const d = k => (draft[k] != null ? draft[k] : "");
   const chip = (name, value, label, type, checked) =>
@@ -848,7 +861,7 @@ function viewReport(kind) {
       colors: val("colors"), eyes: radio("eyes"), breed: val("breed"), markings: val("markings"), city: val("city"), district: val("district"),
       event_date: val("event_date"), description: val("description"), reward: val("reward"), public_whatsapp: val("public_whatsapp"),
       lat: pin ? pin.lat : null, lng: pin ? pin.lng : null };
-    try { localStorage.setItem(DKEY, JSON.stringify(o)); } catch (e) { /* optional */ }
+    writeDraft(DKEY, o);
   };
   form.addEventListener("input", saveDraft);
   form.addEventListener("change", saveDraft);
@@ -1002,7 +1015,8 @@ function viewReport(kind) {
         event_date: val("event_date"), photos, public_whatsapp: val("public_whatsapp").replace(/[^\d+]/g, "") || null, reward: val("reward") || null
       };
       const id = await store.createCase(row);
-      try { await store.addConsent("public_post"); if (row.public_whatsapp) await store.addConsent("public_whatsapp"); } catch (e) { /* consent rows are best effort */ }
+      // v1.36 (B20261128184948): the consent rows are written by the database in the same step as the post (schema.sql
+      // section 28), so a post can never exist without them; the page no longer writes them itself.
       try { localStorage.removeItem(DKEY); } catch (e) { /* optional */ }
       const saved = await store.getCase(id).catch(() => null);
       toast(saved && saved.held_for ? t("heldToast") : t("saved"));
