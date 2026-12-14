@@ -1,15 +1,30 @@
 import { STRINGS, CITIES, RIYADH_DISTRICTS, COUNTRIES, countryById, countryOf, citiesIn, getCountry, setCountry, defaultCity } from "./i18n.js";
 import { openStore, shrink } from "./data.js";
-import { scoreMatch } from "./match.js";
-import { computeFingerprints, missingWork, photoMatchPct, BASIC_MODEL } from "./ai.js";
-import { renderPoster, canvasBlob, SIZES } from "./poster.js";
 import { icon } from "./icons.js";
-import { hasPhone, rowHasPhone, edgeDigits, errKind, LIMITS, roundPin } from "./guard.js";
-import { NOTICE_VERSION, privacyHtml, termsHtml } from "./legal.js";
+import { hasPhone, rowHasPhone, edgeDigits, errKind, LIMITS, roundPin, redFlag } from "./guard.js";
 import { searchPlaces, reversePlace, matchCity, myLocation } from "./geo.js";
-import { initMore, isMoreRoute, routeMore, drawMoreAdmin, redFlag } from "./more.js";
-import { mountHelp } from "./help.js";
-import { initAdmin, isDashRoute, routeDash } from "./admin.js";
+
+// v1.37 (B20261208050243): the home page loads only what it needs. Everything else is fetched the first time a page or
+// action needs it (each file once). sw.js still saves every file, so the site keeps working offline.
+const once = load => { let p = null; return () => p || (p = load().catch(e => { p = null; throw e; })); };
+let scoreMatch, computeFingerprints, missingWork, photoMatchPct, BASIC_MODEL, renderPoster, canvasBlob, SIZES,
+  NOTICE_VERSION, privacyHtml, termsHtml, routeMore, drawMoreAdmin, routeDash;
+const needMatch = once(() => import("./match.js").then(m => { ({ scoreMatch } = m); }));
+const needAI = once(() => import("./ai.js").then(m => { ({ computeFingerprints, missingWork, photoMatchPct, BASIC_MODEL } = m); }));
+const needPoster = once(() => import("./poster.js").then(m => { ({ renderPoster, canvasBlob, SIZES } = m); }));
+const needLegal = once(() => import("./legal.js").then(m => { ({ NOTICE_VERSION, privacyHtml, termsHtml } = m); }));
+const needHelp = once(() => import("./help.js").then(m => { help = m.mountHelp({ getLang: () => lang, cfg }); }));
+const needMore = once(() => Promise.all([import("./more.js"), needHelp()]).then(([m]) => {
+  m.initMore({ store: () => store, lang: () => lang, app, cfg, toast, requireAccount, needLogin, errMsg, route, mentionsMoney, asksForCode, get help() { return help; } });
+  ({ routeMore, drawMoreAdmin } = m);
+}));
+const needAdmin = once(() => import("./admin.js").then(m => {
+  m.initAdmin({ get store() { return store; }, app, t, esc, icon, toast, requireAccount, route });
+  ({ routeDash } = m);
+}));
+// Same patterns as isMoreRoute in more.js and isDashRoute in admin.js (QA checks they stay equal).
+const isMoreRoute = h => /^(more|care|care-.+|adopt|adopt-.+|vets|emergency|tips|help)$/.test(h);
+const isDashRoute = h => h === "dashboard" || h.startsWith("dashboard-user-");
 
 const cfg = window.LPF_CONFIG || {};
 let store = null;
@@ -175,6 +190,7 @@ function takeNext() { let h = null; try { h = sessionStorage.getItem(NEXT_KEY); 
 // Posting, messaging and marking need a signed-in adult who accepted the current privacy notice.
 async function requireAccount(nextHash) {
   if (!store.uid) { setNext(nextHash); location.hash = "#signin"; return false; }
+  await needLegal();
   const p = await store.getProfile();
   if (!p || !p.accepted_at || p.privacy_version !== NOTICE_VERSION || !p.is_adult) { setNext(nextHash); location.hash = "#consent"; return false; }
   if (p.blocked) { app.innerHTML = emptyHtml(t("blockedMsg")); return false; }
@@ -207,6 +223,7 @@ function viewSignin() {
 
 async function viewConsent() {
   if (!store.uid) { location.hash = "#signin"; return; }
+  await needLegal();
   const prof = await store.getProfile();
   const isNew = !prof || !prof.accepted_at;
   app.innerHTML = `<div class="form-wrap"><div class="panel stack">
@@ -230,7 +247,8 @@ async function viewConsent() {
   document.getElementById("cNo").onclick = async () => { await store.signOut(); location.hash = "#home"; refreshHeader(); };
 }
 
-function viewLegal(which) {
+async function viewLegal(which) {
+  await needLegal();
   app.innerHTML = `<article class="legal-page"><h1>${esc(t(which === "privacy" ? "privacyTitle" : "termsTitle"))}</h1>
     ${which === "privacy" ? privacyHtml(lang, cfg) : termsHtml(lang)}</article>`;
 }
@@ -359,6 +377,7 @@ async function viewAdmin() {
   act("[data-keephidden]", b => store.updateCase(b.dataset.keephidden, { status: "hidden" }));
   act("[data-block]", b => store.setBlocked(b.dataset.block, true));
   act("[data-clear]", b => store.clearFlag(b.dataset.clear));
+  await needMore();
   await drawMoreAdmin(document.getElementById("moreAdmin")); // v1.18: held care and adoption items, photo reuse, ratings, suggested places, reports
 }
 
@@ -381,6 +400,7 @@ function getSeen() { try { return JSON.parse(localStorage.getItem(seenKey()) || 
 function markSeen() { try { localStorage.setItem(seenKey(), JSON.stringify({ at: new Date().toISOString() })); } catch (e) { /* optional */ } }
 async function computeNews() {
   if (!store.uid) return { msgs: 0, posts: 0, sightings: 0 };
+  await needMatch();
   const seen = getSeen().at;
   const [mine, msgs] = await Promise.all([store.myCases(), store.myMessages()]);
   const unread = msgs.filter(m => m.to_id === store.uid && (m.created_at || "") > seen).length;
@@ -425,11 +445,11 @@ async function route() {
     else if (h === "signin") viewSignin();
     else if (h === "consent") await viewConsent();
     else if (h === "account") await viewAccount();
-    else if (h === "privacy" || h === "terms") viewLegal(h);
+    else if (h === "privacy" || h === "terms") await viewLegal(h);
     else if (h === "admin") await viewAdmin();
-    else if (isDashRoute(h)) await routeDash(h); // v1.22: administrator dashboard
+    else if (isDashRoute(h)) { await needAdmin(); await routeDash(h); } // v1.22: administrator dashboard
     else if (h === "poster" || h.startsWith("poster-")) await viewPosterMaker(h.startsWith("poster-") ? h.slice(7) : null);
-    else if (isMoreRoute(h)) await routeMore(h); // v1.18: More, Pet care, Adopt, Vets & health, Emergency, Health tips, Help
+    else if (isMoreRoute(h)) { await needMore(); await routeMore(h); } // v1.18: More, Pet care, Adopt, Vets & health, Emergency, Health tips, Help
     else await viewHome();
   } catch (e) {
     console.error(e);
@@ -529,6 +549,7 @@ const writeDraft = (key, o) => { try { localStorage.setItem(key, JSON.stringify(
 const waLink = phone => { const dg = String(phone || "").replace(/[^\d]/g, "").replace(/^00/, "").replace(/^0/, countryById(getCountry()).dial); return dg.length >= 9 ? "https://wa.me/" + dg : ""; };
 
 async function viewPosterMaker(caseId) {
+  await needPoster();
   const c = caseId ? await store.getCase(caseId) : null;
   let draft = {};
   if (!c) draft = readDraft(PM_KEY);
@@ -1330,6 +1351,7 @@ function wireContact(c) {
 
 // Matches = attribute rules (match.js) + AI photo similarity (ai.js), shown together and re-ranked.
 async function drawMatches(c, mine) {
+  await Promise.all([needMatch(), needAI()]);
   const box = document.getElementById("matches");
   const other = c.kind === "lost" ? "found" : "lost";
   const cands = inCountry(await store.listCases({ kind: other, species: c.species, limit: 500 }), countryOf(c.city));
@@ -1450,6 +1472,7 @@ function combine(c, cands, visual) {
 
 // Self-healing in the background: make any missing fingerprints for this visitor's own open posts.
 async function healMyPosts(cases) {
+  await needAI();
   const chip = document.getElementById("healChip");
   for (const c of cases.filter(x => x.status === "open" && (x.photos || []).length)) {
     try {
@@ -1540,13 +1563,10 @@ async function viewMine() {
   lang = saved || ((navigator.language || "").toLowerCase().startsWith("ar") ? "ar" : "en");
   try { store = await openStore(cfg); }
   catch (e) { console.error(e); app.innerHTML = `<p class="err">${esc(STRINGS[lang].errSave)}</p>`; return; }
-  initMore({ store: () => store, lang: () => lang, app, cfg, toast, requireAccount, needLogin, errMsg, route, mentionsMoney, asksForCode, get help() { return help; } });
-  help = mountHelp({ getLang: () => lang, cfg });
-  initAdmin({ get store() { return store; }, app, t, esc, icon, toast, requireAccount, route });
   // Back from Google: continue to the consent step (new users) or to the page they wanted.
   if (store.justSignedIn) {
     let dest = "#consent";
-    try { const p = await store.getProfile(); if (p && p.accepted_at && p.privacy_version === NOTICE_VERSION && p.is_adult) dest = takeNext(); } catch (e) { /* show consent */ }
+    try { await needLegal(); const p = await store.getProfile(); if (p && p.accepted_at && p.privacy_version === NOTICE_VERSION && p.is_adult) dest = takeNext(); } catch (e) { /* show consent */ }
     try { history.replaceState(null, "", location.pathname + dest); } catch (e) { location.hash = dest; }
   }
   setLang(lang);
@@ -1563,7 +1583,9 @@ async function viewMine() {
   if (skip) skip.onclick = e => { e.preventDefault(); app.focus(); };
   refreshHeader();
   window.addEventListener("hashchange", () => { route(); window.scrollTo(0, 0); });
-  route();
+  // v1.37: the Help button arrives once the first page is drawn (it is not needed to read the board).
+  const idle = window.requestIdleCallback || (f => setTimeout(f, 300));
+  route().finally(() => idle(() => needHelp().catch(e => console.error(e)), { timeout: 1500 }));
   updateBadge();
   if (store.authError) toast(t("errSignin") + " (" + String(store.authError).slice(0, 80) + ")");
   if ("serviceWorker" in navigator && location.protocol === "https:" && window.top === window) navigator.serviceWorker.register("/sw.js").catch(() => { /* optional */ });

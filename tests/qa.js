@@ -1398,6 +1398,37 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.36 Compliance','ROPA lists the consent link fields and the 7-day draft limit', /notice_country/.test(src('repo/compliance/ropa.md')) && /7 days/.test(src('repo/compliance/ropa.md')));
   R('v1.36','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 
+// ---------- v1.37: the home page loads only what it needs (B20261208050243) ----------
+{ const q=await newPage(); const js=[];
+  q.on('request',r=>{ const u=new URL(r.url()); if(u.origin+'/'===BASE && /\.js$/.test(u.pathname)) js.push({f:u.pathname.slice(1)}); });
+  await q.addInitScript(()=>{ new MutationObserver((l,o)=>{ if(document.querySelector('.hero')){ window.__heroAt=performance.now(); o.disconnect(); } }).observe(document,{childList:true,subtree:true}); });
+  await q.goto(BASE+'#home'); await q.evaluate(()=>{localStorage.clear();sessionStorage.clear();localStorage.setItem('lpf-lang','en')});
+  js.length=0; await q.reload(); await q.waitForSelector('.hero'); await q.waitForTimeout(2500);
+  const names=js.map(x=>x.f);
+  const first=await q.evaluate(()=>performance.getEntriesByType('resource').filter(r=>new URL(r.name).origin===location.origin && /\.js$/.test(new URL(r.name).pathname) && r.startTime<=window.__heroAt).map(r=>({f:new URL(r.name).pathname.slice(1),n:r.decodedBodySize})));
+  const firstKB=Math.round(first.reduce((s,x)=>s+x.n,0)/1024);
+  const LAZY=['more.js','help.js','admin.js','legal.js','poster.js','ai.js','match.js'];
+  R('v1.37 Speed','home page JS before the board shows stays under the 360 KB budget (was 553 KB)', firstKB>0 && firstKB<=360, firstKB+' KB: '+first.map(x=>x.f).join(' '));
+  R('v1.37 Speed','home page does not load more, help, admin, legal, poster, AI or matching code before the board shows', !first.some(x=>LAZY.includes(x.f)), first.map(x=>x.f).join(' '));
+  R('v1.37 Speed','after the board shows, only help.js arrives (for the Help button)', names.filter(f=>LAZY.includes(f)).join()==='help.js', names.join(' '));
+  R('v1.37 Speed','Help button still appears on the home page', !!(await q.$('#helpFab')));
+  const loads=async(h,f,sel)=>{ js.length=0; await go(q,h,900); const ok=js.some(x=>x.f===f) && (!sel || !!(await q.$(sel))) && (await q.$$eval('h1',e=>e.length))>=1; return ok; };
+  R('v1.37 Speed','#privacy loads legal.js and shows the notice', await loads('#privacy','legal.js','.legal-page'));
+  R('v1.37 Speed','#poster loads poster.js and shows the poster maker', await loads('#poster','poster.js','#pm_name'));
+  R('v1.37 Speed','#case-ex2 loads matching and AI code and shows matches', await loads('#case-ex2','match.js','#matches') && js.some(x=>x.f==='ai.js'));
+  R('v1.37 Speed','#more loads more.js and shows the More page', await loads('#more','more.js'));
+  js.length=0; await go(q,'#care',700); await go(q,'#adopt',700); R('v1.37 Speed','each file is fetched once (no second more.js fetch)', !js.some(x=>x.f==='more.js'), js.map(x=>x.f).join(' '));
+  await go(q,'#help',900); R('v1.37 Speed','#help page opens the Help chat after lazy load', !!(await q.$('#helpOpenBtn')) && (await q.click('#helpOpenBtn').then(()=>q.waitForTimeout(300)).then(()=>q.$eval('#helpPanel',e=>!e.hidden)).catch(()=>false)));
+  const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'), A=src('app.js');
+  const pat=(s,re)=>{ const m=s.match(re); return m?m[1]:'?'; };
+  R('v1.37 Speed','app.js route patterns equal more.js isMoreRoute and admin.js isDashRoute',
+    pat(A,/const isMoreRoute = h => (.+);/)===pat(src('more.js'),/export const isMoreRoute = h => (.+);/) && pat(A,/const isDashRoute = h => (.+);/)===pat(src('admin.js'),/export const isDashRoute = h => (.+);/));
+  R('v1.37 Speed','app.js has no static import of the lazy files', !LAZY.some(f=>new RegExp('^import [^\\n]+"\\./'+f.replace('.','\\.')+'"','m').test(A)));
+  const G=await import('file://'+path.join(ROOT,'guard.js')), M=await import('file://'+path.join(ROOT,'more.js')).catch(()=>null);
+  R('v1.37 Speed','courier / no-meeting warning moved to guard.js and still works (EN + AR); more.js re-exports it', G.redFlag('send it by courier only') && G.redFlag('ما اقدر اقابلك ارسله مع مندوب') && !G.redFlag('Thanks, see you at the park') && (!M || M.redFlag===G.redFlag));
+  const SW=src('sw.js'); R('v1.37 Offline','sw.js still saves every lazy file for offline use', LAZY.every(f=>SW.includes('"/'+f+'"')));
+  R('v1.37','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));
 
