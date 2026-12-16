@@ -1403,6 +1403,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   q.on('request',r=>{ const u=new URL(r.url()); if(u.origin+'/'===BASE && /\.js$/.test(u.pathname)) js.push({f:u.pathname.slice(1)}); });
   await q.addInitScript(()=>{ new MutationObserver((l,o)=>{ if(document.querySelector('.hero')){ window.__heroAt=performance.now(); o.disconnect(); } }).observe(document,{childList:true,subtree:true}); });
   await q.goto(BASE+'#home'); await q.evaluate(()=>{localStorage.clear();sessionStorage.clear();localStorage.setItem('lpf-lang','en')});
+  await q.waitForSelector('#helpFab'); // the first load's idle-time help.js must be in before the list is cleared (B20261215052102)
   js.length=0; await q.reload(); await q.waitForSelector('.hero'); await q.waitForTimeout(2500);
   const names=js.map(x=>x.f);
   const first=await q.evaluate(()=>performance.getEntriesByType('resource').filter(r=>new URL(r.name).origin===location.origin && /\.js$/.test(new URL(r.name).pathname) && r.startTime<=window.__heroAt).map(r=>({f:new URL(r.name).pathname.slice(1),n:r.decodedBodySize})));
@@ -1428,6 +1429,24 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.37 Speed','courier / no-meeting warning moved to guard.js and still works (EN + AR); more.js re-exports it', G.redFlag('send it by courier only') && G.redFlag('ما اقدر اقابلك ارسله مع مندوب') && !G.redFlag('Thanks, see you at the park') && (!M || M.redFlag===G.redFlag));
   const SW=src('sw.js'); R('v1.37 Offline','sw.js still saves every lazy file for offline use', LAZY.every(f=>SW.includes('"/'+f+'"')));
   R('v1.37','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+
+// ---------- v1.38: matching, third round (B20261210101132) ----------
+{ const run=(f,...a)=>{ try { return JSON.parse(require('child_process').execFileSync(process.execPath,[path.join(__dirname,f),path.join(ROOT,'match.js'),...a],{encoding:'utf8',timeout:120000})); } catch(e){ return {err:e.message.slice(0,80)}; } };
+  const pr=run('match-probes-v3.js'), c=pr.counts||{}, full=x=>{ const [n,t]=String(x||'0/1').split('/'); return n===t; };
+  R('v1.38 Matching','same district name in another city is not "near" (Al Rawdah, DHA, Al Nahda, Al Aziziyah)', full(c.otherCityClean), JSON.stringify(pr.fail&&pr.fail.city||pr));
+  R('v1.38 Matching','colours: Arabic diacritics, informal English, Roman Urdu and Urdu words agree', full(c.colour), c.colour+' '+JSON.stringify(pr.fail&&pr.fail.colour));
+  R('v1.38 Matching','eye colours: same word forms agree', full(c.eye), c.eye+' '+JSON.stringify(pr.fail&&pr.fail.eye));
+  R('v1.38 Matching','Dubai, Karachi and Lahore areas agree across languages and spellings', full(c.district), c.district+' '+JSON.stringify(pr.fail&&pr.fail.district));
+  R('v1.38 Matching','collar colours still add no coat colour', full(c.falsePosClean), c.falsePosClean);
+  const b3=run('match-bench-v3.js').total||{}; R('v1.38 Matching','benchmark bench-v3: top-1 at least 88% and top-3 at least 99% (was 63.4 / 94.5)', b3.top1>=88 && b3.top3>=99, JSON.stringify(b3));
+  const M=await import('file://'+path.join(ROOT,'match.js')), D=(await import('file://'+path.join(ROOT,'i18n.js'))).RIYADH_DISTRICTS;
+  const base={species:'cat',colors:'white',eye_color:'',breed:'',sex:'unknown',markings:'',event_date:'2026-12-01',lat:null,lng:null,district:'Al Rawdah'};
+  const near=(a,b)=>M.scoreMatch({...base,...a,kind:'lost'},{...base,...b,kind:'found'}).reasons.includes('near');
+  R('v1.38 Matching','same district in the same city, or with the city missing, still counts as near', near({city:'riyadh'},{city:'riyadh',district:'الروضة'}) && near({city:'riyadh'},{city:''}));
+  R('v1.38 Matching','Riyadh districts keep one separate key each, the same in Arabic and English', D.every(([e,a])=>M.districtId(e)===M.districtId(a)) && new Set(D.map(d=>M.districtId(d[0]))).size===D.length);
+  const clean=['أشكال جميلة','شاهدته في مشهد الحديقة','رأيته قرب المدرسة','أرسل لي صورة القط','الحارس شاهد الكلب','مستفيد من المساعدة','شهدت الحادثة','خرج من البيت ولم يعد','يخاف من الأصوات العالية','عنده طوق وجرس'];
+  const bad=clean.filter(t=>M.colourTags(t).length||M.eyeTags(t).length);
+  R('v1.38 Matching','10 ordinary Arabic sentences give no colour, and "كالأبيض" (whitish) is not read as Urdu "black"', !bad.length && !M.colourTags('قط كالأبيض').includes('black'), bad.join(' | ')); }
 
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));
