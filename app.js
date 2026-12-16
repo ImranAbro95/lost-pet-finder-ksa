@@ -1,15 +1,30 @@
 import { STRINGS, CITIES, RIYADH_DISTRICTS, COUNTRIES, countryById, countryOf, citiesIn, getCountry, setCountry, defaultCity } from "./i18n.js";
 import { openStore, shrink } from "./data.js";
-import { scoreMatch } from "./match.js";
-import { computeFingerprints, missingWork, photoMatchPct, BASIC_MODEL } from "./ai.js";
-import { renderPoster, canvasBlob, SIZES } from "./poster.js";
 import { icon } from "./icons.js";
-import { hasPhone, rowHasPhone, edgeDigits, errKind, LIMITS, roundPin } from "./guard.js";
-import { NOTICE_VERSION, privacyHtml, termsHtml } from "./legal.js";
+import { hasPhone, rowHasPhone, edgeDigits, errKind, LIMITS, roundPin, redFlag } from "./guard.js";
 import { searchPlaces, reversePlace, matchCity, myLocation } from "./geo.js";
-import { initMore, isMoreRoute, routeMore, drawMoreAdmin, redFlag } from "./more.js";
-import { mountHelp } from "./help.js";
-import { initAdmin, isDashRoute, routeDash } from "./admin.js";
+
+// v1.37 (B20261208050243): the home page loads only what it needs. Everything else is fetched the first time a page or
+// action needs it (each file once). sw.js still saves every file, so the site keeps working offline.
+const once = load => { let p = null; return () => p || (p = load().catch(e => { p = null; throw e; })); };
+let scoreMatch, computeFingerprints, missingWork, photoMatchPct, BASIC_MODEL, renderPoster, canvasBlob, SIZES,
+  NOTICE_VERSION, privacyHtml, termsHtml, routeMore, drawMoreAdmin, routeDash;
+const needMatch = once(() => import("./match.js").then(m => { ({ scoreMatch } = m); }));
+const needAI = once(() => import("./ai.js").then(m => { ({ computeFingerprints, missingWork, photoMatchPct, BASIC_MODEL } = m); }));
+const needPoster = once(() => import("./poster.js").then(m => { ({ renderPoster, canvasBlob, SIZES } = m); }));
+const needLegal = once(() => import("./legal.js").then(m => { ({ NOTICE_VERSION, privacyHtml, termsHtml } = m); }));
+const needHelp = once(() => import("./help.js").then(m => { help = m.mountHelp({ getLang: () => lang, cfg }); }));
+const needMore = once(() => Promise.all([import("./more.js"), needHelp()]).then(([m]) => {
+  m.initMore({ store: () => store, lang: () => lang, app, cfg, toast, requireAccount, needLogin, errMsg, route, mentionsMoney, asksForCode, get help() { return help; } });
+  ({ routeMore, drawMoreAdmin } = m);
+}));
+const needAdmin = once(() => import("./admin.js").then(m => {
+  m.initAdmin({ get store() { return store; }, app, t, esc, icon, toast, requireAccount, route });
+  ({ routeDash } = m);
+}));
+// Same patterns as isMoreRoute in more.js and isDashRoute in admin.js (QA checks they stay equal).
+const isMoreRoute = h => /^(more|care|care-.+|adopt|adopt-.+|vets|emergency|tips|help)$/.test(h);
+const isDashRoute = h => h === "dashboard" || h.startsWith("dashboard-user-");
 
 const cfg = window.LPF_CONFIG || {};
 let store = null;
@@ -165,6 +180,9 @@ function emptyHtml(msg, ctaHref, ctaText, cls = "") {
 }
 
 /* ---------- accounts, consent and PDPL rights ---------- */
+// v1.36: a consent row given for a post links to that post (the post, care request or adoption listing).
+const CONSENT_REF = { cases: "#case-", care_requests: "#care-", adoption_listings: "#adopt-" };
+const consentRef = c => (c.ref_id && CONSENT_REF[c.ref_table] ? CONSENT_REF[c.ref_table] + c.ref_id : "");
 const NEXT_KEY = "lpf-next";
 function setNext(h) { try { sessionStorage.setItem(NEXT_KEY, h); } catch (e) { /* optional */ } }
 function takeNext() { let h = null; try { h = sessionStorage.getItem(NEXT_KEY); sessionStorage.removeItem(NEXT_KEY); } catch (e) { /* optional */ } return h || "#home"; }
@@ -172,6 +190,7 @@ function takeNext() { let h = null; try { h = sessionStorage.getItem(NEXT_KEY); 
 // Posting, messaging and marking need a signed-in adult who accepted the current privacy notice.
 async function requireAccount(nextHash) {
   if (!store.uid) { setNext(nextHash); location.hash = "#signin"; return false; }
+  await needLegal();
   const p = await store.getProfile();
   if (!p || !p.accepted_at || p.privacy_version !== NOTICE_VERSION || !p.is_adult) { setNext(nextHash); location.hash = "#consent"; return false; }
   if (p.blocked) { app.innerHTML = emptyHtml(t("blockedMsg")); return false; }
@@ -204,6 +223,7 @@ function viewSignin() {
 
 async function viewConsent() {
   if (!store.uid) { location.hash = "#signin"; return; }
+  await needLegal();
   const prof = await store.getProfile();
   const isNew = !prof || !prof.accepted_at;
   app.innerHTML = `<div class="form-wrap"><div class="panel stack">
@@ -221,13 +241,14 @@ async function viewConsent() {
     const ok = ["cPrivacy", "cTerms", "cAdult"].every(id => document.getElementById(id).checked);
     const err = document.getElementById("cErr");
     if (!ok) { err.textContent = t("consentNeedAll"); err.hidden = false; return; }
-    try { await store.acceptPrivacy(NOTICE_VERSION, true); location.hash = takeNext(); }
+    try { await store.acceptPrivacy(NOTICE_VERSION, true, getCountry()); location.hash = takeNext(); }
     catch (e) { console.error(e); err.textContent = t("errSave"); err.hidden = false; }
   };
   document.getElementById("cNo").onclick = async () => { await store.signOut(); location.hash = "#home"; refreshHeader(); };
 }
 
-function viewLegal(which) {
+async function viewLegal(which) {
+  await needLegal();
   app.innerHTML = `<article class="legal-page"><h1>${esc(t(which === "privacy" ? "privacyTitle" : "termsTitle"))}</h1>
     ${which === "privacy" ? privacyHtml(lang, cfg) : termsHtml(lang)}</article>`;
 }
@@ -247,8 +268,8 @@ async function viewAccount() {
       <div class="row"><button class="btn" id="dlBtn" type="button">${icon("poster")}${esc(t("downloadData"))}</button>
       <a class="btn" href="#mine">${icon("paw")}${esc(t("editPosts"))}</a></div></div>
     <div class="panel stack"><h2>${esc(t("consentsTitle"))}</h2>
-      ${consents.length ? `<ul class="consent-list">${consents.map(c => `<li>${icon("check")}<div><b>${esc(purpose(c.purpose))}</b>
-        <div class="meta"><span><bdi>${esc((c.given_at || "").slice(0, 10))}</bdi>${c.version && c.version !== "post" ? ` · ${esc(t("consentVersion"))} <bdi class="nowrap">${esc(c.version)}</bdi>` : ""}${c.withdrawn_at ? ` · <span class="withdrawn">${esc(t("consentWithdrawn"))} <bdi>${esc(c.withdrawn_at.slice(0, 10))}</bdi></span>` : ""}</span></div></div></li>`).join("")}</ul>` : `<p class="muted">—</p>`}
+      ${consents.length ? `<ul class="consent-list">${consents.map(c => `<li>${icon("check")}<div>${consentRef(c) ? `<a class="consent-ref" href="${esc(consentRef(c))}"><b>${esc(purpose(c.purpose))}</b></a>` : `<b>${esc(purpose(c.purpose))}</b>`}
+        <div class="meta"><span><bdi>${esc((c.given_at || "").slice(0, 10))}</bdi>${c.version && c.version !== "post" ? ` · ${esc(t("consentVersion"))} <bdi class="nowrap">${esc(c.version)}</bdi>` : ""}${c.notice_country ? ` · <span class="consent-country">${esc(countryById(c.notice_country).short[lang] || countryById(c.notice_country).short.en)}</span>` : ""}${c.withdrawn_at ? ` · <span class="withdrawn">${esc(t("consentWithdrawn"))} <bdi>${esc(c.withdrawn_at.slice(0, 10))}</bdi></span>` : ""}</span></div></div></li>`).join("")}</ul>` : `<p class="muted">—</p>`}
       <p class="help">${esc(t("withdrawHelp"))}</p></div>
     ${waActive ? `<div class="panel stack" id="waPanel"><h2>${esc(t("removeWaTitle"))}</h2><p class="muted">${esc(t("removeWaText"))}</p>
       <div><button class="btn" id="removeWa" type="button">${icon("whatsapp")}${esc(t("removeWaBtn"))}</button></div></div>` : ""}
@@ -308,7 +329,7 @@ async function viewEdit(id) {
       district: v("district") || null, description: v("description") || null, public_whatsapp: wa || null };
     if (c.kind === "lost") { patch.pet_name = v("pet_name") || null; patch.reward = v("reward") || null; }
     try {
-      await store.updateCase(c.id, patch); if (wa && !c.public_whatsapp) await store.addConsent("public_whatsapp");
+      await store.updateCase(c.id, patch); // v1.36: the database writes the linked WhatsApp consent row itself
       const after = await store.getCase(c.id).catch(() => null);
       toast(after && after.held_for ? t("heldToast") : t("saved2")); location.hash = "#case-" + c.id;
     }
@@ -356,6 +377,7 @@ async function viewAdmin() {
   act("[data-keephidden]", b => store.updateCase(b.dataset.keephidden, { status: "hidden" }));
   act("[data-block]", b => store.setBlocked(b.dataset.block, true));
   act("[data-clear]", b => store.clearFlag(b.dataset.clear));
+  await needMore();
   await drawMoreAdmin(document.getElementById("moreAdmin")); // v1.18: held care and adoption items, photo reuse, ratings, suggested places, reports
 }
 
@@ -378,6 +400,7 @@ function getSeen() { try { return JSON.parse(localStorage.getItem(seenKey()) || 
 function markSeen() { try { localStorage.setItem(seenKey(), JSON.stringify({ at: new Date().toISOString() })); } catch (e) { /* optional */ } }
 async function computeNews() {
   if (!store.uid) return { msgs: 0, posts: 0, sightings: 0 };
+  await needMatch();
   const seen = getSeen().at;
   const [mine, msgs] = await Promise.all([store.myCases(), store.myMessages()]);
   const unread = msgs.filter(m => m.to_id === store.uid && (m.created_at || "") > seen).length;
@@ -422,11 +445,11 @@ async function route() {
     else if (h === "signin") viewSignin();
     else if (h === "consent") await viewConsent();
     else if (h === "account") await viewAccount();
-    else if (h === "privacy" || h === "terms") viewLegal(h);
+    else if (h === "privacy" || h === "terms") await viewLegal(h);
     else if (h === "admin") await viewAdmin();
-    else if (isDashRoute(h)) await routeDash(h); // v1.22: administrator dashboard
+    else if (isDashRoute(h)) { await needAdmin(); await routeDash(h); } // v1.22: administrator dashboard
     else if (h === "poster" || h.startsWith("poster-")) await viewPosterMaker(h.startsWith("poster-") ? h.slice(7) : null);
-    else if (isMoreRoute(h)) await routeMore(h); // v1.18: More, Pet care, Adopt, Vets & health, Emergency, Health tips, Help
+    else if (isMoreRoute(h)) { await needMore(); await routeMore(h); } // v1.18: More, Pet care, Adopt, Vets & health, Emergency, Health tips, Help
     else await viewHome();
   } catch (e) {
     console.error(e);
@@ -512,12 +535,24 @@ async function viewHome() {
 
 /* ---------- poster maker (open to everyone; nothing leaves the browser) ---------- */
 const PM_KEY = "lpf-poster-draft";
+// v1.36 (B20261128184949): unsent report and poster drafts stay in this browser for at most 7 days (privacy notice says so).
+const DRAFT_DAYS = 7;
+const readDraft = key => {
+  try {
+    const o = JSON.parse(localStorage.getItem(key) || "null");
+    if (o && typeof o === "object" && typeof o._at === "number" && Date.now() - o._at < DRAFT_DAYS * 864e5) { delete o._at; return o; }
+    if (o !== null) localStorage.removeItem(key); // too old, or saved before v1.36 without a date
+  } catch (e) { try { localStorage.removeItem(key); } catch (e2) { /* optional */ } }
+  return {};
+};
+const writeDraft = (key, o) => { try { localStorage.setItem(key, JSON.stringify({ ...o, _at: Date.now() })); } catch (e) { /* optional */ } };
 const waLink = phone => { const dg = String(phone || "").replace(/[^\d]/g, "").replace(/^00/, "").replace(/^0/, countryById(getCountry()).dial); return dg.length >= 9 ? "https://wa.me/" + dg : ""; };
 
 async function viewPosterMaker(caseId) {
+  await needPoster();
   const c = caseId ? await store.getCase(caseId) : null;
   let draft = {};
-  if (!c) { try { draft = JSON.parse(localStorage.getItem(PM_KEY) || "{}") || {}; } catch (e) { draft = {}; } }
+  if (!c) draft = readDraft(PM_KEY);
   const st = c ? {
     kind: c.kind, species: c.species, name: c.pet_name || "", breed: c.breed || "", sex: c.sex || "unknown", colors: c.colors || "",
     eyes: c.eye_color || "", marks: c.markings || "", note: "", city: c.city || defaultCity(), district: c.district || "", date: c.event_date || today(),
@@ -609,7 +644,7 @@ async function viewPosterMaker(caseId) {
 
   async function draw() {
     const v = read(), my = ++seq;
-    if (!c) { try { localStorage.setItem(PM_KEY, JSON.stringify(v)); } catch (e) { /* optional */ } }
+    if (!c) writeDraft(PM_KEY, v);
     document.getElementById("pmIntro").className = "form-intro " + v.kind;
     const also = document.getElementById("pmAlso"); if (also) also.href = "#report-" + v.kind;
     const print = v.size === "a4" || v.size === "a5";
@@ -750,8 +785,7 @@ const SPECIES = ["cat", "dog", "bird", "other"];
 function viewReport(kind) {
   const lost = kind === "lost";
   const DKEY = "lpf-draft-" + kind;
-  let draft = {};
-  try { draft = JSON.parse(localStorage.getItem(DKEY) || "{}") || {}; } catch (e) { draft = {}; }
+  const draft = readDraft(DKEY);
   const restored = Object.keys(draft).length > 0;
   const d = k => (draft[k] != null ? draft[k] : "");
   const chip = (name, value, label, type, checked) =>
@@ -848,7 +882,7 @@ function viewReport(kind) {
       colors: val("colors"), eyes: radio("eyes"), breed: val("breed"), markings: val("markings"), city: val("city"), district: val("district"),
       event_date: val("event_date"), description: val("description"), reward: val("reward"), public_whatsapp: val("public_whatsapp"),
       lat: pin ? pin.lat : null, lng: pin ? pin.lng : null };
-    try { localStorage.setItem(DKEY, JSON.stringify(o)); } catch (e) { /* optional */ }
+    writeDraft(DKEY, o);
   };
   form.addEventListener("input", saveDraft);
   form.addEventListener("change", saveDraft);
@@ -1002,7 +1036,8 @@ function viewReport(kind) {
         event_date: val("event_date"), photos, public_whatsapp: val("public_whatsapp").replace(/[^\d+]/g, "") || null, reward: val("reward") || null
       };
       const id = await store.createCase(row);
-      try { await store.addConsent("public_post"); if (row.public_whatsapp) await store.addConsent("public_whatsapp"); } catch (e) { /* consent rows are best effort */ }
+      // v1.36 (B20261128184948): the consent rows are written by the database in the same step as the post (schema.sql
+      // section 28), so a post can never exist without them; the page no longer writes them itself.
       try { localStorage.removeItem(DKEY); } catch (e) { /* optional */ }
       const saved = await store.getCase(id).catch(() => null);
       toast(saved && saved.held_for ? t("heldToast") : t("saved"));
@@ -1316,6 +1351,7 @@ function wireContact(c) {
 
 // Matches = attribute rules (match.js) + AI photo similarity (ai.js), shown together and re-ranked.
 async function drawMatches(c, mine) {
+  await Promise.all([needMatch(), needAI()]);
   const box = document.getElementById("matches");
   const other = c.kind === "lost" ? "found" : "lost";
   const cands = inCountry(await store.listCases({ kind: other, species: c.species, limit: 500 }), countryOf(c.city));
@@ -1436,6 +1472,7 @@ function combine(c, cands, visual) {
 
 // Self-healing in the background: make any missing fingerprints for this visitor's own open posts.
 async function healMyPosts(cases) {
+  await needAI();
   const chip = document.getElementById("healChip");
   for (const c of cases.filter(x => x.status === "open" && (x.photos || []).length)) {
     try {
@@ -1526,13 +1563,10 @@ async function viewMine() {
   lang = saved || ((navigator.language || "").toLowerCase().startsWith("ar") ? "ar" : "en");
   try { store = await openStore(cfg); }
   catch (e) { console.error(e); app.innerHTML = `<p class="err">${esc(STRINGS[lang].errSave)}</p>`; return; }
-  initMore({ store: () => store, lang: () => lang, app, cfg, toast, requireAccount, needLogin, errMsg, route, mentionsMoney, asksForCode, get help() { return help; } });
-  help = mountHelp({ getLang: () => lang, cfg });
-  initAdmin({ get store() { return store; }, app, t, esc, icon, toast, requireAccount, route });
   // Back from Google: continue to the consent step (new users) or to the page they wanted.
   if (store.justSignedIn) {
     let dest = "#consent";
-    try { const p = await store.getProfile(); if (p && p.accepted_at && p.privacy_version === NOTICE_VERSION && p.is_adult) dest = takeNext(); } catch (e) { /* show consent */ }
+    try { await needLegal(); const p = await store.getProfile(); if (p && p.accepted_at && p.privacy_version === NOTICE_VERSION && p.is_adult) dest = takeNext(); } catch (e) { /* show consent */ }
     try { history.replaceState(null, "", location.pathname + dest); } catch (e) { location.hash = dest; }
   }
   setLang(lang);
@@ -1549,7 +1583,9 @@ async function viewMine() {
   if (skip) skip.onclick = e => { e.preventDefault(); app.focus(); };
   refreshHeader();
   window.addEventListener("hashchange", () => { route(); window.scrollTo(0, 0); });
-  route();
+  // v1.37: the Help button arrives once the first page is drawn (it is not needed to read the board).
+  const idle = window.requestIdleCallback || (f => setTimeout(f, 300));
+  route().finally(() => idle(() => needHelp().catch(e => console.error(e)), { timeout: 1500 }));
   updateBadge();
   if (store.authError) toast(t("errSignin") + " (" + String(store.authError).slice(0, 80) + ")");
   if ("serviceWorker" in navigator && location.protocol === "https:" && window.top === window) navigator.serviceWorker.register("/sw.js").catch(() => { /* optional */ });

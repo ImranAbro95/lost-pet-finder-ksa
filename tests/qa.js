@@ -774,7 +774,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.19 Layout','360 px: the home page with the new section never scrolls sideways', !(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)));
   { const sch=src('repo/supabase/schema.sql'), mig=src('repo/supabase/migrations/20261204150000_v1_21_lock_internal_functions.sql').split('\n').slice(2).join('\n');
     const trig=[...sch.matchAll(/create or replace function public\.(\w+)\(\) returns trigger/g)].map(m=>m[1]);
-    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story|record_quota)|^round_case_pin$/.test(f)&&!mig.includes('public.'+f+'()'));
+    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story|record_quota)|^round_case_pin$|^record_(case|more)_consent$/.test(f)&&!mig.includes('public.'+f+'()'));
     R('v1.21 Database','every older trigger function is locked (not callable as an API endpoint), migration = schema section 20', sch.includes('-- 20. v1.21')&&sch.includes(mig.trim())&&!missing.length&&!/^\s*drop\b/im.test(mig), missing.join()); }
   // ---- v1.22: administrator dashboard
   { await q.setViewportSize({width:390,height:844}); await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); const wasIn=await q.evaluate(()=>{ try { return localStorage.getItem('lpf-demo-user'); } catch(e){ return null; } }); if(!wasIn) await signin(q); await reload(q,'#dashboard',900);
@@ -1274,7 +1274,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.30 Pins','privacy notice says a published pin is rounded to about 100 m (EN + AR)', ls.includes('A published pin is saved and shown rounded to about 100 m') && ls.includes('ويُحفظ الدبوس المنشور ويُعرض مقرّباً إلى نحو 100 متر') && ls.includes('optional map pin (rounded to about 100 m)') && ls.includes('دبوس الخريطة الاختياري (مقرّباً إلى نحو 100 متر)'));
   R('v1.30 Pins','ROPA row 2 records the rounding', /\| 2 \| Lost\/found posts \|[^\n]*rounded to 3 decimals, about 100 m/.test(src('repo/compliance/ropa.md')));
   const md=path.join(ROOT,'repo','supabase','migrations'), sql=src('repo/supabase/schema.sql'); const mf=fs.readdirSync(md).find(f=>/_v1_30_round_pins\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const body=mig.split('\n').slice(1).join('\n').trim();
-  R('v1.30 Database','migration v1_30 exists, has no DROP or DELETE FROM, is the newest file, schema.sql ends with it (section 27), rounds new and existing pins to 3 decimals', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.trimEnd().endsWith(body) && fs.readdirSync(md).sort().at(-1)===mf
+  R('v1.30 Database','migration v1_30 exists, has no DROP or DELETE FROM, sorts before every later release file, schema.sql contains it (section 27), rounds new and existing pins to 3 decimals', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.includes(body) && fs.readdirSync(md).sort().filter(f=>f>mf).every(f=>/_v1_(3[1-9]|[4-9]\d)_/.test(f))
     && /round\(new\.lat::numeric, 3\)/.test(mig) && /round\(new\.lng::numeric, 3\)/.test(mig) && /before insert or update of lat, lng on public\.cases/.test(mig) && /update public\.cases set lat = round\(lat::numeric, 3\)/.test(mig) && g.PIN_DECIMALS===3, mf||'missing');
   // A tiny stand-in for the map library (outside sites are blocked in QA) that records what is drawn.
   const LSTUB=()=>{ window.__L=[]; const obj=(kind,args)=>{ const o={kind,args,addTo(m){ window.__L.push({kind,args}); return o; },bindPopup(){return o;},setLatLng(ll){ o.args=[ll]; return o; },remove(){}}; return o; };
@@ -1303,7 +1303,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
 { const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const LG=await import('file://'+path.join(ROOT,'legal.js')+'?v131'); const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS;
   const today=new Date().toISOString().slice(0,10);
   R('v1.31 Notice','the notice date is a real date, never in the future, and the version id starts with it (release rule)', /^\d{4}-\d{2}-\d{2}$/.test(LG.NOTICE_DATE) && LG.NOTICE_DATE<=today && LG.NOTICE_VERSION.startsWith(LG.NOTICE_DATE) && LG.NOTICE_VERSION>='2026-12-09b', LG.NOTICE_DATE+' '+LG.NOTICE_VERSION);
-  R('v1.31 Notice','privacy and terms show "Updated <date> (version id …)" in EN + AR, not a bare version', LG.noticeUpdated('en').startsWith('Updated 9 December 2026 (version id') && LG.noticeUpdated('ar').startsWith('آخر تحديث 9 ديسمبر 2026 (رقم الإصدار') && !/>Version \$\{NOTICE_VERSION\}|الإصدار \$\{NOTICE_VERSION\}/.test(src('legal.js')) && S.en.consentVersion==='version id' && S.ar.consentVersion==='رقم الإصدار');
+  R('v1.31 Notice','privacy and terms show "Updated <date> (version id …)" in EN + AR, not a bare version', LG.noticeUpdated('en').startsWith('Updated 12 December 2026 (version id') && LG.noticeUpdated('ar').startsWith('آخر تحديث 12 ديسمبر 2026 (رقم الإصدار') && !/>Version \$\{NOTICE_VERSION\}|الإصدار \$\{NOTICE_VERSION\}/.test(src('legal.js')) && S.en.consentVersion==='version id' && S.ar.consentVersion==='رقم الإصدار');
   R('v1.31 Legal','UAE notice names the authority neutrally in EN + AR (no "Data Office" / "مكتب الإمارات للبيانات")', !/Data Office|مكتب الإمارات للبيانات/.test(src('legal.js')) && /competent UAE data protection authority/.test(src('legal.js')) && /الجهة المختصة بحماية البيانات في دولة الإمارات/.test(src('legal.js')));
   const pack=['README.md','ropa.md','transfer-assessment.md','breach-runbook.md','rights-requests.md'].map(f=>[f,src('repo/compliance/'+f)]);
   const miss=pack.filter(([f,t])=>!(/UAE|United Arab Emirates/.test(t) && /Pakistan/.test(t))).map(([f])=>f);
@@ -1311,7 +1311,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const dates=pack.flatMap(([f,t])=>[...t.matchAll(/Version (\d{4}-\d{2}-\d{2})/g)].map(m=>[f,m[1]])).filter(([f,d])=>d>today);
   R('v1.31 Compliance','no compliance file carries a future version date', !dates.length, JSON.stringify(dates));
   const q=await newPage(); await fresh(q); await go(q,'#privacy',500); const pv=await q.textContent('#noticeVer'); await go(q,'#terms',400); const tv=await q.textContent('#termsVer');
-  R('v1.31 Notice','the privacy and terms pages show the update date and version id', pv.includes('Updated 9 December 2026') && pv.includes(LG.NOTICE_VERSION) && tv.includes('Updated 9 December 2026'), pv.slice(0,80));
+  R('v1.31 Notice','the privacy and terms pages show the update date and version id', pv.includes('Updated 12 December 2026') && pv.includes(LG.NOTICE_VERSION) && tv.includes('Updated 12 December 2026'), pv.slice(0,80));
   R('v1.31','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 
 // ---------- v1.32 Self-healing fixes (B20261210112038, B20261210112040) ----------
@@ -1356,6 +1356,97 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const A=fs.readFileSync(path.join(ROOT,'app.js'),'utf8'); const tf=eval('(speciesWord=>'+A.match(/const titleOf = (c => [^\n]+);/)[1]+')')(s=>({dog:'Dog',cat:'Cat'})[s]);
   R('v1.35 Cards','a post with no name or breed is titled with species and first colour ("Dog · brown"), not just "Dog"', tf({species:'dog',colors:'brown, white'})==='Dog · brown' && tf({species:'cat'})==='Cat' && tf({species:'cat',pet_name:'Luna'})==='Luna');
   R('v1.35','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+
+// ---------- v1.36 Provable per-post consent (B20261128184948) and unsent drafts expire after 7 days (B20261128184949) ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const A=src('app.js'), M=src('more.js'), D=src('data.js'), SQ=src('repo/supabase/schema.sql');
+  const LG=await import('file://'+path.join(ROOT,'legal.js')+'?v136');
+  const mig=fs.readdirSync(path.join(ROOT,'repo/supabase/migrations')).find(f=>/v1_36_post_consent\.sql$/.test(f)); const MG=mig?src('repo/supabase/migrations/'+mig):'';
+  R('v1.36 Consent','pages no longer write post consent rows themselves (no swallowed errors, no addConsent in app.js or more.js)', !/consent rows are best effort/.test(A) && !/addConsent\(/.test(A) && !/addConsent\(/.test(M));
+  R('v1.36 Consent','migration + schema: consent rows linked to the post (ref_table, ref_id), notice_country, triggers on posts, care requests and adoption listings, no DROP', !!MG && SQ.includes(MG.trim()) && /ref_table/.test(MG) && /notice_country/.test(MG) && /cases_consent/.test(MG) && /cases_whatsapp_consent/.test(MG) && /care_requests_consent/.test(MG) && /adoption_listings_consent/.test(MG) && !/\bdrop\b/i.test(MG.split('\n').filter(l=>!/^\s*--/.test(l)).join('\n')), mig);
+  R('v1.36 Consent','the site sends the notice country when accepting and reads the link fields back', /rpc\("accept_privacy", \{ notice_version: version, adult, country: country \|\| null \}\)/.test(D) && /ref_table,ref_id,notice_country/.test(D) && /acceptPrivacy\(NOTICE_VERSION, true, getCountry\(\)\)/.test(A));
+  const q=await newPage(); await fresh(q); await signin(q);
+  const id=await post(q,'lost',{name:'Consent test',wa:'0551234567'});
+  const cs=await q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')||'{}').consents||[]);
+  const mine=cs.filter(c=>c.ref_id===id);
+  R('v1.36 Consent','publishing a post records public_post + public_whatsapp linked to that post, with the notice version and country (demo)', !!id && mine.length===2 && mine.every(c=>c.ref_table==='cases' && c.version===LG.NOTICE_VERSION && c.notice_country==='sa') && mine.some(c=>c.purpose==='public_whatsapp'), JSON.stringify(mine).slice(0,150));
+  R('v1.36 Consent','accepting the notice records the country on the profile and the 3 consent rows', cs.filter(c=>['privacy_notice','terms','adult'].includes(c.purpose)).every(c=>c.notice_country==='sa'));
+  await go(q,'#account',800); const link=await q.$eval(`a.consent-ref[href="#case-${id}"]`,a=>a.textContent.trim()).catch(()=>'');
+  const meta=await q.evaluate(()=>[...document.querySelectorAll('.consent-list li')].map(li=>li.innerText).join(' | '));
+  R('v1.36 Consent','My account links each publishing consent to its post and shows the notice country', !!link && /Saudi/.test(meta), link+' / '+meta.slice(0,120));
+  await q.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await q.reload(); await q.waitForTimeout(500); await go(q,'#account',800);
+  const metaAr=await q.evaluate(()=>[...document.querySelectorAll('.consent-list li')].map(li=>li.innerText).join(' | '));
+  R('v1.36 Consent','Arabic account page shows the country in Arabic', /السعودية/.test(metaAr), metaAr.slice(0,120));
+  await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); await q.reload(); await q.waitForTimeout(400);
+  // drafts
+  await q.evaluate(()=>{ localStorage.setItem('lpf-draft-lost',JSON.stringify({pet_name:'Old draft',public_whatsapp:'0551111111',_at:Date.now()-8*864e5})); localStorage.setItem('lpf-draft-found',JSON.stringify({breed:'No date'})); });
+  await go(q,'#report-lost',600); const oldName=await q.inputValue('#pet_name').catch(()=>'?'); const goneOld=await q.evaluate(()=>localStorage.getItem('lpf-draft-lost'));
+  R('v1.36 Drafts','a report draft older than 7 days is deleted, not restored', oldName==='' && (goneOld===null || !/Old draft/.test(goneOld)), oldName+' '+goneOld);
+  await go(q,'#report-found',600); R('v1.36 Drafts','a report draft saved before v1.36 (no date) is deleted', await q.evaluate(()=>localStorage.getItem('lpf-draft-found'))===null);
+  await q.evaluate(()=>localStorage.setItem('lpf-draft-lost',JSON.stringify({pet_name:'Fresh draft',_at:Date.now()-2*864e5})));
+  await go(q,'#report-lost',600); R('v1.36 Drafts','a report draft younger than 7 days is restored', (await q.inputValue('#pet_name').catch(()=>''))==='Fresh draft');
+  await q.evaluate(()=>{ const e=document.getElementById('pet_name'); e.value='Fresh draft 2'; e.dispatchEvent(new Event('input',{bubbles:true})); }); await q.waitForTimeout(200);
+  const saved=await q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-draft-lost')||'{}'));
+  R('v1.36 Drafts','typing saves the draft with its date', saved.pet_name==='Fresh draft 2' && typeof saved._at==='number' && Date.now()-saved._at<60000);
+  await q.evaluate(()=>localStorage.setItem('lpf-poster-draft',JSON.stringify({name:'Old poster',phone:'0552222222',_at:Date.now()-9*864e5})));
+  await go(q,'#poster',700); const pn=await q.inputValue('#pm_name').catch(()=>'?');
+  R('v1.36 Drafts','a poster draft older than 7 days is not restored', pn!=='Old poster' && !/Old poster/.test(await q.evaluate(()=>localStorage.getItem('lpf-poster-draft')||'')), pn);
+  await q.evaluate(()=>localStorage.setItem('lpf-poster-draft',JSON.stringify({name:'New poster',_at:Date.now()-864e5})));
+  await go(q,'#home',300); await go(q,'#poster',700); R('v1.36 Drafts','a recent poster draft is restored', (await q.inputValue('#pm_name').catch(()=>''))==='New poster');
+  const pe=LG.privacyHtml('en',{},'sa'), pa=LG.privacyHtml('ar',{},'sa'), pp=LG.privacyHtml('en',{},'pk'), pu=LG.privacyHtml('ar',{},'ae');
+  R('v1.36 Privacy','notice says unsent drafts stay in the browser for up to 7 days and lists the other browser-only items (EN + AR, every country)', [pe,pp].every(x=>/up to 7 days, then deleted/.test(x) && /when you last visited/.test(x)) && [pa,pu].every(x=>/7 أيام ثم يُحذف/.test(x) && /وقت آخر زيارة/.test(x)));
+  R('v1.36 Privacy','notice says consent records keep the notice version, country and the post (EN + AR); version id moved to 2026-12-12', /notice version and country, when, and which post/.test(pe) && /والمنشور الذي أُعطيت له موافقة النشر/.test(pa) && LG.NOTICE_VERSION==='2026-12-12');
+  R('v1.36 Compliance','ROPA lists the consent link fields and the 7-day draft limit', /notice_country/.test(src('repo/compliance/ropa.md')) && /7 days/.test(src('repo/compliance/ropa.md')));
+  R('v1.36','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+
+// ---------- v1.37: the home page loads only what it needs (B20261208050243) ----------
+{ const q=await newPage(); const js=[];
+  q.on('request',r=>{ const u=new URL(r.url()); if(u.origin+'/'===BASE && /\.js$/.test(u.pathname)) js.push({f:u.pathname.slice(1)}); });
+  await q.addInitScript(()=>{ new MutationObserver((l,o)=>{ if(document.querySelector('.hero')){ window.__heroAt=performance.now(); o.disconnect(); } }).observe(document,{childList:true,subtree:true}); });
+  await q.goto(BASE+'#home'); await q.evaluate(()=>{localStorage.clear();sessionStorage.clear();localStorage.setItem('lpf-lang','en')});
+  await q.waitForSelector('#helpFab'); // the first load's idle-time help.js must be in before the list is cleared (B20261215052102)
+  js.length=0; await q.reload(); await q.waitForSelector('.hero'); await q.waitForTimeout(2500);
+  const names=js.map(x=>x.f);
+  const first=await q.evaluate(()=>performance.getEntriesByType('resource').filter(r=>new URL(r.name).origin===location.origin && /\.js$/.test(new URL(r.name).pathname) && r.startTime<=window.__heroAt).map(r=>({f:new URL(r.name).pathname.slice(1),n:r.decodedBodySize})));
+  const firstKB=Math.round(first.reduce((s,x)=>s+x.n,0)/1024);
+  const LAZY=['more.js','help.js','admin.js','legal.js','poster.js','ai.js','match.js'];
+  R('v1.37 Speed','home page JS before the board shows stays under the 360 KB budget (was 553 KB)', firstKB>0 && firstKB<=360, firstKB+' KB: '+first.map(x=>x.f).join(' '));
+  R('v1.37 Speed','home page does not load more, help, admin, legal, poster, AI or matching code before the board shows', !first.some(x=>LAZY.includes(x.f)), first.map(x=>x.f).join(' '));
+  R('v1.37 Speed','after the board shows, only help.js arrives (for the Help button)', names.filter(f=>LAZY.includes(f)).join()==='help.js', names.join(' '));
+  R('v1.37 Speed','Help button still appears on the home page', !!(await q.$('#helpFab')));
+  const loads=async(h,f,sel)=>{ js.length=0; await go(q,h,900); const ok=js.some(x=>x.f===f) && (!sel || !!(await q.$(sel))) && (await q.$$eval('h1',e=>e.length))>=1; return ok; };
+  R('v1.37 Speed','#privacy loads legal.js and shows the notice', await loads('#privacy','legal.js','.legal-page'));
+  R('v1.37 Speed','#poster loads poster.js and shows the poster maker', await loads('#poster','poster.js','#pm_name'));
+  R('v1.37 Speed','#case-ex2 loads matching and AI code and shows matches', await loads('#case-ex2','match.js','#matches') && js.some(x=>x.f==='ai.js'));
+  R('v1.37 Speed','#more loads more.js and shows the More page', await loads('#more','more.js'));
+  js.length=0; await go(q,'#care',700); await go(q,'#adopt',700); R('v1.37 Speed','each file is fetched once (no second more.js fetch)', !js.some(x=>x.f==='more.js'), js.map(x=>x.f).join(' '));
+  await go(q,'#help',900); R('v1.37 Speed','#help page opens the Help chat after lazy load', !!(await q.$('#helpOpenBtn')) && (await q.click('#helpOpenBtn').then(()=>q.waitForTimeout(300)).then(()=>q.$eval('#helpPanel',e=>!e.hidden)).catch(()=>false)));
+  const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'), A=src('app.js');
+  const pat=(s,re)=>{ const m=s.match(re); return m?m[1]:'?'; };
+  R('v1.37 Speed','app.js route patterns equal more.js isMoreRoute and admin.js isDashRoute',
+    pat(A,/const isMoreRoute = h => (.+);/)===pat(src('more.js'),/export const isMoreRoute = h => (.+);/) && pat(A,/const isDashRoute = h => (.+);/)===pat(src('admin.js'),/export const isDashRoute = h => (.+);/));
+  R('v1.37 Speed','app.js has no static import of the lazy files', !LAZY.some(f=>new RegExp('^import [^\\n]+"\\./'+f.replace('.','\\.')+'"','m').test(A)));
+  const G=await import('file://'+path.join(ROOT,'guard.js')), M=await import('file://'+path.join(ROOT,'more.js')).catch(()=>null);
+  R('v1.37 Speed','courier / no-meeting warning moved to guard.js and still works (EN + AR); more.js re-exports it', G.redFlag('send it by courier only') && G.redFlag('ما اقدر اقابلك ارسله مع مندوب') && !G.redFlag('Thanks, see you at the park') && (!M || M.redFlag===G.redFlag));
+  const SW=src('sw.js'); R('v1.37 Offline','sw.js still saves every lazy file for offline use', LAZY.every(f=>SW.includes('"/'+f+'"')));
+  R('v1.37','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+
+// ---------- v1.38: matching, third round (B20261210101132) ----------
+{ const run=(f,...a)=>{ try { return JSON.parse(require('child_process').execFileSync(process.execPath,[path.join(__dirname,f),path.join(ROOT,'match.js'),...a],{encoding:'utf8',timeout:120000})); } catch(e){ return {err:e.message.slice(0,80)}; } };
+  const pr=run('match-probes-v3.js'), c=pr.counts||{}, full=x=>{ const [n,t]=String(x||'0/1').split('/'); return n===t; };
+  R('v1.38 Matching','same district name in another city is not "near" (Al Rawdah, DHA, Al Nahda, Al Aziziyah)', full(c.otherCityClean), JSON.stringify(pr.fail&&pr.fail.city||pr));
+  R('v1.38 Matching','colours: Arabic diacritics, informal English, Roman Urdu and Urdu words agree', full(c.colour), c.colour+' '+JSON.stringify(pr.fail&&pr.fail.colour));
+  R('v1.38 Matching','eye colours: same word forms agree', full(c.eye), c.eye+' '+JSON.stringify(pr.fail&&pr.fail.eye));
+  R('v1.38 Matching','Dubai, Karachi and Lahore areas agree across languages and spellings', full(c.district), c.district+' '+JSON.stringify(pr.fail&&pr.fail.district));
+  R('v1.38 Matching','collar colours still add no coat colour', full(c.falsePosClean), c.falsePosClean);
+  const b3=run('match-bench-v3.js').total||{}; R('v1.38 Matching','benchmark bench-v3: top-1 at least 88% and top-3 at least 99% (was 63.4 / 94.5)', b3.top1>=88 && b3.top3>=99, JSON.stringify(b3));
+  const M=await import('file://'+path.join(ROOT,'match.js')), D=(await import('file://'+path.join(ROOT,'i18n.js'))).RIYADH_DISTRICTS;
+  const base={species:'cat',colors:'white',eye_color:'',breed:'',sex:'unknown',markings:'',event_date:'2026-12-01',lat:null,lng:null,district:'Al Rawdah'};
+  const near=(a,b)=>M.scoreMatch({...base,...a,kind:'lost'},{...base,...b,kind:'found'}).reasons.includes('near');
+  R('v1.38 Matching','same district in the same city, or with the city missing, still counts as near', near({city:'riyadh'},{city:'riyadh',district:'الروضة'}) && near({city:'riyadh'},{city:''}));
+  R('v1.38 Matching','Riyadh districts keep one separate key each, the same in Arabic and English', D.every(([e,a])=>M.districtId(e)===M.districtId(a)) && new Set(D.map(d=>M.districtId(d[0]))).size===D.length);
+  const clean=['أشكال جميلة','شاهدته في مشهد الحديقة','رأيته قرب المدرسة','أرسل لي صورة القط','الحارس شاهد الكلب','مستفيد من المساعدة','شهدت الحادثة','خرج من البيت ولم يعد','يخاف من الأصوات العالية','عنده طوق وجرس'];
+  const bad=clean.filter(t=>M.colourTags(t).length||M.eyeTags(t).length);
+  R('v1.38 Matching','10 ordinary Arabic sentences give no colour, and "كالأبيض" (whitish) is not read as Urdu "black"', !bad.length && !M.colourTags('قط كالأبيض').includes('black'), bad.join(' | ')); }
 
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));

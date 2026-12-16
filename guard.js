@@ -148,3 +148,8 @@ export const textsHavePhone = list => { const xs = list.filter(Boolean); return 
 export const MORE_SPECIES = ["cat", "dog", "bird", "rabbit", "rodent"];
 // v1.18 limits (the database has the same numbers, schema.sql section 19).
 export const MORE_LIMITS = { careOpen: 3, careDays: 30, offersPerDay: 5, listingsPerMonth: 3, applicationsPerDay: 5, ratingsPerDay: 20, suggestionsPerDay: 5 };
+
+// Money / code / "won't meet, courier only" warnings on messages someone else sent (v1.17 inbox warnings, extended in v1.18).
+const RED_RE = /(courier|shipping|ship (it|him|her|them)|cargo|deliver(y|ed)? (only|to you|to your)|send (it|him|her) by|(can'?t|cannot|won'?t|will not|unable to|no need to) meet|no meeting|without meeting|not possible to meet|مندوب|شحن|كارجو|توصيل فقط|بالتوصيل|(ما|لا) (اقدر|استطيع|يمكن|يمكنني|ابي|ابغى|اريد) (اقابل|نتقابل|نلتقي|اللقاء|المقابله)|بدون مقابله|بدون ما نتقابل|ما فيه مقابله|لا داعي للمقابله)/i;
+const normRed = s => String(s || "").normalize("NFKC").replace(/[\u064B-\u065F\u0670]/g, "").replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").toLowerCase();
+export function redFlag(text) { return RED_RE.test(normRed(text)); }

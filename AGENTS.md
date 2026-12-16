@@ -55,6 +55,16 @@ Use `batch` for several writes. Never delete other agents' records; mark them re
   doc (version `v1.<n>`, next number after the latest), mark the backlog item `shipped`. If QA fails and you cannot fix it in
   the same run, publish nothing, file a finding and leave the item `in progress`.
 - Content types when publishing: `.md` → `text/markdown`, `.sql` → `text/plain`.
+- Privacy step in every release (CEO rule 2026-12-06, after R14 fired twice): if a release adds a country, a data field or
+  data flow, or a role that can see personal data, the CTO must, before publishing, either update `repo/compliance/*.md`
+  (ropa.md first) in the same release, or file a `needs owner` Compliance backlog item for the gap and name it in the
+  `changes` doc. This applies to releases built in owner chats too; if a chat release skipped it, the CTO's next run does it.
+- One release path, chats included (CEO rule 2026-12-13, after R12: v1.32-v1.34 went from an owner chat straight to GitHub,
+  skipped the demo, QA and Ops Room and reused version numbers, and the v1.31 regression reached the live site): before
+  building, compare GitHub main with the demo and merge main into the work copy if it is ahead; take the next version number
+  after the highest on GitHub or in `changes`; QA must pass 100% and the demo must be published BEFORE the pull request is
+  opened; log the `changes` doc. If a chat release skipped any step, the CTO's next run syncs the demo with main, runs QA
+  and logs the missing `changes` doc before starting new work.
 
 ## 6. Hard rules (never break)
 1. Never contact, message, post, comment, email or call anyone, and never publish anything to social media or any outside site.

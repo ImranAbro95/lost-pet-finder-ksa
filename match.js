@@ -3,23 +3,23 @@
 import { RIYADH_DISTRICTS } from "./i18n.js";
 
 const COLOR_WORDS = {
-  cream: ["cream", "creamy", "beige", "ivory", "off-white", "كريمي", "كريم", "بيج", "عاجي", "سكري"],
-  white: ["white", "ابيض", "أبيض", "بيضاء", "بيضا", "بيضه", "tuxedo", "تكسيدو"],
-  black: ["black", "charcoal", "tuxedo", "اسود", "أسود", "سوداء", "سودا", "فحمي", "تكسيدو"],
-  grey: ["grey", "gray", "silver", "blue-grey", "blue", "smoke", "smoky", "smokey", "رمادي", "رماديه", "رمادية", "فضي", "رصاصي"],
-  brown: ["brown", "chocolate", "tan", "fawn", "caramel", "liver", "cinnamon", "sable", "بني", "بنية", "شوكولاتة", "كراميل", "قهوائي", "قهوه"],
-  orange: ["orange", "ginger", "red", "apricot", "blonde", "برتقالي", "اشقر", "أشقر", "شقراء", "شقرا", "احمر", "أحمر", "عسلي", "مشمشي"],
-  tabby: ["tabby", "striped", "stripes", "lynx", "mackerel", "brindle", "مخطط", "خطوط", "تابي", "نمر"],
+  cream: ["cream", "creamy", "beige", "ivory", "off-white", "creamish", "كريمي", "كريم", "بيج", "عاجي", "سكري"],
+  white: ["white", "ابيض", "أبيض", "بيضاء", "بيضا", "بيضه", "tuxedo", "تكسيدو", "whitish", "safaid", "safed", "sufaid", "=سفيد"],
+  black: ["black", "charcoal", "tuxedo", "اسود", "أسود", "سوداء", "سودا", "فحمي", "تكسيدو", "blackish", "kala", "kaala", "kali", "=كالا", "=كالي"],
+  grey: ["grey", "gray", "silver", "blue-grey", "blue", "smoke", "smoky", "smokey", "رمادي", "رماديه", "رمادية", "فضي", "رصاصي", "greyish", "grayish", "gery", "surmai", "=سرمئي", "=خاكستري"],
+  brown: ["brown", "chocolate", "tan", "fawn", "caramel", "liver", "cinnamon", "sable", "بني", "بنية", "شوكولاتة", "كراميل", "قهوائي", "قهوه", "brownish", "brwon", "coffee", "bhoora", "bhura", "=بهورا", "=بهوري"],
+  orange: ["orange", "ginger", "red", "apricot", "blonde", "برتقالي", "اشقر", "أشقر", "شقراء", "شقرا", "احمر", "أحمر", "عسلي", "مشمشي", "reddish", "orangey", "ginjer", "narangi", "=نارنجي"],
+  tabby: ["tabby", "striped", "stripes", "lynx", "mackerel", "brindle", "stripey", "stripy", "dhaari", "=دهاري", "مخطط", "خطوط", "تابي", "نمر"],
   spotted: ["spotted", "spots", "rosettes", "مرقط", "منقط", "بقع"],
   point: ["point", "colourpoint", "colorpoint", "seal", "himalayan", "siamese", "darker face", "dark face", "هملايا", "همالايا", "سيامي", "وجه وأرجل أغمق", "وجه غامق", "أغمق"],
   calico: ["calico", "tortie", "tortoiseshell", "three colours", "three colors", "ثلاثي", "ثلاث الوان", "ثلاثة ألوان", "سلحفائي"],
-  golden: ["golden", "gold", "yellow", "ذهبي"]
+  golden: ["golden", "gold", "goldish", "yellow", "ذهبي", "sunehra", "sunehri", "=سنهرا", "=سنهري"]
 };
 const EYE_WORDS = {
-  blue: ["blue", "ازرق", "أزرق", "زرقاء", "زرق"],
-  green: ["green", "emerald", "اخضر", "أخضر", "خضراء", "خضر"],
-  yellow: ["yellow", "amber", "gold", "copper", "orange", "اصفر", "أصفر", "صفراء", "صفر", "عسلي", "ذهبي", "نحاسي", "كهرماني"],
-  brown: ["brown", "hazel", "بني"],
+  blue: ["blue", "blueish", "neeli", "=نيلي", "ازرق", "أزرق", "زرقاء", "زرق"],
+  green: ["green", "greenish", "emerald", "hari", "=سبز", "اخضر", "أخضر", "خضراء", "خضر"],
+  yellow: ["yellow", "yellowish", "amber", "honey", "peeli", "=پيلي", "shehad", "=شهد", "gold", "copper", "orange", "اصفر", "أصفر", "صفراء", "صفر", "عسلي", "ذهبي", "نحاسي", "كهرماني"],
+  brown: ["brown", "hazel", "بني", "bhoori", "=بهوري"],
   odd: ["odd", "two colours", "two colors", "different", "heterochromia", "مختلفة", "مختلفان", "مختلفتان", "لونين"]
 };
 const BREED_GROUPS = [
@@ -35,16 +35,21 @@ const BREED_GROUPS = [
   ["doberman", "دوبرمان"], ["pitbull", "pit bull", "بيتبول"], ["rottweiler", "روت وايلر", "روتوايلر"], ["cocker", "كوكر"], ["yorkshire", "yorkie", "يوركي", "يوركشاير"]
 ];
 
-const norm = s => String(s || "").toLowerCase().replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
+// Diacritics and tatweel are dropped; Urdu/Persian letters are read as their Arabic twins (ی ک ہ ھ ۃ چ), so "أَبْيَض", "ابيـض" and "سفید" are understood.
+const norm = s => String(s || "").normalize("NFKC").toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+  .replace(/[ی]/g, "ي").replace(/ک/g, "ك").replace(/[ہھۃ]/g, "ه").replace(/چ/g, "ج")
+  .replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
 
 // Latin words must match as whole words ("injured" is not "red", "pointy" is not "point"); Arabic words match inside
-// longer words, because Arabic joins prefixes and suffixes to the word.
+// longer words, because Arabic joins prefixes and suffixes to the word. Urdu words start with "=": they must match as whole
+// words, or short ones are found inside ordinary Arabic ("كالا" in "كالابيض", "شهد" in "مشهد").
 const wordTests = new Map();
 function hasWord(t, w) {
   let f = wordTests.get(w);
   if (!f) {
     const n = norm(w);
-    if (/[a-z]/.test(n)) { const q = n.replace(/[.*+?^$()|[\]{}\\-]/g, "\\$&"); const re = new RegExp("(^|[^a-z])" + q + "([^a-z]|$)"); f = t2 => re.test(t2); }
+    if (n[0] === "=") { const re = new RegExp("(^|[^\\u0600-\\u06ff])" + n.slice(1) + "([^\\u0600-\\u06ff]|[،؛؟]|$)"); f = t2 => re.test(t2); }
+    else if (/[a-z]/.test(n)) { const q = n.replace(/[.*+?^$()|[\]{}\\-]/g, "\\$&"); const re = new RegExp("(^|[^a-z])" + q + "([^a-z]|$)"); f = t2 => re.test(t2); }
     else f = t2 => t2.includes(n);
     wordTests.set(w, f);
   }
@@ -74,6 +79,7 @@ export function breedGroup(text) {
   return -1;
 }
 
+// The city is checked in scoreMatch: the same district name in another city is another place.
 // One key per Riyadh district, whatever language or spelling the post used ("Al Yasmin", "Yasmin", "الياسمين", "حي الياسمين").
 const dkey = s => norm(s).trim().replace(/^حي\s+/, "").replace(/^(al|an|as|ar|at|ad|ash|az)[\s-]+/, "").replace(/^ال/, "").replace(/[\s-]+/g, "");
 const DISTRICT_KEYS = new Map();
@@ -83,7 +89,17 @@ const DISTRICT_ALIASES = { hiteen: "hittin", hitteen: "hittin", malga: "malqa", 
   sulaimaniya: "sulimaniyah", sulimaniya: "sulimaniyah", narjes: "narjis", nargis: "narjis", nadah: "nada", qurtuba: "qurtubah", qortuba: "qurtubah",
   worood: "wurud", wurood: "wurud", kingabdullah: "kingabdullahdistrict", yasmeen: "yasmin", sahafa: "sahafah", nakhil: "nakheel", rabea: "rabi", rabie: "rabi" };
 for (const [a, b] of Object.entries(DISTRICT_ALIASES)) DISTRICT_KEYS.set(a, b);
-export function districtId(s) { const k = dkey(s); return k ? (DISTRICT_KEYS.get(k) || k) : ""; }
+// UAE and Pakistan (v1.24) areas: English, Arabic/Urdu script and common other spellings share one key.
+const MORE_AREAS = [["jumeirah", "جميرا", "jumeira", "جميرة"], ["barsha", "البرشاء", "برشا"], ["deira", "ديرة", "dera"], ["dubaimarina", "دبي مارينا", "marina"],
+  ["qusais", "القصيص"], ["mirdif", "مردف", "mirdiff"], ["businessbay", "الخليج التجاري"], ["karama", "الكرامة"], ["jumeirahvillagecircle", "jvc", "قرية جميرا الدائرية"], ["nahda", "النهدة"],
+  ["clifton", "كلفتن"], ["dha", "defence", "defense", "dhaphase", "دي إتش إيه", "ڈی ایچ اے", "ڈیفنس"], ["gulshaneiqbal", "gulshaniqbal", "گلشن اقبال"], ["pechs", "p.e.c.h.s", "پی ای سی ایچ ایس"],
+  ["northnazimabad", "n.nazimabad", "نارتھ ناظم آباد", "nazimabad"], ["gulistanejauhar", "gulistanejohar", "گلستان جوہر"], ["saddar", "sadar", "صدر"], ["malir", "malircantt", "ملیر"],
+  ["gulberg", "gulbergiii", "گلبرگ"], ["modeltown", "ماڈل ٹاؤن"], ["johartown", "جوہر ٹاؤن"], ["bahriatown", "bahria", "بحریہ ٹاؤن"], ["wapdatown", "wapda", "واپڈا ٹاؤن"], ["cantt", "lahorecantt", "کینٹ"]];
+for (const words of MORE_AREAS) for (const w of words) {
+  const k = dkey(w).replace(/[.\-]/g, "");
+  if (!DISTRICT_KEYS.has(k)) DISTRICT_KEYS.set(k, words[0]); // never replace a Riyadh district's key
+}
+export function districtId(s) { const k = dkey(s).replace(/[.\-]/g, ""); return k ? (DISTRICT_KEYS.get(k) || DISTRICT_KEYS.get(k.replace(/(block|phase|sector)?\d+[a-z]?$/, "")) || k) : ""; }
 
 export function distanceKm(a, b) {
   if (a.lat == null || b.lat == null || a.lng == null || b.lng == null) return null;
@@ -111,7 +127,7 @@ export function scoreMatch(lost, found) {
 
   // Place.
   const km = distanceKm(lost, found);
-  const sameDistrict = lost.district && found.district && districtId(lost.district) === districtId(found.district);
+  const sameDistrict = lost.district && found.district && (!lost.city || !found.city || lost.city === found.city) && districtId(lost.district) === districtId(found.district);
   if (km != null) {
     const p = km < 2 ? 30 : km < 5 ? 25 : km < 10 ? 18 : km < 25 ? 10 : km < 60 ? 4 : 0;
     s += p; if (p >= 18) reasons.push("near");

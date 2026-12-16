@@ -154,6 +154,7 @@ Deleting a post (by its owner, a moderator, "Delete my account" or the daily ret
 | `supabase/migrations/` | Each database change as its own file, applied once to the live project (`schema.sql` always holds the full current setup) |
 | `tests/qa.js`, `tests/sql/` | Automated checks: the whole site in a test browser, and the database rules on a local PostgreSQL (`bash tests/sql/run.sh supabase/schema.sql <migration>`) |
 | `tests/match-probes.js`, `tests/match-bench.js` | Matching word probes and the bench-v2 benchmark (invented data): `node tests/match-bench.js match.js` |
+| `tests/match-probes-v3.js`, `tests/match-bench-v3.js` | The same for UAE and Pakistan posts, Roman Urdu/Urdu words, Arabic diacritics and informal English (bench-v3, invented data) |
 | `scripts/db-backup.sh`, `scripts/db-restore.sh` | Encrypted database export and tested restore (see "Backups") |
 | `config.js` | Your Supabase keys and site address |
 | `guard.js` | Spam limits and the phone-number filter for public text |

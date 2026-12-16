@@ -112,7 +112,7 @@ select t_true('another person''s withdrawal does not touch my posts or consents'
   and (select bool_and(withdrawn_at is null) from public.consents where user_id = auth.uid())$q$);
 select t_ok('owner presses "Remove my WhatsApp number"', $q$select public.withdraw_whatsapp()$q$);
 select t_true('number removed from all my posts', $q$select count(*) = 0 from public.cases where owner_id = auth.uid() and public_whatsapp is not null$q$);
-select t_true('my WhatsApp consent is marked withdrawn, other consents untouched', $q$select (select count(*) = 1 and bool_and(withdrawn_at is not null) from public.consents where user_id = auth.uid() and purpose = 'public_whatsapp')
+select t_true('my WhatsApp consent is marked withdrawn, other consents untouched', $q$select (select count(*) >= 1 and bool_and(withdrawn_at is not null) from public.consents where user_id = auth.uid() and purpose = 'public_whatsapp')
   and (select bool_and(withdrawn_at is null) from public.consents where user_id = auth.uid() and purpose <> 'public_whatsapp')$q$);
 select t_ok('trying to un-withdraw a consent directly', $q$update public.consents set withdrawn_at = null where user_id = auth.uid()$q$);
 select t_true('consents cannot be edited directly (withdrawal stays recorded)', $q$select bool_and(withdrawn_at is not null) from public.consents where user_id = auth.uid() and purpose = 'public_whatsapp'$q$);
@@ -644,3 +644,34 @@ select t_ok('v1.30 the owner removes the pin', $q$update public.cases set lat = 
 reset role; select set_config('request.jwt.claim.sub','',false);
 select t_true('v1.30 no stored post pin has more than 3 decimals', $q$select not exists (select 1 from public.cases where lat <> round(lat::numeric,3)::double precision or lng <> round(lng::numeric,3)::double precision)$q$);
 select t_true('v1.30 visitors cannot call round_case_pin', $q$select not has_function_privilege('anon','public.round_case_pin()','execute')$q$);
+-- v1.36: per-post consent is provable (B20261128184948)
+reset role; select set_config('request.jwt.claim.sub','',false);
+insert into auth.users values ('36000000-0000-0000-0000-000000000001','consent@example.test');
+set role authenticated; select set_config('request.jwt.claim.sub','36000000-0000-0000-0000-000000000001',false);
+select t_ok('v1.36 accepting the notice records the country (ae)', $q$select public.accept_privacy('2026-12-12', true, 'ae')$q$);
+select t_true('v1.36 profile and the 3 consent rows carry notice_country ae', $q$select (select notice_country = 'ae' from public.profiles where user_id = auth.uid())
+  and (select count(*) = 3 from public.consents where user_id = auth.uid() and notice_country = 'ae' and version = '2026-12-12')$q$);
+select t_ok('v1.36 an unknown country is stored as no country', $q$select public.accept_privacy('2026-12-12', true, 'xx')$q$);
+select t_true('v1.36 unknown country -> null', $q$select notice_country is null from public.profiles where user_id = auth.uid()$q$);
+select t_ok('v1.36 the old two-argument call still works', $q$select public.accept_privacy('2026-12-12', true)$q$);
+select t_ok('v1.36 back to Saudi notice', $q$select public.accept_privacy('2026-12-12', true, 'sa')$q$);
+select t_ok('v1.36 a post with a WhatsApp number', $q$insert into public.cases (id,kind,species,colors,city,event_date,public_whatsapp) values ('36000000-0000-0000-0000-0000000000c1','lost','cat','grey','riyadh',current_date,'+966551234567')$q$);
+select t_true('v1.36 the post has its public_post and public_whatsapp consent rows, linked, with version and country', $q$select count(*) = 2 from public.consents where user_id = auth.uid()
+  and ref_table = 'cases' and ref_id = '36000000-0000-0000-0000-0000000000c1' and purpose in ('public_post','public_whatsapp') and version = '2026-12-12' and notice_country = 'sa'$q$);
+select t_ok('v1.36 a post without WhatsApp', $q$insert into public.cases (id,kind,species,colors,city,event_date) values ('36000000-0000-0000-0000-0000000000c2','found','dog','brown','riyadh',current_date)$q$);
+select t_true('v1.36 ... gets only its public_post row', $q$select (select count(*) from public.consents where ref_id = '36000000-0000-0000-0000-0000000000c2') = 1
+  and exists (select 1 from public.consents where ref_id = '36000000-0000-0000-0000-0000000000c2' and purpose = 'public_post')$q$);
+select t_ok('v1.36 the owner adds a WhatsApp number later', $q$update public.cases set public_whatsapp = '+966551234567' where id = '36000000-0000-0000-0000-0000000000c2'$q$);
+select t_ok('v1.36 ... and edits the text afterwards', $q$update public.cases set description = 'Calm dog' where id = '36000000-0000-0000-0000-0000000000c2'$q$);
+select t_true('v1.36 adding the number wrote exactly one linked public_whatsapp row', $q$select count(*) = 1 from public.consents where ref_id = '36000000-0000-0000-0000-0000000000c2' and purpose = 'public_whatsapp'$q$);
+select t_ok('v1.36 a care request', $q$insert into public.care_requests (id,species,start_date,end_date,city,district,needs,acks) values ('36000000-0000-0000-0000-0000000000a1','cat',current_date,current_date+3,'riyadh','Hittin','Feed twice a day',true)$q$);
+select t_true('v1.36 the care request has a linked public_post row', $q$select exists (select 1 from public.consents where ref_table = 'care_requests' and ref_id = '36000000-0000-0000-0000-0000000000a1' and purpose = 'public_post' and notice_country = 'sa')$q$);
+select t_ok('v1.36 an adoption listing', $q$insert into public.adoption_listings (id,species,temperament,city,district,acks) values ('36000000-0000-0000-0000-0000000000b1','cat','Calm','riyadh','Hittin',true)$q$);
+select t_true('v1.36 the adoption listing has a linked public_post row', $q$select exists (select 1 from public.consents where ref_table = 'adoption_listings' and ref_id = '36000000-0000-0000-0000-0000000000b1' and purpose = 'public_post')$q$);
+select t_no('v1.36 a person cannot write a consent row that claims to be linked to a post', $q$insert into public.consents (user_id,purpose,version,ref_table,ref_id) values (auth.uid(),'public_post','x','cases','36000000-0000-0000-0000-0000000000c1')$q$, 'row-level security');
+select t_ok('v1.36 a plain consent row (old pages) is still allowed', $q$insert into public.consents (user_id,purpose,version) values (auth.uid(),'public_post','post')$q$);
+select t_true('v1.36 the person can read their linked consent rows', $q$select count(*) >= 5 from public.consents where ref_id is not null$q$);
+reset role; select set_config('request.jwt.claim.sub','',false);
+select t_true('v1.36 nobody can call the consent trigger functions directly', $q$select not has_function_privilege('authenticated','public.record_case_consent()','execute') and not has_function_privilege('anon','public.record_more_consent()','execute')$q$);
+select t_true('v1.36 visitors cannot call the 3-argument accept_privacy', $q$select not has_function_privilege('anon','public.accept_privacy(text,boolean,text)','execute') and has_function_privilege('authenticated','public.accept_privacy(text,boolean,text)','execute')$q$);
+select t_true('v1.36 every post, care request and adoption listing has its public_post consent row', $q$select not exists (select 1 from public.cases x where x.owner_id = '36000000-0000-0000-0000-000000000001' and not exists (select 1 from public.consents c where c.ref_table = 'cases' and c.ref_id = x.id and c.purpose = 'public_post'))$q$);

@@ -59,13 +59,14 @@ class SupabaseStore {
     this._profile = data || null;
     return this._profile;
   }
-  async acceptPrivacy(version, adult) {
-    const { error } = await this.sb.rpc("accept_privacy", { notice_version: version, adult });
+  // v1.36: also records which country's notice was shown (schema.sql section 28).
+  async acceptPrivacy(version, adult, country) {
+    const { error } = await this.sb.rpc("accept_privacy", { notice_version: version, adult, country: country || null });
     if (error) throw error;
     return this.getProfile(true);
   }
   async myConsents() {
-    const { data } = await this.sb.from("consents").select("purpose,version,given_at,withdrawn_at").order("given_at", { ascending: false });
+    const { data } = await this.sb.from("consents").select("purpose,version,given_at,withdrawn_at,ref_table,ref_id,notice_country").order("given_at", { ascending: false });
     return data || [];
   }
   async addConsent(purpose) {
@@ -463,15 +464,22 @@ class DemoStore {
   async signInGoogle() { this.uid = "demo-me"; this.email = "demo.user@gmail.com"; try { localStorage.setItem("lpf-demo-user", this.uid); } catch (e) { /* optional */ } }
   async signOut() { this.uid = null; this.email = null; try { localStorage.removeItem("lpf-demo-user"); } catch (e) { /* optional */ } }
   async getProfile() { return this.uid ? (this.db.profile || null) : null; }
-  async acceptPrivacy(version, adult) {
+  async acceptPrivacy(version, adult, country) {
     if (!adult) throw new Error("adult");
-    const at = new Date().toISOString();
-    this.db.profile = { user_id: this.uid, privacy_version: version, accepted_at: at, is_adult: true, is_admin: true, blocked: false };
-    this.db.consents = (this.db.consents || []).concat(["privacy_notice", "terms", "adult"].map(p => ({ purpose: p, version, given_at: at, withdrawn_at: null })));
+    const at = new Date().toISOString(), c = ["sa", "ae", "pk"].includes(country) ? country : null;
+    this.db.profile = { user_id: this.uid, privacy_version: version, accepted_at: at, is_adult: true, is_admin: true, blocked: false, notice_country: c };
+    this.db.consents = (this.db.consents || []).concat(["privacy_notice", "terms", "adult"].map(p => ({ purpose: p, version, given_at: at, withdrawn_at: null, notice_country: c })));
     this._save(); return this.db.profile;
   }
   async myConsents() { return (this.db.consents || []).slice().reverse(); }
   async addConsent(purpose) { this.db.consents = (this.db.consents || []).concat([{ purpose, version: "post", given_at: new Date().toISOString(), withdrawn_at: null }]); this._save(); }
+  // v1.36, same as the database (schema.sql section 28): publishing writes its own consent row, linked to the post, with the
+  // notice version and country the person accepted. Called inside createCase/updateCase/createCare/createAdopt, never by pages.
+  _postConsent(purpose, refTable, refId) {
+    const p = this.db.profile || {};
+    this.db.consents = (this.db.consents || []).concat([{ purpose, version: p.privacy_version || "unknown", given_at: new Date().toISOString(), withdrawn_at: null,
+      ref_table: refTable, ref_id: refId, notice_country: p.notice_country || null }]);
+  }
   async withdrawWhatsapp() {
     const at = new Date().toISOString();
     this.db.cases.filter(c => c.owner_id === this.uid).forEach(c => { c.public_whatsapp = null; });
@@ -631,6 +639,8 @@ class DemoStore {
     // moderator, so the demo screens every post (the database does not screen moderators' own posts).
     this.db.cases.push({ ...roundRowPin(row), id, owner_id: this.uid, status: "open", held_for: screenRow(row), created_at: new Date().toISOString() });
     this._quota().posts++;
+    this._postConsent("public_post", "cases", id);
+    if (row.public_whatsapp) this._postConsent("public_whatsapp", "cases", id);
     this._save();
     return id;
   }
@@ -649,6 +659,7 @@ class DemoStore {
       (this.db.modlog = this.db.modlog || []).push({ at: new Date().toISOString(), case_id: id, action: patch.status === "hidden" ? "hidden" : "restored",
         reason: patch.status === "hidden" ? (why || (c.held_for ? "held for review: " + c.held_for : "") || "moderator decision").slice(0, 300) : "shown again by a moderator" });
     }
+    if (c && patch.public_whatsapp && !c.public_whatsapp) this._postConsent("public_whatsapp", "cases", id);
     if (c) Object.assign(c, patch);
     // Same rule as the database (schema.sql section 13): a closed or reunited post keeps no WhatsApp number.
     if (c && (c.status === "closed" || c.status === "reunited")) c.public_whatsapp = null;
@@ -780,6 +791,7 @@ class DemoStore {
     this._more().care.push({ id, owner_id: this.uid, species: row.species, start_date: row.start_date, end_date: row.end_date, city: row.city,
       district: String(row.district).trim().slice(0, 80), needs: String(row.needs).trim().slice(0, 1000), acks: true, status: "open",
       held_for: screenMore([row.district, row.needs].join(" | ")), accepted_offer: null, thank_note: null, closed_at: null, created_at: this._now() });
+    this._postConsent("public_post", "care_requests", id);
     this._save(); return id;
   }
   async deleteCare(id) {
@@ -851,6 +863,7 @@ class DemoStore {
       held_for: screenMore([row.pet_name, row.temperament, row.district].filter(Boolean).join(" | ")), chosen_app: null, closed_at: null, created_at: this._now() });
     const month = new Date().toISOString().slice(0, 7), q = this.db.adoptQuota || {};
     this.db.adoptQuota = { month, n: (q.month === month ? q.n : 0) + 1 };
+    this._postConsent("public_post", "adoption_listings", id);
     this._save(); return id;
   }
   async deleteAdopt(id) {

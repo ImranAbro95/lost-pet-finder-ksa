@@ -3,7 +3,7 @@
 // checks every rule again (supabase/schema.sql section 19). Exact places are shared only in the private two-person chat.
 import { STRINGS, CITIES, RIYADH_DISTRICTS, countryById, countryOf, citiesIn, getCountry, defaultCity } from "./i18n.js";
 import { icon } from "./icons.js";
-import { screenMore, textsHavePhone, MORE_SPECIES, MORE_LIMITS, LIMITS } from "./guard.js";
+import { screenMore, textsHavePhone, MORE_SPECIES, MORE_LIMITS, LIMITS, redFlag } from "./guard.js";
 import { shrink } from "./data.js";
 import { myLocation } from "./geo.js";
 import { HELP } from "./help.js";
@@ -47,10 +47,7 @@ function moreErr(e) {
   return X.errMsg(e);
 }
 
-// Money / code / "won't meet, courier only" warnings on messages someone else sent (v1.17 inbox warnings, extended in v1.18).
-const RED_RE = /(courier|shipping|ship (it|him|her|them)|cargo|deliver(y|ed)? (only|to you|to your)|send (it|him|her) by|(can'?t|cannot|won'?t|will not|unable to|no need to) meet|no meeting|without meeting|not possible to meet|مندوب|شحن|كارجو|توصيل فقط|بالتوصيل|(ما|لا) (اقدر|استطيع|يمكن|يمكنني|ابي|ابغى|اريد) (اقابل|نتقابل|نلتقي|اللقاء|المقابله)|بدون مقابله|بدون ما نتقابل|ما فيه مقابله|لا داعي للمقابله)/i;
-const normRed = s => String(s || "").normalize("NFKC").replace(/[\u064B-\u065F\u0670]/g, "").replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").toLowerCase();
-export function redFlag(text) { return RED_RE.test(normRed(text)); }
+export { redFlag }; // v1.37: lives in guard.js so My posts can warn without loading this file
 
 /* ---------- router ---------- */
 export const isMoreRoute = h => /^(more|care|care-.+|adopt|adopt-.+|vets|emergency|tips|help)$/.test(h);
