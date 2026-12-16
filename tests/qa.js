@@ -1408,7 +1408,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const names=js.map(x=>x.f);
   const first=await q.evaluate(()=>performance.getEntriesByType('resource').filter(r=>new URL(r.name).origin===location.origin && /\.js$/.test(new URL(r.name).pathname) && r.startTime<=window.__heroAt).map(r=>({f:new URL(r.name).pathname.slice(1),n:r.decodedBodySize})));
   const firstKB=Math.round(first.reduce((s,x)=>s+x.n,0)/1024);
-  const LAZY=['more.js','help.js','admin.js','legal.js','poster.js','ai.js','match.js'];
+  const LAZY=['boost.js','more.js','help.js','admin.js','legal.js','poster.js','ai.js','match.js'];
   R('v1.37 Speed','home page JS before the board shows stays under the 360 KB budget (was 553 KB)', firstKB>0 && firstKB<=360, firstKB+' KB: '+first.map(x=>x.f).join(' '));
   R('v1.37 Speed','home page does not load more, help, admin, legal, poster, AI or matching code before the board shows', !first.some(x=>LAZY.includes(x.f)), first.map(x=>x.f).join(' '));
   R('v1.37 Speed','after the board shows, only help.js arrives (for the Help button)', names.filter(f=>LAZY.includes(f)).join()==='help.js', names.join(' '));
@@ -1447,6 +1447,40 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const clean=['أشكال جميلة','شاهدته في مشهد الحديقة','رأيته قرب المدرسة','أرسل لي صورة القط','الحارس شاهد الكلب','مستفيد من المساعدة','شهدت الحادثة','خرج من البيت ولم يعد','يخاف من الأصوات العالية','عنده طوق وجرس'];
   const bad=clean.filter(t=>M.colourTags(t).length||M.eyeTags(t).length);
   R('v1.38 Matching','10 ordinary Arabic sentences give no colour, and "كالأبيض" (whitish) is not read as Urdu "black"', !bad.length && !M.colourTags('قط كالأبيض').includes('black'), bad.join(' | ')); }
+
+// ---------- v1.39: "Boost (coming soon)" price test, off by default (B007) ----------
+{ const B=await import('file://'+path.join(ROOT,'boost.js')), LG=await import('file://'+path.join(ROOT,'legal.js'));
+  const shape=o=>Object.keys(o).sort().join();
+  R('v1.39 Boost','EN and AR texts have the same keys and 4 questions each', shape(B.TEXT.en)===shape(B.TEXT.ar) && B.TEXT.en.q.length===4 && B.TEXT.ar.q.length===4);
+  R('v1.39 Boost','prices: Arabic digits read; words, decimals and minus refused; order checked', B.readPrice('١٩')===19 && B.readPrice('۴۹۹')===499 && isNaN(B.readPrice('19.5')) && isNaN(B.readPrice('-1')) && isNaN(B.readPrice('')) && isNaN(B.readPrice('100001')) && B.checkPrices([5,10,20,40])==='' && B.checkPrices([5,5,5,5])==='' && B.checkPrices([50,10,20,40])==='errOrder' && B.checkPrices([5,10,20,NaN])==='errNum');
+  R('v1.39 Boost','the privacy notice lists the test only while it is on (EN + AR)', !/Boost/.test(LG.privacyHtml('en',{},'sa')) && !/تمييز المنشور/.test(LG.privacyHtml('ar',{},'sa')) && /"Boost \(coming soon\)" test/.test(LG.privacyHtml('en',{boostTest:true},'sa')) && /تمييز المنشور/.test(LG.privacyHtml('ar',{boostTest:true},'sa')));
+  R('v1.39 Boost','config.js does not switch the test on', !/^\s*boostTest:\s*true/m.test(fs.readFileSync(path.join(ROOT,'config.js'),'utf8')));
+  const off=await newPage(); const got=[]; off.on('request',r=>got.push(r.url())); await fresh(off); await signin(off); const oid=await post(off,'lost'); await go(off,'#case-'+oid,900);
+  R('v1.39 Boost','off: the owner\'s post shows no Boost and boost.js is never fetched', !!(await off.$('[data-status="reunited"]')) && !(await off.$('#boostBox')) && !got.some(u=>u.endsWith('/boost.js')));
+  await off.context().close();
+  for(const lang of ['en','ar']){ const q=await newPage({colorScheme:lang==='ar'?'dark':'light'}); const X=B.TEXT[lang];
+    await q.route('**/config.js',async r=>{ const res=await r.fetch(); r.fulfill({response:res,body:await res.text()+'\nwindow.LPF_CONFIG.boostTest = true;'}); });
+    const db=()=>q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')));
+    await fresh(q); await signin(q); const id=await post(q,'lost'); await q.evaluate(l=>localStorage.setItem('lpf-lang',l),lang); await q.reload(); await go(q,'#case-'+id,900);
+    const txt=await q.textContent('#boostPanel').catch(()=>'');
+    R('v1.39 Boost',lang+': the owner sees the button, told plainly it is not available yet', txt.includes(X.title) && txt.includes(X.intro) && txt.includes(X.count) && !(await q.$('#boostForm')));
+    const bb=await q.locator('#boostBtn').boundingBox(); R('v1.39 Boost',lang+': button is at least 44 px high and the page does not scroll sideways', bb.height>=44 && await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1), JSON.stringify(bb));
+    await q.click('#boostBtn'); await q.waitForSelector('#boostForm'); let d=await db();
+    R('v1.39 Boost',lang+': a tap counts one for month, city and kind, says nothing was bought, and moves focus to the message', Object.values(d.boostTaps).join()==='1' && /^\d{4}-\d{2}\|riyadh\|lost$/.test(Object.keys(d.boostTaps)[0]) && (await q.textContent('#boostSay'))===X.thanks && await q.evaluate(()=>document.activeElement.id==='boostSay'), JSON.stringify(d.boostTaps));
+    await q.click('#boostSend'); const e1=await q.textContent('#boostErr');
+    for(const [i,v] of [[0,'50'],[1,'10'],[2,'20'],[3,'40']]) await q.fill('#boostQ'+i,v); await q.click('#boostSend'); const e2=await q.textContent('#boostErr');
+    R('v1.39 Boost',lang+': empty and wrong-order answers get a clear message and are not saved', e1===X.errNum && e2===X.errOrder && !(await db()).boostAnswers);
+    const small=await q.$$eval('#boostForm input, #boostSend',e=>e.filter(x=>x.getBoundingClientRect().height<44).length), lab=await q.$$eval('#boostForm input',e=>e.every(x=>x.labels.length===1));
+    R('v1.39 Boost',lang+': answer fields are labelled, 44 px high, no sideways scroll', small===0 && lab && await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1), small);
+    if(process.env.LPF_SHOT) await (await q.$('#boostPanel')).screenshot({path:process.env.LPF_SHOT+'-'+lang+'.png'});
+    await q.fill('#boostQ0',lang==='ar'?'٥':'5'); await q.click('#boostSend'); await q.waitForSelector('#boostForm',{state:'detached'}); d=await db(); const a=d.boostAnswers[0];
+    R('v1.39 Boost',lang+': answers are saved without account, post, city or exact time', d.boostAnswers.length===1 && Object.keys(a).sort().join()==='country,kind,month,prices' && a.prices.join()==='5,10,20,40' && !JSON.stringify(a).includes(id) && !JSON.stringify(a).includes(d.cases.find(c=>c.id===id).owner_id), JSON.stringify(a));
+    await q.reload(); await q.waitForSelector('#boostPanel'); R('v1.39 Boost',lang+': after a reload the post cannot be tapped or answered again', !(await q.$('#boostBtn')) && !(await q.$('#boostForm')));
+    await go(q,'#case-ex1',700); R('v1.39 Boost',lang+': other people\'s posts show no Boost', !(await q.$('#boostBox')));
+    R('v1.39 Boost',lang+': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+  const mig=fs.readFileSync(path.join(ROOT,'repo/supabase/migrations/20261216223000_v1_39_boost_price_test.sql'),'utf8'), sch=fs.readFileSync(path.join(ROOT,'repo/supabase/schema.sql'),'utf8');
+  R('v1.39 Boost','schema.sql contains the migration; ropa.md lists the test', sch.includes(mig.trim()) && /Boost \(coming soon\)/.test(fs.readFileSync(path.join(ROOT,'repo/compliance/ropa.md'),'utf8')));
+}
 
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));

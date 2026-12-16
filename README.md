@@ -146,6 +146,7 @@ Deleting a post (by its owner, a moderator, "Delete my account" or the daily ret
 | `poster.js` | Poster maker drawing: A4 / A5 print with tear-off phone strips, square post and status/story image, Arabic + English, QR code. Runs in the browser; photos are never uploaded |
 | `icons.js` | Icon set and the home-page illustration |
 | `legal.js` | Privacy notice and terms in Arabic and English (PDPL) |
+| `boost.js` | "Boost (coming soon)" price test, switched off (see "Price test") |
 | `compliance/` | PDPL records and procedures |
 | `ai.js` | AI photo matching (pet face and coat recognition) with self-healing fallback |
 | `data.js` | Talks to Supabase, or to the browser in demo mode |
@@ -184,6 +185,10 @@ The home page passes through `functions/_middleware.js`, so the same headers are
 - The first time, the AI model downloads once (tens of MB) and is then cached by the browser.
 - To switch it off, set `ai: { enabled: false }` in `config.js`.
 - If you set up the database before this feature existed, run `supabase/schema.sql` again (it is safe to re-run).
+
+## Price test ("Boost (coming soon)", v1.39, off)
+
+Shows the owner of an open post a button for a service that does not exist yet, counts one tap per post, and then offers 4 optional price questions. Nothing is sold. It needs **two** switches, so it cannot start by accident: `boostTest: true` in `config.js`, and the database setting `boost_test` = `test` (private testing) or `live` (after the public launch); results are marked accordingly. The owner decides when. In the same release, move `NOTICE_DATE` and `NOTICE_VERSION` in `legal.js`, because the notice then lists the test and people accept it again.
 
 ## Next features (planned)
 

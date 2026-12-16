@@ -91,11 +91,12 @@ class SupabaseStore {
     const ids = (cases.data || []).map(c => c.id);
     const vectors = ids.length ? await q("photo_vectors", "case_id, photo_index, crop, model, v, created_at").in("case_id", ids) : { data: [] };
     const st = await q("reunion_stories", "case_id, story, show_photo, consent_version, created_at").eq("owner_id", this.uid); // v1.25
+    const boost = await q("boost_marks", "case_id, tapped, answered"); // v1.39: only my own rows are readable
     const more = await this.exportMore(); // v1.18: care requests and offers, adoption, chats, suggested places, ratings, item reports
     await this.logPrivacy("export");
     return { exported_at: new Date().toISOString(), account: { id: this.uid, email: this.email },
       profile: profile.data, consents: consents.data, posts: cases.data, messages: messages.data, match_marks: marks.data,
-      reports_sent: reports.data || [], sightings_sent: sightings.data || [], photo_fingerprints: vectors.data || [], reunion_stories: st.data || [], ...more };
+      reports_sent: reports.data || [], sightings_sent: sightings.data || [], photo_fingerprints: vectors.data || [], reunion_stories: st.data || [], boost_test: boost.data || [], ...more };
   }
   async _removeMyPhotos(urls) {
     const marker = "/pet-photos/";
@@ -180,6 +181,14 @@ class SupabaseStore {
     if (error) throw error;
   }
   async removeStory(caseId) { const { error } = await this.sb.from("reunion_stories").delete().eq("case_id", caseId); if (error) throw error; }
+
+  // v1.39 "Boost (coming soon)" price test (schema.sql section 29). boostState is null while the test is off.
+  async boostState(caseId) { const { data, error } = await this.sb.rpc("boost_state", { p_case: caseId }); if (error) throw error; return data || null; }
+  async boostTap(caseId) { await this.ensureUser(); const { error } = await this.sb.rpc("boost_tap", { p_case: caseId }); if (error) throw error; }
+  async boostAnswer(caseId, country, prices) {
+    await this.ensureUser();
+    const { error } = await this.sb.rpc("boost_answer", { p_case: caseId, p_country: country, p_prices: prices }); if (error) throw error;
+  }
 
   async getCase(id) {
     const { data, error } = await this.sb.from("cases").select("*").eq("id", id).maybeSingle();
@@ -496,13 +505,14 @@ class DemoStore {
       reports_sent: (this.db.flags || []).filter(f => f.reporter_id === this.uid).map(({ case_id, message_id, reason, created_at }) => ({ case_id, message_id: message_id || null, reason, created_at })),
       sightings_sent, photo_fingerprints: posts.flatMap(c => ((this.db.vectors || {})[c.id] || []).map(v => ({ case_id: c.id, ...v }))),
       reunion_stories: (this.db.stories || []).filter(x => x.owner_id === this.uid).map(({ case_id, story, show_photo, consent_version, created_at }) => ({ case_id, story, show_photo, consent_version, created_at })),
-      ...this._exportMore() };
+      boost_test: (this.db.boostMarks || []).filter(m => posts.some(c => c.id === m.case_id)), ...this._exportMore() };
   }
   async deleteMyAccount() {
     const mine = new Set(this.db.cases.filter(c => c.owner_id === this.uid).map(c => c.id));
     this.db.sightings = (this.db.sightings || []).filter(x => x.reporter_id !== this.uid && !mine.has(x.case_id));
     this.db.cases = this.db.cases.filter(c => c.owner_id !== this.uid);
     this.db.stories = (this.db.stories || []).filter(x => x.owner_id !== this.uid && !mine.has(x.case_id));
+    this.db.boostMarks = (this.db.boostMarks || []).filter(x => !mine.has(x.case_id));
     this.db.messages = []; this.db.marks = {}; this.db.profile = null; this.db.consents = []; this.db.vectors = {};
     this.db.flags = (this.db.flags || []).filter(f => f.reporter_id !== this.uid); // same as delete_my_account() in schema.sql
     this._deleteMore(); // v1.18: care requests and offers, adoption listings and applications, chats, ratings, reports, pending suggestions
@@ -597,6 +607,23 @@ class DemoStore {
     if (!s || !c) return null;
     return (c.status === "reunited" && !c.held_for) || s.owner_id === this.uid || (this.db.profile || {}).is_admin ? { ...s } : null;
   }
+  // v1.39 price test: same rules as schema.sql section 29 (one tap and one answer per post; answers carry no post or person).
+  _boostCase(id) { const c = this.db.cases.find(k => k.id === id); return c && this.uid && c.owner_id === this.uid && c.status === "open" && !c.held_for ? c : null; }
+  async boostState(id) { if (!this._boostCase(id)) return null; const m = (this.db.boostMarks || []).find(x => x.case_id === id); return { tapped: !!(m && m.tapped), answered: !!(m && m.answered) }; }
+  async boostTap(id) {
+    await this.ensureUser();
+    const c = this._boostCase(id); if (!c) throw new Error("not_allowed: boost");
+    this.db.boostMarks = this.db.boostMarks || []; this.db.boostTaps = this.db.boostTaps || {};
+    if (this.db.boostMarks.some(x => x.case_id === id)) return;
+    this.db.boostMarks.push({ case_id: id, tapped: true, answered: false });
+    const k = [new Date().toISOString().slice(0, 7), c.city, c.kind].join("|"); this.db.boostTaps[k] = (this.db.boostTaps[k] || 0) + 1; this._save();
+  }
+  async boostAnswer(id, country, prices) {
+    await this.ensureUser();
+    const c = this._boostCase(id), m = (this.db.boostMarks || []).find(x => x.case_id === id);
+    if (!c || !m || m.answered) throw new Error("not_allowed: boost");
+    m.answered = true; (this.db.boostAnswers = this.db.boostAnswers || []).push({ month: new Date().toISOString().slice(0, 7), country, kind: c.kind, prices }); this._save();
+  }
   async addStory(caseId, { story, show_photo, consent }) {
     await this.ensureUser();
     const c = this.db.cases.find(k => k.id === caseId);
@@ -665,7 +692,7 @@ class DemoStore {
     if (c && (c.status === "closed" || c.status === "reunited")) c.public_whatsapp = null;
     this._save();
   }
-  async deleteCase(id) { this.db.cases = this.db.cases.filter(c => c.id !== id); this.db.sightings = (this.db.sightings || []).filter(x => x.case_id !== id); this.db.stories = (this.db.stories || []).filter(x => x.case_id !== id); this._save(); }
+  async deleteCase(id) { this.db.cases = this.db.cases.filter(c => c.id !== id); this.db.sightings = (this.db.sightings || []).filter(x => x.case_id !== id); this.db.stories = (this.db.stories || []).filter(x => x.case_id !== id); this.db.boostMarks = (this.db.boostMarks || []).filter(x => x.case_id !== id); this._save(); }
   async getMarks(caseId) { return { ...(this.db.marks[caseId] || {}) }; }
   async setMark(caseId, otherId, state) {
     await this.ensureUser();

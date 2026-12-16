@@ -63,6 +63,14 @@ const whichVersion = (lang, c) => lang === "ar"
 
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+// v1.39 (B007): shown only while the price test is switched on (config.js boostTest). Switching it on changes the notice, so
+// move NOTICE_DATE and NOTICE_VERSION in the same release.
+const boostRow = (lang, cfg) => cfg.boostTest !== true ? "" : lang === "ar"
+  ? `
+  <tr><td>اختبار «تمييز المنشور (قريباً)»</td><td>إذا ضغطت الزر نحفظ أنك ضغطته لهذا المنشور (ويُحذف ذلك مع المنشور) ونزيد عدّاداً حسب الشهر والمدينة ونوع المنشور. وإجاباتك الاختيارية عن الأسعار تُحفظ مع الشهر والدولة ونوع المنشور فقط، بدون حسابك أو منشورك، لذلك لا يمكن البحث عنها أو حذفها لاحقاً. الغرض: معرفة هل يرغب الناس بهذه الخدمة</td><td>اختياري</td></tr>`
+  : `
+  <tr><td>"Boost (coming soon)" test</td><td>If you tap the button, we record that it was tapped for this post (deleted with the post) and add one to a count by month, city and type of post. Your optional price answers are saved only with the month, country and type of post, without your account or post, so they cannot be looked up or deleted later. Purpose: to learn whether people want this service</td><td>Optional</td></tr>`;
+
 export function privacyHtml(lang, cfg, country = getCountry()) {
   const X = lawFor(lang, country);
   const op = esc(cfg.operatorName || (lang === "ar" ? "[اسم المشغّل]" : "[operator name]"));
@@ -87,7 +95,7 @@ export function privacyHtml(lang, cfg, country = getCountry()) {
   <tr><td>إعلانات التبني وطلبات التبني</td><td>صور الحيوان وعمره وجنسه وتطعيمه وتعقيمه وطباعه والمدينة والحي، وبصمة صغيرة للصورة لكشف الصور المكررة؛ وفي طلب التبني نوع السكن والحيوانات الأخرى والخبرة. يرى العامة الإعلانات المفتوحة، ولا يرى الطلبات إلا صاحب الإعلان</td><td>اختيارية</td></tr>
   <tr><td>المحادثات الخاصة للرعاية والتبني</td><td>الرسائل ونقطة الخريطة أو وصف المكان إن اخترت مشاركته، بينك وبين الطرف الآخر فقط (بعد قبول العرض أو اختيار المتبني)</td><td>اختيارية</td></tr>
   <tr><td>تقييمات العيادات والأماكن المقترحة</td><td>النجوم والتعليق (تظهر للعامة بدون بريدك)، وبيانات المكان الذي تقترحه (الاسم والنوع والحي وهاتف العيادة والساعات ونقطة الخريطة) ليراجعه المشرف</td><td>اختيارية</td></tr>
-  <tr><td>البلاغات عن الرعاية والتبني والمحادثات والتقييمات</td><td>السبب والوقت والعنصر المُبلَّغ عنه، ليتحقق منه المشرفون</td><td>اختيارية</td></tr></table>
+  <tr><td>البلاغات عن الرعاية والتبني والمحادثات والتقييمات</td><td>السبب والوقت والعنصر المُبلَّغ عنه، ليتحقق منه المشرفون</td><td>اختيارية</td></tr>${boostRow(lang, cfg)}</table>
   <p>مساعد «المساعدة» يجيب من قائمة ثابتة داخل الموقع: أسئلتك تبقى على جهازك ولا تُحفظ ولا تُرسل إلى أي مكان، ولا تُستخدم أي خدمة ذكاء اصطناعي. وفي صفحة الأطباء يبقى موقعك («استخدم موقعي») في متصفحك ولا يُحفظ. وأزرار خرائط Google وOpenStreetMap روابط عادية تفتح تلك المواقع، وقائمة الأماكن من ملف ثابت في الموقع (بيانات OpenStreetMap) دون الاتصال بهم.</p>
   <p>لا نستخدم ملفات تعريف للإعلانات أو التتبع، ولا نبيع بياناتك. نحفظ جلسة الدخول في متصفحك فقط. ونخمّن دولتك من المنطقة الزمنية لجهازك داخل متصفحك، ونحفظ اختيارك في متصفحك فقط: لا نستخدم موقعك أو عنوان IP لذلك. وإذا بدأت بلاغاً أو ملصقاً ولم تُكمله، يُحفظ ما كتبته (ومنه رقم واتساب أو دبوس الخريطة) في متصفحك فقط لمدة أقصاها 7 أيام ثم يُحذف، ولا يُرسل إلينا. ويتذكر متصفحك أيضاً وقت آخر زيارة لك وعلامات قوائم التحقق في الرعاية والتبني، دون أي بيانات تواصل.</p>
   <h2>الأساس النظامي</h2><p>نعالج بياناتك بناءً على موافقتك: عند إنشاء الحساب، وعند نشر كل منشور، وبموافقة منفصلة لإظهار رقم واتساب، وبموافقة منفصلة لنشر قصة العودة. يمكنك سحب موافقتك في أي وقت من «حسابي».</p>
@@ -125,7 +133,7 @@ export function privacyHtml(lang, cfg, country = getCountry()) {
   <tr><td>Adoption listings and applications</td><td>Pet photos, age, sex, vaccinated / neutered, temperament, city and district, and a small photo fingerprint to spot reused photos; for an application your home type, other pets and experience. The public sees open listings; only the lister sees the applications</td><td>Optional</td></tr>
   <tr><td>Private care and adoption chats</td><td>Messages, and a map point or place in words if you choose to share it, between you and the other person only (after an offer is accepted or an adopter chosen)</td><td>Optional</td></tr>
   <tr><td>Vet ratings and suggested places</td><td>Your stars and comment (public, never with your email) and the details of a place you suggest (name, type, district, clinic phone, hours, map point) for a moderator to check</td><td>Optional</td></tr>
-  <tr><td>Reports about care, adoption, chats and ratings</td><td>The reason, the time and the item you report, so moderators can check it</td><td>Optional</td></tr></table>
+  <tr><td>Reports about care, adoption, chats and ratings</td><td>The reason, the time and the item you report, so moderators can check it</td><td>Optional</td></tr>${boostRow(lang, cfg)}</table>
   <p>The Help chat answers from a fixed list inside the site: your questions stay on your device and are not saved or sent anywhere, and no AI service is used. On the vets page your location ("Use my location") stays in your browser and is not saved. The Google Maps and OpenStreetMap buttons are plain links that open those sites; the list of places comes from a fixed file on this site (OpenStreetMap data) without contacting them.</p>
   <p>We use no advertising or tracking cookies and never sell your data. Your sign-in session is kept only in your browser. Your country is guessed from your device's time zone, inside your browser, and your choice is kept only in your browser: we do not use your location or IP address for it. If you start a report or a poster and do not finish it, what you typed (including a WhatsApp number or map pin) is kept only in your browser for up to 7 days, then deleted; it is never sent to us. Your browser also remembers when you last visited and the care and adoption checklist ticks you made, with no contact details.</p>
   <h2>Legal basis</h2><p>We process your data with your consent: when you create your account, each time you publish a post, separately if you choose to show a WhatsApp number, and separately if you share a reunion story. You can withdraw consent at any time in My account.</p>
