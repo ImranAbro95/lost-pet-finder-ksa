@@ -18,6 +18,7 @@ const needMore = once(() => Promise.all([import("./more.js"), needHelp()]).then(
   m.initMore({ store: () => store, lang: () => lang, app, cfg, toast, requireAccount, needLogin, errMsg, route, mentionsMoney, asksForCode, get help() { return help; } });
   ({ routeMore, drawMoreAdmin } = m);
 }));
+const needBoost = once(() => import("./boost.js")); // v1.39 price test, only when cfg.boostTest is true
 const needAdmin = once(() => import("./admin.js").then(m => {
   m.initAdmin({ get store() { return store; }, app, t, esc, icon, toast, requireAccount, route });
   ({ routeDash } = m);
@@ -1113,6 +1114,7 @@ async function viewCase(id) {
       ${mine && c.kind === "lost" ? `<div class="panel stack" id="ownerSights"><h3>${icon("pin")} ${esc(t("sightingsTitle"))}</h3><div class="list" id="sightList"></div></div>` : ""}
       ${canSight ? sightPanel(c) : ""}
       ${c.status === "reunited" && !c.held_for && !c.example ? `<div id="storyBox" hidden></div>` : ""}
+      ${mine && cfg.boostTest === true && c.status === "open" && !c.held_for && !c.example ? `<div id="boostBox"></div>` : ""}
       ${mine ? ownerPanel(c) : (c.example ? "" : contactPanel(c, waDigits))}
       <p class="notice">${icon("shield")}<span>${esc(t("safety"))}</span></p>
     </div>
@@ -1135,6 +1137,8 @@ async function viewCase(id) {
   if (mine) wireOwner(c); else if (!c.example) wireContact(c);
   if (mine && c.kind === "lost") drawOwnerSightings(c);
   if (canSight) wireSighting(c);
+  const bb = document.getElementById("boostBox");
+  if (bb) needBoost().then(m => m.mountBoost(bb, c, { store, lang, esc, icon, needLogin })).catch(() => { /* optional */ });
   if (c.status === "reunited" && !c.held_for && !c.example) await drawStory(c, mine);
   await drawMatches(c, mine);
 }
