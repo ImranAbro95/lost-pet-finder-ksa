@@ -132,9 +132,7 @@ async function wireChat(kind, threadId, otherId, next) {
     const msgs = await S().chat(kind, threadId).catch(() => []);
     list.innerHTML = msgs.length ? msgs.map(m => {
       const mine = m.from_id === S().uid;
-      const warn = !mine ? [X.mentionsMoney(m.body) ? `<span class="pill lost money-warn">${esc(t("moneyWarn"))}</span>` : "",
-        X.asksForCode(m.body) ? `<span class="pill lost code-warn">${esc(t("codeWarn"))}</span>` : "",
-        redFlag(m.body) ? `<span class="pill lost red-warn">${esc(t("redWarn"))}</span>` : ""].join(" ") : "";
+      const warn = !mine ? X.msgWarns(m.body) : ""; // v1.40: same pills as the inbox (money, code, link, no video, courier)
       return `<div class="msg ${mine ? "mine" : ""}" data-chat="${esc(m.id)}"><div class="who">${esc(mine ? t("you") : t("neighbour") + " " + shortId(m.from_id))} · <bdi>${esc(fmtWhen(m.created_at))}</bdi></div>
         ${warn}<p dir="auto" style="margin:.3em 0;white-space:pre-wrap">${esc(m.body)}</p>
         ${m.lat != null && m.lng != null ? `<div class="row"><a class="btn sm" target="_blank" rel="noopener noreferrer" href="${esc(mapsPin(m.lat, m.lng))}">${icon("pin")}${esc(t("openGoogleMaps"))}</a>
@@ -675,6 +673,7 @@ export async function drawMoreAdmin(box) {
     ${who ? `<button class="btn sm" type="button" data-mblock="${esc(who)}">${esc(t("adminBlock"))}</button>` : ""}</div></div>`;
   const sec = (id, title, help, rows) => `<div class="section-head"><div><h2 id="${id}T">${esc(t(title))}</h2>${help ? `<p>${esc(t(help))}</p>` : ""}</div></div><div class="list" id="${id}">${rows || `<p class="muted">${esc(t("adminHeldNone"))}</p>`}</div>`;
   const chats = {}; (m.chats || []).forEach(c => { chats[c.id] = c; });
+  const sights = {}; (m.sights || []).forEach(x => { sights[x.id] = x; }); // v1.40: reported "I saw this pet" sightings
   box.innerHTML = sec("modCareHeld", "modCareTitle", "modHeldHelp",
       m.care.map(r => item("care", r.id, `${t("careRequest")}: ${sp(r.species)} · ${place(r)}`, r.needs, heldReason(r.held_for), ` <a href="#care-${esc(r.id)}">${esc(t("open"))}</a>`, r.owner_id)).join("")
       + m.offers.map(o => item("offer", o.id, t("careOffer"), o.note, heldReason(o.held_for), "", o.helper_id)).join(""))
@@ -689,8 +688,9 @@ export async function drawMoreAdmin(box) {
       <button class="btn sm found" type="button" data-papprove="${esc(p.id)}">${esc(t("modPlaceApprove"))}</button><button class="btn sm lost" type="button" data-preject="${esc(p.id)}">${esc(t("modPlaceReject"))}</button></div></div>`).join("") || `<p class="muted">${esc(t("adminHeldNone"))}</p>`}</div>`
     + `<div class="section-head"><div><h2 id="modReportsT">${esc(t("modReportsTitle"))}</h2></div></div><div class="list" id="modReports">${m.reports.map(r => `<div class="msg"><div class="who"><bdi>${esc(String(r.created_at || "").slice(0, 16).replace("T", " "))}</bdi> · ${esc(t("rk_" + r.item_kind))}</div>
       <p style="margin:.3em 0" dir="auto">${esc(r.reason)}</p>${r.item_kind === "chat" && chats[r.item_id] ? `<blockquote class="reported-msg"><div class="who">${esc(t("adminMsgFrom"))} ${esc(t("neighbour"))} ${esc(shortId(chats[r.item_id].from_id))}</div><p dir="auto" style="margin:.3em 0;white-space:pre-wrap">${esc(chats[r.item_id].body)}</p></blockquote>` : ""}
-      ${r.item_kind === "care" ? `<a href="#care-${esc(r.item_id)}">${esc(t("open"))}</a>` : r.item_kind === "adoption" ? `<a href="#adopt-${esc(r.item_id)}">${esc(t("open"))}</a>` : `<span class="muted">${esc(r.item_id)}</span>`}
-      <div class="row" style="margin-top:8px">${r.item_kind === "chat" && chats[r.item_id] ? `<button class="btn sm lost" type="button" data-mblock="${esc(chats[r.item_id].from_id)}">${esc(t("adminBlockSender"))}</button>` : ""}
+      ${r.item_kind === "sighting" && sights[r.item_id] ? `<blockquote class="reported-msg reported-sight"><div class="who">${esc(t("adminMsgFrom"))} ${esc(t("neighbour"))} ${esc(shortId(sights[r.item_id].reporter_id))}</div><p dir="auto" style="margin:.3em 0"><b><bdi>${esc(sights[r.item_id].area)}</bdi></b></p>${sights[r.item_id].note ? `<p dir="auto" style="margin:.3em 0;white-space:pre-wrap">${esc(sights[r.item_id].note)}</p>` : ""}</blockquote>` : ""}
+      ${r.item_kind === "sighting" && sights[r.item_id] ? `<a href="#case-${esc(sights[r.item_id].case_id)}">${esc(t("open"))}</a>` : r.item_kind === "care" ? `<a href="#care-${esc(r.item_id)}">${esc(t("open"))}</a>` : r.item_kind === "adoption" ? `<a href="#adopt-${esc(r.item_id)}">${esc(t("open"))}</a>` : `<span class="muted">${esc(r.item_id)}</span>`}
+      <div class="row" style="margin-top:8px">${r.item_kind === "chat" && chats[r.item_id] ? `<button class="btn sm lost" type="button" data-mblock="${esc(chats[r.item_id].from_id)}">${esc(t("adminBlockSender"))}</button>` : ""}${r.item_kind === "sighting" && sights[r.item_id] ? `<button class="btn sm lost" type="button" data-mblock="${esc(sights[r.item_id].reporter_id)}">${esc(t("adminBlockSender"))}</button>` : ""}
       <button class="btn sm" type="button" data-mclear="${esc(r.id)}">${esc(t("adminClear"))}</button></div></div>`).join("") || `<p class="muted">${esc(t("adminNoReports"))}</p>`}</div>`;
   const act = (sel, fn) => box.querySelectorAll(sel).forEach(b => b.onclick = async () => { try { await fn(b); X.toast(t("saved2")); await drawMoreAdmin(box); } catch (e) { console.error(e); X.toast(t("errSave")); } });
   const split = s => { const i = s.indexOf(":"); return [s.slice(0, i), s.slice(i + 1)]; };

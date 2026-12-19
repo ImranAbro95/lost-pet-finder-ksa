@@ -15,7 +15,7 @@ const needPoster = once(() => import("./poster.js").then(m => { ({ renderPoster,
 const needLegal = once(() => import("./legal.js").then(m => { ({ NOTICE_VERSION, privacyHtml, termsHtml } = m); }));
 const needHelp = once(() => import("./help.js").then(m => { help = m.mountHelp({ getLang: () => lang, cfg }); }));
 const needMore = once(() => Promise.all([import("./more.js"), needHelp()]).then(([m]) => {
-  m.initMore({ store: () => store, lang: () => lang, app, cfg, toast, requireAccount, needLogin, errMsg, route, mentionsMoney, asksForCode, get help() { return help; } });
+  m.initMore({ store: () => store, lang: () => lang, app, cfg, toast, requireAccount, needLogin, errMsg, route, mentionsMoney, asksForCode, msgWarns, get help() { return help; } });
   ({ routeMore, drawMoreAdmin } = m);
 }));
 const needBoost = once(() => import("./boost.js")); // v1.39 price test, only when cfg.boostTest is true
@@ -92,7 +92,19 @@ const REASONS = { near: { en: "close by", ar: "قريب" }, colour: { en: "colou
 // Friendly text for a failed save: daily limit, phone number in text, or a general error.
 function errMsg(e) { const k = errKind(e); return k === "limit" ? t("errLimit") : k === "phone" ? t("errPhoneText") : k === "dup" ? t("errDuplicate") : t("errSave"); }
 // Example posts carry Arabic wording ("ar") that is shown in Arabic only; matching and posters keep the English fields.
-const shown = c => (lang === "ar" && c && c.example && c.ar) ? { ...c, ...c.ar } : c;
+// v1.40 (B20261217112033): on real posts, colour and eye chips and our own district names are shown in the reader's language
+// (exact matches only); words the poster typed stay exactly as written. Stored data, matching and the Edit form do not change.
+let XL = null;
+const xlate = () => XL || (XL = (() => {
+  const m = new Map(), add = (e, a) => { if (e && a) { m.set(e.trim().toLowerCase(), { en: e, ar: a }); m.set(a.trim().toLowerCase(), { en: e, ar: a }); } };
+  for (const k of [...COLOUR_CHIPS, ...EYE_CHIPS]) add(STRINGS.en[k], STRINGS.ar[k]);
+  for (const [e, a] of RIYADH_DISTRICTS) add(e, a);
+  return m;
+})());
+const swapWord = v => { const h = v && xlate().get(String(v).trim().toLowerCase()); return h ? h[lang] : v; };
+const swapList = v => v ? String(v).split(/(?:;|؛) ?/).map(part => part.split(/(?:,|،) ?/).map(swapWord).join(lang === "ar" ? "، " : ", ")).join(lang === "ar" ? "؛ " : "; ") : v;
+const shown = c => !c ? c : c.example ? ((lang === "ar" && c.ar) ? { ...c, ...c.ar } : c)
+  : { ...c, colors: swapList(c.colors), eye_color: swapWord(c.eye_color), district: swapWord(c.district) };
 
 function toast(msg) {
   const el = document.getElementById("toast");
@@ -733,7 +745,7 @@ async function viewBrowse(kind) {
     const sp = document.getElementById("fSpecies").value, ct = document.getElementById("fCity").value;
     const q = document.getElementById("fText").value.trim().toLowerCase();
     const rows = all.filter(c => (!sp || c.species === sp) && (!ct || c.city === ct) &&
-      (!q || [c.pet_name, c.breed, c.colors, c.eye_color, c.markings, c.district, c.description, ...Object.values(c.ar || {})].join(" ").toLowerCase().includes(q)));
+      (!q || [c.pet_name, c.breed, c.colors, c.eye_color, c.markings, c.district, c.description, ...Object.values(c.ar || {}), ...(c.example ? [] : [swapList(c.colors), swapWord(c.eye_color), swapWord(c.district)])].join(" ").toLowerCase().includes(q)));
     // "1 post", "2 posts"; Arabic has six plural forms (منشور واحد، منشوران، 3 منشورات، 11 منشوراً…).
     let pr = "other"; try { pr = new Intl.PluralRules(lang === "ar" ? "ar" : "en").select(rows.length); } catch (e) { /* fallback */ }
     const key = (STRINGS[lang] || {})["results_" + pr] ? "results_" + pr : "resultsCount";
@@ -976,8 +988,23 @@ function viewReport(kind) {
   };
 
   // ---- validation per step ----
+  // v1.40 (B20261217112034): a phone number in a field is shown right under THAT field, named, focused and marked; the
+  // message goes as soon as the field changes. A number split across fields keeps the step's own message.
+  const phoneIn = keys => keys.map(k => document.getElementById(k)).find(el => el && hasPhone(el.value));
+  const showPhone = (n, el) => {
+    const err = form.querySelector(`[data-err="${n}"]`), box = el.closest("label") || el;
+    const lb = box.querySelector(".lbl"), name = ((lb || box).childNodes[0]?.textContent || "").trim();
+    if (!err._home) err._home = [err.parentNode, err.nextSibling];
+    err.id = err.id || "stepErr" + n; err.textContent = t("errPhoneIn").replace("{f}", name); err.hidden = false;
+    box.insertAdjacentElement("afterend", err);
+    el.setAttribute("aria-invalid", "true"); el.setAttribute("aria-describedby", err.id);
+    el.addEventListener("input", () => { el.removeAttribute("aria-invalid"); el.removeAttribute("aria-describedby"); err.hidden = true; }, { once: true });
+    el.scrollIntoView({ block: "center", behavior: "smooth" }); el.focus({ preventScroll: true });
+    return false;
+  };
   const check = n => {
     const err = form.querySelector(`[data-err="${n}"]`); let msg = "";
+    if (err._home) err._home[0].insertBefore(err, err._home[1]); // back to its usual place before showing another message
     if (n === 1 && !files.length) msg = t("errPhoto");
     if (n === 2) clearColourErr();
     if (n === 2 && !checks("colour").length && !val("colors")) {
@@ -986,11 +1013,12 @@ function viewReport(kind) {
       cc.scrollIntoView({ block: "center", behavior: "smooth" });
       return false;
     }
-    if (n === 2 && !msg && ["pet_name", "colors", "breed", "markings"].some(k => hasPhone(val(k)))) msg = t("errPhoneText");
+    if (n === 2 && !msg) { const f = phoneIn(["pet_name", "breed", "colors", "markings"]); if (f) return showPhone(2, f); }
     if (n === 3 && !val("event_date")) msg = t("errRequired") + t("fDate");
-    if (n === 3 && !msg && hasPhone(val("district"))) msg = t("errPhoneText");
+    if (n === 3 && !msg) { const f = phoneIn(["district"]); if (f) return showPhone(3, f); }
     if (n === 4 && !document.getElementById("consent").checked) msg = t("errConsent");
     if (n === 4 && !msg && val("public_whatsapp") && !document.getElementById("waOk").checked) msg = t("waConsentNeed");
+    if (n === 4 && !msg) { const f = phoneIn(["description", "reward"]); if (f) return showPhone(4, f); }
     if (n === 4 && !msg && rowHasPhone(Object.fromEntries(["pet_name", "breed", "colors", "eye_color", "markings", "district", "description", "reward"].map(k => [k, val(k)])))) msg = t("errPhoneText"); // also catches a number split across fields
     err.textContent = msg; err.hidden = !msg;
     if (msg) err.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -1145,8 +1173,9 @@ async function viewCase(id) {
 
 /* ---------- "I saw this pet" sightings on lost posts (B005) ---------- */
 const fmtWhen = iso => { try { return new Intl.DateTimeFormat(lang === "ar" ? "ar-SA-u-nu-latn" : "en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)); } catch (e) { return String(iso).slice(0, 16).replace("T", " "); } };
-function sightingHtml(x, actions) {
-  return `<div class="msg sighting" data-sid="${esc(x.id)}"><div class="who">${icon("clock")} ${esc(t("sightSeen"))} <bdi>${esc(fmtWhen(x.seen_at))}</bdi></div>
+function sightingHtml(x, actions, warn) {
+  const pills = warn ? msgWarns([x.area, x.note].filter(Boolean).join(" ")) : "";
+  return `<div class="msg sighting" data-sid="${esc(x.id)}"><div class="who">${icon("clock")} ${esc(t("sightSeen"))} <bdi>${esc(fmtWhen(x.seen_at))}</bdi>${pills ? " " + pills : ""}</div>
     <p style="margin:.2em 0"><b>${icon("pin")} <bdi>${esc(x.area)}</bdi></b></p>
     ${x.note ? `<p dir="auto" style="margin:.2em 0;white-space:pre-wrap">${esc(x.note)}</p>` : ""}
     ${x.lat != null && x.lng != null ? `<p class="meta">${esc(t("sightMapPoint"))}: <bdi>${(+x.lat).toFixed(4)}, ${(+x.lng).toFixed(4)}</bdi></p>` : ""}
@@ -1218,10 +1247,18 @@ function wireSighting(c) {
 async function drawOwnerSightings(c) {
   const box = document.getElementById("sightList"); if (!box) return;
   const list = (await store.listSightings(c.id).catch(() => [])).filter(x => !x.hidden && x.reporter_id !== store.uid);
-  box.innerHTML = list.length ? list.map(x => sightingHtml(x, `<button class="btn sm" type="button" data-hidesight="${esc(x.id)}">${esc(t("sightHide"))}</button>`)).join("")
+  // v1.40 (B20261216093808): the same warning pills as the inbox, the safety line, and Report next to Hide (moderators see it).
+  box.innerHTML = list.length ? `<p class="notice" id="sightSafety">${icon("shield")} ${esc(t("msgSafety"))}</p>` + list.map(x => sightingHtml(x, `<button class="btn sm" type="button" data-hidesight="${esc(x.id)}">${esc(t("sightHide"))}</button>
+      <details class="msg-report"><summary>${esc(t("reportItem"))}</summary><div class="stack"><textarea data-srtext="${esc(x.id)}" maxlength="300" placeholder="${esc(t("reportItemPh"))}" aria-label="${esc(t("reportItemPh"))}"></textarea>
+      <button class="btn sm" type="button" data-sreport="${esc(x.id)}">${esc(t("reportItem"))}</button></div></details>`, true)).join("")
     : `<p class="muted" style="margin:0" id="sightNone">${esc(t("sightingsNone"))}</p>`;
   box.querySelectorAll("[data-hidesight]").forEach(b => b.onclick = async () => {
     try { await store.hideSighting(b.dataset.hidesight); toast(t("sightHidden")); drawOwnerSightings(c); } catch (e) { console.error(e); toast(t("errSave")); }
+  });
+  box.querySelectorAll("[data-sreport]").forEach(b => b.onclick = async () => {
+    const ta = box.querySelector(`[data-srtext="${CSS.escape(b.dataset.sreport)}"]`);
+    try { await store.reportItem("sighting", b.dataset.sreport, (ta && ta.value.trim()) || "unspecified"); if (ta) ta.value = ""; b.closest("details").open = false; toast(t("reported")); }
+    catch (e) { console.error(e); toast(errKind(e) === "limit" ? errMsg(e) : t("errSave")); }
   });
 }
 
@@ -1497,14 +1534,24 @@ async function healMyPosts(cases) {
 /* ---------- my posts ---------- */
 // Money-for-return scams: received messages that mention money get a warning pill (EN + AR words; Arabic letters normalised;
 // "S.A.R" and "S A R" read as "sar"). Fake "support" asking for a code gets a second pill (B20261202092318). Lists in step EN/AR.
-const MONEY_RE = /(\bsar\b|riyals?\b|\baed\b|dirhams?\b|\bpkr\b|\brs\.?\s?\d|rupees?\b|jazz ?cash|easy ?paisa|\bpay(ment|ing)?\b|\btransfer\b|stc ?pay|urpay|\biban\b|\bdeposit\b|\bfee\b|western union|moneygram|bank transfer|send money|\bsr\b|ر\.?س|﷼|\bcash\b|\bmoney\b|\baccount\b|petrol|gift ?cards?|itunes|google play card|bitcoin|\bbtc\b|usdt|crypto|ريال|درهم|روبيه|تحويل|ادفع|دفع|عربون|رسوم|مبلغ|ايبان|اس تي سي|حواله|ويسترن يونيون|فلوس|حسابي|كاش|بطاقه شحن|شحن سوا|بنزين|(عطني|اعطني|حط) [0-9]+)/i;
+const MONEY_RE = /(\bsar\b|riyals?\b|\baed\b|dirhams?\b|\bpkr\b|\brs\.?\s?\d|rupees?\b|jazz ?cash|easy ?paisa|\bpay(ment|ing)?\b|\btransfer\b|stc ?pay|urpay|\biban\b|\bdeposit\b|\bfee\b|western union|moneygram|bank transfer|send money|\bsr\b|(?<![ء-ي])ر\.? ?س(?![ء-ي])|﷼|\bcash\b|\bmoney\b|\baccount\b|petrol|gift ?cards?|itunes|google play card|bitcoin|\bbtc\b|usdt|crypto|ريال|درهم|روبيه|تحويل|ادفع|دفع|عربون|رسوم|مبلغ|ايبان|اس تي سي|حواله|ويسترن يونيون|فلوس|حسابي|كاش|بطاقه شحن|شحن سوا|بنزين|(عطني|اعطني|حط) [0-9]+|reward (first|before)|(المكافاه|مكافاه) (اول|قبل)|(send|your|the) (card|bank)|card number|bank details|pay ?pal|paise|bhej|(give me|i want) [0-9]{2,}|(ابي|ابغي|ابغى|حول لي|حولي) [0-9]+)/i;
 // Codes: one-time codes and "verify your account", or a message that claims to be the site. "The code on her collar tag" alone is not a warning.
-const CODE_RE = /(\botp\b|verification code|verify your account|(send|give|share|tell)( me| us)?( the| your)? code|code (we|i) (sent|texted)|support team|\badmin\b|\bsms\b|text message you (got|received)|numbers? (we|i) sent|digit (number|code)|absher|nafath|confirm your account|pet finder team|رمز التحقق|تحقق من حسابك|(ارسل|ارسلي|اعطني|عطني) (لي )?(الرمز|الكود|رمز|كود)|فريق الدعم|اداره الموقع|ابشر|نفاذ|الرقم اللي (وصلك|جاك)|الرساله اللي وصلتك)/i;
+const CODE_RE = /(\botp\b|verification code|verify your account|(send|give|share|tell)( me| us)?( the| your)? code|code (we|i) (sent|texted)|support team|\badmin\b|\bsms\b|text message you (got|received)|numbers? (we|i) sent|digit (number|code)|absher|nafath|confirm your account|pet finder team|رمز التحقق|تحقق من حسابك|(ارسل|ارسلي|اعطني|عطني) (لي )?(الرمز|الكود|رمز|كود)|فريق الدعم|اداره الموقع|(رمز|كود|حساب) (في )?ابشر|ابشر (رمز|كود)|نفاذ|الرقم اللي (وصلك|جاك)|الرساله اللي وصلتك|what is the code|o\.t\.p|pin code|(وش|ايش) (الكود|الرمز)|(الكود|الرمز) اللي|رمز الواتساب|(national |your )id (number|photo)|iqama|رقم الهويه|رقم الاقامه)/i;
 const normMsg = text => String(text || "").normalize("NFKC").replace(/[\u064B-\u065F\u0670]/g, "").replace(/[إأآ]/g, "ا").replace(/ة/g, "ه")
   .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6F0)) // v1.29: Arabic digits
   .replace(/\bs[\s.]*a[\s.]*r\b\.?/gi, "sar");
 function mentionsMoney(text) { return MONEY_RE.test(normMsg(text)); }
 function asksForCode(text) { return CODE_RE.test(normMsg(text)); }
+// v1.40 (B20261216093807): a link (maps links excepted) and "no live video" excuses get their own pills; one helper draws every
+// warning pill for a message, a chat line or a sighting note, so the inbox, Pet care / Adoption chats and sightings stay in step.
+const LINK_RE = /https?:\/\/(?!(www\.)?(google\.[a-z.]+\/maps|maps\.app\.goo\.gl|maps\.google|openstreetmap))|(?<!https?:\/\/)www\.(?!google\.[a-z.]+\/maps)|bit\.ly|الرابط|الباركود|scan (this|the) qr/i;
+const NOVIDEO_RE = /(camera|cam) (is )?(broken|not working)|(can'?t|cannot|won'?t|no) (do )?(a )?video|الكاميرا (خرب|ما)|(ما|لا) (اقدر|استطيع|ابي|ابغى) (اسوي )?(فيديو|مكالمه)/i;
+function msgWarns(text) {
+  const n = normMsg(text);
+  return [MONEY_RE.test(n) ? ["money-warn", "moneyWarn"] : null, CODE_RE.test(n) ? ["code-warn", "codeWarn"] : null, LINK_RE.test(n) ? ["link-warn", "linkWarn"] : null,
+    NOVIDEO_RE.test(n) ? ["video-warn", "videoWarn"] : null, redFlag(text) ? ["red-warn", "redWarn"] : null]
+    .filter(Boolean).map(([c, k]) => `<span class="pill lost ${c}">${esc(t(k))}</span>`).join(" ");
+}
 
 // One of my posts on My posts: the card plus the three things owners do most (share, poster, "We are reunited!").
 // "We are reunited!" opens the post, where the owner tools make the change (no new write path).
@@ -1534,9 +1581,7 @@ async function viewMine() {
     const otherParty = fromMe ? m.to_id : m.from_id;
     return `<div class="msg ${fromMe ? "mine" : ""}"><div class="who">${esc(fromMe ? t("you") : t("visitor") + " " + shortId(m.from_id))} · ${esc((m.created_at || "").slice(0, 16).replace("T", " "))}
       · ${esc(t("aboutCase"))} ${c ? `<a href="#case-${esc(c.id)}">${esc(titleOf(c))}</a>` : ""}</div>
-      ${!fromMe && mentionsMoney(m.body) ? `<span class="pill lost money-warn">${esc(t("moneyWarn"))}</span>` : ""}
-      ${!fromMe && asksForCode(m.body) ? `<span class="pill lost code-warn">${esc(t("codeWarn"))}</span>` : ""}
-      ${!fromMe && redFlag(m.body) ? `<span class="pill lost red-warn">${esc(t("redWarn"))}</span>` : ""}
+      ${!fromMe ? msgWarns(m.body) : ""}
       <p dir="auto" style="margin:.3em 0; white-space:pre-wrap">${esc(m.body)}</p>
       ${!fromMe ? `<details><summary>${esc(t("reply"))}</summary><div class="stack"><textarea data-reply="${esc(m.id)}" maxlength="1000" aria-label="${esc(t("reply"))}"></textarea>
       <button class="btn sm primary" type="button" data-send="${esc(m.id)}" data-case="${esc(m.case_id)}" data-to="${esc(otherParty)}">${esc(t("sendMsg"))}</button></div></details>

@@ -412,7 +412,9 @@ class SupabaseStore {
       this._rows(this.sb.from("item_reports").select("*").order("created_at", { ascending: false }).limit(200))]);
     const chatIds = reports.filter(r => r.item_kind === "chat").map(r => r.item_id);
     const chats = chatIds.length ? await this._rows(this.sb.from("pair_messages").select("id,body,from_id,created_at").in("id", chatIds)) : [];
-    return { care, offers, adopt, apps, reused, ratings, places, reports, chats };
+    const sightIds = reports.filter(r => r.item_kind === "sighting").map(r => r.item_id);
+    const sights = sightIds.length ? await this._rows(this.sb.from("sightings").select("id,case_id,reporter_id,area,note,created_at").in("id", sightIds)) : [];
+    return { care, offers, adopt, apps, reused, ratings, places, reports, chats, sights };
   }
   async modRelease(kind, id) {
     if (kind === "rating") return this._rows(this.sb.from("vet_ratings").update({ held_for: null }).eq("id", id));
@@ -989,6 +991,7 @@ class DemoStore {
     const since = new Date(Date.now() - 864e5).toISOString(), db = this._more();
     if (db.flags.filter(f => f.reporter_id === this.uid && f.created_at > since).length + db.itemReports.filter(f => f.reporter_id === this.uid && f.created_at > since).length >= LIMITS.flags) throw limitError("reports");
     if (kind === "chat" && !db.chat.some(m => m.id === id && m.to_id === this.uid)) throw new Error("not_allowed: you can report only messages you received");
+    if (kind === "sighting" && !(this.db.sightings || []).some(x => x.id === id && this.db.cases.some(c => c.id === x.case_id && c.owner_id === this.uid))) throw new Error("not_allowed: you can report only sightings on your own post");
     db.itemReports.push({ id: this._id("ir"), reporter_id: this.uid, item_kind: kind, item_id: String(id), reason: String(reason || "unspecified").slice(0, 300), created_at: this._now() });
     this._save();
   }
@@ -998,7 +1001,8 @@ class DemoStore {
     const reports = db.itemReports.slice().reverse(), ids = new Set(reports.filter(r => r.item_kind === "chat").map(r => r.item_id));
     return { care: held(db.care), offers: held(db.careOffers), adopt: held(db.adopt), apps: held(db.adoptApps), reused: db.adopt.filter(x => x.photo_reused && x.status !== "hidden"),
       ratings: db.vetRatings.filter(r => r.held_for), places: db.vetPlaces.filter(p => p.status === "pending"), reports,
-      chats: db.chat.filter(m => ids.has(m.id)).map(({ id, body, from_id, created_at }) => ({ id, body, from_id, created_at })) };
+      chats: db.chat.filter(m => ids.has(m.id)).map(({ id, body, from_id, created_at }) => ({ id, body, from_id, created_at })),
+      sights: (this.db.sightings || []).filter(x => reports.some(r => r.item_kind === "sighting" && r.item_id === x.id)).map(({ id, case_id, reporter_id, area, note, created_at }) => ({ id, case_id, reporter_id, area, note, created_at })) };
   }
   _modList(kind) { const db = this._more(); return { care: db.care, offer: db.careOffers, adopt: db.adopt, reused: db.adopt, app: db.adoptApps, rating: db.vetRatings }[kind] || []; }
   async modRelease(kind, id) {
