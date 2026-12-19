@@ -472,6 +472,10 @@ table.legal th { background: var(--surface-2); }
 .consent-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
 .consent-list li { display: flex; gap: 10px; align-items: flex-start; }
 .consent-list .ic { color: var(--brand); margin-top: 4px; }
+/* v1.40 (B20261217112035): consent lines wrap on phones, so My account never slides sideways (the version id keeps its own .nowrap). */
+.consent-list .meta > span { white-space: normal; overflow: visible; }
+/* v1.40 (B20261214112420): on phones My posts shows the owner's own posts one per row, full width, title and actions on one line. */
+@media (max-width: 560px) { #mineGrid { grid-template-columns: 1fr; gap: 16px; } #mineGrid .card .title { font-size: var(--fs-md); white-space: normal; } #mineGrid .card .band { font-size: var(--fs-sm); padding: 8px 12px; } }
 
 /* ---------- poster maker ---------- */
 .pm { display: flex; flex-direction: column; gap: 16px; padding-top: 8px; }
@@ -877,3 +881,6 @@ html[lang="ar"] .hero h1 { line-height: 1.2; letter-spacing: 0; }
 .pin-empty .pin-name { padding: 0; white-space: normal; font-size: 1.25rem; }
 .pin-empty span { font-size: var(--fs-sm); color: #3F5359; line-height: 1.5; text-wrap: pretty; }
 @media (max-width: 560px) { .pin-empty { max-width: 260px; } }
+
+/* v1.40 (B20261217112034): the field that holds a phone number is marked in the same red as the colour error. */
+input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--lost); box-shadow: 0 0 0 1px var(--lost); }

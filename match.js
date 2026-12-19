@@ -5,15 +5,15 @@ import { RIYADH_DISTRICTS } from "./i18n.js";
 const COLOR_WORDS = {
   cream: ["cream", "creamy", "beige", "ivory", "off-white", "creamish", "كريمي", "كريم", "بيج", "عاجي", "سكري"],
   white: ["white", "ابيض", "أبيض", "بيضاء", "بيضا", "بيضه", "tuxedo", "تكسيدو", "whitish", "safaid", "safed", "sufaid", "=سفيد"],
-  black: ["black", "charcoal", "tuxedo", "اسود", "أسود", "سوداء", "سودا", "فحمي", "تكسيدو", "blackish", "kala", "kaala", "kali", "=كالا", "=كالي"],
+  black: ["black", "charcoal", "tuxedo", "اسود", "أسود", "سوداء", "سودا", "كحلي", "فحمي", "تكسيدو", "blackish", "kala", "kaala", "kali", "=كالا", "=كالي"],
   grey: ["grey", "gray", "silver", "blue-grey", "blue", "smoke", "smoky", "smokey", "رمادي", "رماديه", "رمادية", "فضي", "رصاصي", "greyish", "grayish", "gery", "surmai", "=سرمئي", "=خاكستري"],
   brown: ["brown", "chocolate", "tan", "fawn", "caramel", "liver", "cinnamon", "sable", "بني", "بنية", "شوكولاتة", "كراميل", "قهوائي", "قهوه", "brownish", "brwon", "coffee", "bhoora", "bhura", "=بهورا", "=بهوري"],
-  orange: ["orange", "ginger", "red", "apricot", "blonde", "برتقالي", "اشقر", "أشقر", "شقراء", "شقرا", "احمر", "أحمر", "عسلي", "مشمشي", "reddish", "orangey", "ginjer", "narangi", "=نارنجي"],
+  orange: ["orange", "ginger", "red", "apricot", "blonde", "برتقالي", "اشقر", "أشقر", "شقراء", "شقرا", "احمر", "أحمر", "حمراء", "حمرا", "عسلي", "مشمشي", "reddish", "orangey", "ginjer", "narangi", "=نارنجي"],
   tabby: ["tabby", "striped", "stripes", "lynx", "mackerel", "brindle", "stripey", "stripy", "dhaari", "=دهاري", "مخطط", "خطوط", "تابي", "نمر"],
   spotted: ["spotted", "spots", "rosettes", "مرقط", "منقط", "بقع"],
   point: ["point", "colourpoint", "colorpoint", "seal", "himalayan", "siamese", "darker face", "dark face", "هملايا", "همالايا", "سيامي", "وجه وأرجل أغمق", "وجه غامق", "أغمق"],
   calico: ["calico", "tortie", "tortoiseshell", "three colours", "three colors", "ثلاثي", "ثلاث الوان", "ثلاثة ألوان", "سلحفائي"],
-  golden: ["golden", "gold", "goldish", "yellow", "ذهبي", "sunehra", "sunehri", "=سنهرا", "=سنهري"]
+  golden: ["golden", "gold", "goldish", "yellow", "ذهبي", "اصفر", "صفراء", "صفرا", "sunehra", "sunehri", "=سنهرا", "=سنهري"]
 };
 const EYE_WORDS = {
   blue: ["blue", "blueish", "neeli", "=نيلي", "ازرق", "أزرق", "زرقاء", "زرق"],
@@ -50,7 +50,8 @@ function hasWord(t, w) {
     const n = norm(w);
     if (n[0] === "=") { const re = new RegExp("(^|[^\\u0600-\\u06ff])" + n.slice(1) + "([^\\u0600-\\u06ff]|[،؛؟]|$)"); f = t2 => re.test(t2); }
     else if (/[a-z]/.test(n)) { const q = n.replace(/[.*+?^$()|[\]{}\\-]/g, "\\$&"); const re = new RegExp("(^|[^a-z])" + q + "([^a-z]|$)"); f = t2 => re.test(t2); }
-    else f = t2 => t2.includes(n);
+    else { // Arabic: the whole word with its usual prefixes (و ب ف ل ك + ال) and endings, so "ابني" is not "بني" and "العسكري" is not "سكري"
+      const re = new RegExp("(^|[^\\u0621-\\u064a])[وبفلك]{0,2}(ال|ل)?" + n + "(ي|يه|ه|ها|ات|ين|ون|ا|اء|تين|تان|ان)?([^\\u0621-\\u064a]|$)"); f = t2 => re.test(t2); }
     wordTests.set(w, f);
   }
   return f(t);
@@ -60,10 +61,37 @@ function tags(text, dict) {
   for (const [k, words] of Object.entries(dict)) if (words.some(w => hasWord(t, w))) out.add(k);
   return out;
 }
-// A colour word that belongs to a collar, harness, lead, tag or the nose is not the coat colour ("red collar", "طوق احمر", "black nose").
-const ACCESSORY_EN = /(^|[^a-z\u0600-\u06ff])[a-z\u0600-\u06ff-]+\s+(collars?|harness|leash|lead|nose|tags?)(?=[^a-z]|$)/g;
-const ACCESSORY_AR = /(طوق|رسن|حزام|انف)\s+[^\s،,.;؛]+/g;
-const coatText = text => norm(text).replace(ACCESSORY_EN, "$1$2").replace(ACCESSORY_AR, "$1");
+// Coat colours only. Colour words that describe the eyes, the nose, something the pet wears ("red collar", "collar is red",
+// "طوقه أحمر", "عيون عسلية") or the pet's name ("named Ginger", "اسمه كريم") are dropped before the coat is read.
+const WORN = /^(collars?|harness|leash|lead|tags?|bells?|bow|bows|ribbon|bandana|bandanna|scarf|belt|shirt|sweater|jacket|patta|nose)$/;
+const EYES_EN = /^(eyes?|eyed|aankh\w*|ankh\w*|انكه\S*)$/;
+const PART_AR = /^[وبفل]{0,2}(ال|ل)?(طوق|رسن|حزام|انف|ربطه|قلاده|جرس|وشاح|شريطه|عيون|عين|عينين|عيني)(ه|ها|تها|ته)?$/;
+const FILL_AR = /^(لون|لونه|لونها|لونهم|جلد|من|صغير|صغيره|كبيره)$/;
+const NAME_CUE = /^(named|called|اسمه|اسمها|واسمه|واسمها|اسم)$/;
+const JOIN = /^(and|&|\/|aur|or)$/;
+const isColour = w => tags(w, COLOR_WORDS).size > 0 || tags(w, EYE_WORDS).size > 0;
+function coatText(text) {
+  const w = norm(text).match(/[a-z\u0600-\u060b\u060d-\u061a\u0620-\u06ff]+(?:-[a-z]+)*|[&\/,،.;؛\n]/g) || [], drop = new Set();
+  w.forEach((x, i) => {
+    const worn = WORN.test(x), eyes = EYES_EN.test(x);
+    if (worn || eyes) {
+      let j = i - 1;
+      while (j >= 0 && /^(leather|little|small|metal)$/.test(w.at(j))) j--;
+      while (j >= 0 && isColour(w.at(j))) {
+        drop.add(j);
+        if (j < 2 || !(w.at(j - 1) === "/" || (worn && JOIN.test(w.at(j - 1))))) break;
+        j -= 2;
+      }
+      if (/^(is|are|colour|color|in)$/.test(w.at(i + 1) || "") && w[i + 2] && isColour(w[i + 2])) drop.add(i + 2);
+    } else if (PART_AR.test(x)) {
+      let j = i + 1;
+      while (j < w.length && FILL_AR.test(w.at(j))) j++;
+      if (j < w.length && isColour(w.at(j))) drop.add(j);
+    } else if (NAME_CUE.test(x)) drop.add(i + 1);
+    else if (x === "name" && /^(is|was)$/.test(w.at(i + 1) || "")) drop.add(i + 2);
+  });
+  return w.filter((_, i) => !drop.has(i)).join(" ");
+}
 function coatTags(text) { return tags(coatText(text), COLOR_WORDS); }
 // Two or more different eye colours in one text ("one blue one green", "عين زرقاء وعين صفراء") means odd eyes.
 function eyeSet(text) {
