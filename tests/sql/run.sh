@@ -26,5 +26,10 @@ for pass in 1 2; do for m in $(ls "$MD"/*.sql | sort); do
   su postgres -c "$P -f /tmp/lpf_replay.sql" >/dev/null 2>/tmp/lpf_err || { echo "REPLAY FAILED $(basename "$m")"; cat /tmp/lpf_err; exit 1; }
 done; done
 echo "all migrations replayed x2 in filename order: no error"
-grep -v '^[[:space:]]*--' "$MIG" | grep -qi '\bdrop\b' && echo "CHECK FAIL migration contains DROP" || echo "CHECK PASS migration has no DROP"
+# v1.40: "drop constraint if exists X" is allowed ONLY when the same migration adds constraint X again (a check is replaced,
+# no data is removed); any other DROP fails, and a dropped constraint that is not re-added fails.
+NODROP=$(grep -v '^[[:space:]]*--' "$MIG" | grep -vi 'drop constraint if exists [a-z_]*;')
+BADC=""; for c in $(grep -v '^[[:space:]]*--' "$MIG" | grep -oi 'drop constraint if exists [a-z_]*' | awk '{print $5}'); do
+  grep -qi "add constraint $c\b" "$MIG" || BADC="$BADC $c"; done
+{ echo "$NODROP" | grep -qi '\bdrop\b' || [ -n "$BADC" ]; } && echo "CHECK FAIL migration contains DROP$BADC" || echo "CHECK PASS migration has no DROP (a replaced check constraint is re-added)"
 su postgres -c "psql -X -d lpftest -f /tmp/checks.sql" 2>&1 | grep -o 'CHECK .*'

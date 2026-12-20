@@ -34,7 +34,10 @@ export function phoneText(text) {
   let s = String(text).normalize("NFKC").toLowerCase()
     .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6F0))
     .replace(/[\p{Cf}\p{M}]/gu, "").replace(/[‐-―−]/g, "-")
-    .replace(/[إأآ]/g, "ا").replace(/ة/g, "ه");
+    .replace(/[إأآ]/g, "ا").replace(/ة/g, "ه")
+    .replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x966)) // v1.40: Devanagari digits
+    .replace(/(^|[^a-z])(double|triple)[\s-]+([a-z]+|\d)(?=[^a-z]|$)/g, (m, a, k, w) => a + (k === "double" ? `${w} ${w}` : `${w} ${w} ${w}`))
+    .replace(new RegExp(`(^|[^a-z؀-ۿ])و(?=(?:${NUM_WORDS.slice(10).map(x => x[0]).join("|")})(?=[^a-z؀-ۿ]|$))`, "g"), "$1 ");
   for (const [w, d] of NUM_WORDS) s = s.replace(new RegExp(`(^|[^a-z؀-ۿ])(?:${w})(?=[^a-z؀-ۿ]|$)`, "g"), `$1${d}`);
   for (let prev = ""; prev !== s;) { prev = s; s = s.replace(/(\d)o|o(?=\d)/g, (m, a) => (a || "") + "0").replace(/(\d)[il]|[il](?=\d)/g, (m, a) => (a || "") + "1"); }
   s = s.replace(new RegExp(PHONE_DATETIME, "g"), " date ");
@@ -42,8 +45,14 @@ export function phoneText(text) {
 }
 export function hasPhone(text) {
   if (!text) return false;
-  return /(^|\D)((\+|00)?(966|971)|0)?5\d{8}(\D|$)|(^|\D)((\+|00)?92|0)?3[0-4]\d{8}(\D|$)|(\+|(^|\D)00)\d{9,14}(\D|$)|(^|\D)0[1-9]\d{7,9}(\D|$)/.test(phoneText(text));
+  return /(^|\D)((\+|00)?(966|971)|0)?5\d{8}(\D|$)|(^|\D)((\+|00)?92|0)?3[0-4]\d{8}(\D|$)|(\+|(^|\D)00)\d{9,14}(\D|$)|(^|\D)0[1-9]\d{7,9}(\D|$)/.test(phoneText(text))
+    || new RegExp(PHONE_SPREAD).test(phoneText(text).replace(new RegExp(PHONE_MONTH_DATE, "g"), " date "));
 }
+// v1.40 (B20261216093805): a mobile number with words or letters between its parts ("055 then 123 then 4567", "055x123x4567",
+// "٠٥٥ ثم ١٢٣ ثم ٤٥٦٧"): only numbers that start like a mobile (05, 966 5, 971 5, 03, 92 3), at most 16 other characters between digits.
+// Dates written with a month name ("05 Dec 2026", "Dec 5, 2026", "٥ ديسمبر ٢٠٢٦") are set aside first for this check.
+export const PHONE_MONTH_DATE = "(?<!\\d)(\\d{1,2})(st|nd|rd|th)? ?(of )?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)[a-z]*(,? ?\\d{4})?|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \\d{1,2}(st|nd|rd|th)?(,? ?\\d{4})?";
+export const PHONE_SPREAD = "(^|\\D)((00)?(966|971)|0)5(\\D{0,16}\\d){8}(\\D|$)|(^|\\D)((00)?92|0)3[0-4](\\D{0,16}\\d){8}(\\D|$)";
 
 // v1.30 (B20261203101238, owner decision 2026-12-09): a post's map pin is public, so it is kept to 3 decimals (about 100 m),
 // never to the metre: "Use my location" at home must not publish the home. The database rounds the same way (schema.sql
@@ -101,21 +110,43 @@ export const SCREEN_RANSOM = "[0-9]+ ?(sar|sr|riyals?|aed|dirhams?|pkr|rs|rupees
 export const SCREEN_DEOB_RULES = [["sale", W("for ?sale|selling|sell|cheap")], ["insult", W("stupid|idiot|moron|fuck|fucking|shit|bitch|bastard|asshole")]];
 export const SCREEN_DEOB_STEPS = [["(?<=[a-z])0|0(?=[a-z])", "o"], ["(?<=[a-z])1|1(?=[a-z])", "i"], ["(?<=[a-z])3|3(?=[a-z])", "e"], ["(?<=[a-z])4|4(?=[a-z])", "a"],
   ["(?<=[a-z])@|@(?=[a-z])", "a"], ["(?<=[a-z])[-_.*](?=[a-z])", ""], ["(?<![a-z])([a-z])[-_.* ]+(?=[a-z](?![a-z]))", "$1"]];
+// v1.40 (B20261216093806): more held cases. A reward word no longer switches the money rule off when the text also DEMANDS
+// money before the pet comes back ("Reward me 500 SAR and I return your cat", "ابي مكافأة ٥٠٠ ريال قبل ما ارجعه"); threats to pay,
+// pets "available", web links, police / customer-service claims and more insults. The Reward field is screened too, for
+// everything except payment ("1000 SAR" stays fine). Same patterns in supabase/schema.sql (public.screen_core, section 30).
+export const SCREEN_MON = "[0-9]+ ?(sar|sr|riyals?|aed|dirhams?|pkr|rs|rupees?|ريال|درهم|روبيه)|transfer|pay ";
+export const SCREEN_DEMAND = "(^|[^a-z0-9_])(return your|i (will |can )?(return|give|bring)|first|before i|or (no|never) (cat|dog|pet)|transfer reward)([^a-z0-9_]|$)|(^|[^ء-ي])(ارجعه|ارجعها|ارجع لك|ارجعلك|قبل ما|اول)([^ء-ي]|$)";
+export const SCREEN_MORE_RULES = [
+  ["payment", W("pay me|pay (the|a) fine|pay first|money first|cash first|give me (the )?money|no money,? no|or the (cat|dog|pet) dies") + "|(خمسميه|الف|الفين|ميه|ميتين) ريال (و|عشان|قبل)"],
+  ["sale", W("(kittens?|puppies|puppy|cats|dogs) (are )?(now )?available|available (kittens|puppies)|wts|4 sale|for sa1e|bechna|bikau")
+    + "|(قطط|كلاب|جراء|هرره|شيرازي)[^|]{0,15}متوفر|متوفر[ه]?[^|]{0,10}(قطط|كلاب|جراء)|على السوم|علي السوم|اقل سوم|(^|[^ء-ي])ل[ .]*ل[ .]*ب[ .]*ي[ي .]*ع([^ء-ي]|$)"],
+  ["contact", "https?://|www\\.|" + W("bit\\.ly|fb\\.com|facebook\\.com|discord|botim|imo") + "|[a-z0-9._]+ ?(\\(at\\)| at ) ?(gmail|hotmail|outlook|yahoo)"],
+  ["insult", W("harami|haramzada|fuk|kill yourself|(kill|hurt) (your|the) (cat|dog|pet)") + "|(^|[^ء-ي])كس ام|شرموط|قحبه|منيوك|قليل ادب|(^|[^ء-ي])(بذبح|بذبحه|بذبحها|ساقتل|ساقتله)([^ء-ي]|$)"],
+  ["impersonation", W("we are the police|this is (the )?police|customer (service|support)|this is support|owner of this (site|website)") + "|خدمه العملاء|نحن الشرطه|معك الشرطه"]
+];
 export const SCREEN_FIELDS = ["pet_name", "breed", "colors", "eye_color", "markings", "description", "district"];
-export function screenText(text) {
+export const screenText = text => screenCore(text, true);
+// The Reward field: everything but payment (an amount there is the reward itself).
+export const screenReward = text => screenCore(text, false);
+export function screenCore(text, pay) {
   if (!text) return null;
   const s = String(text).normalize("NFKC").toLowerCase()
     .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6F0))
     .replace(/\p{Cf}/gu, "").replace(/[\u064B-\u065F\u0670\u0640]/g, "")
     .replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
     .replace(/not for sale|ليس للبيع|مو للبيع|غير للبيع/g, " ");
-  for (const [reason, re] of SCREEN_RULES) if (new RegExp(re).test(s)) return reason;
-  if (!new RegExp(SCREEN_REWARD).test(s) && new RegExp(SCREEN_RANSOM).test(s)) return "payment";
+  for (const [reason, re] of SCREEN_RULES) if ((pay || reason !== "payment") && new RegExp(re).test(s)) return reason;
+  for (const [reason, re] of SCREEN_MORE_RULES) if ((pay || reason !== "payment") && new RegExp(re).test(s)) return reason;
+  if (pay) {
+    const t = s.replace(/no reward( needed)?|بدون مكافا[هة]?/g, " ");
+    if (new RegExp(SCREEN_MON).test(t) && new RegExp(SCREEN_DEMAND).test(t)) return "payment";
+    if (!new RegExp(SCREEN_REWARD).test(t) && new RegExp(SCREEN_RANSOM).test(t)) return "payment";
+  }
   let d = s; for (const [re, to] of SCREEN_DEOB_STEPS) d = d.replace(new RegExp(re, "g"), to);
   for (const [reason, re] of SCREEN_DEOB_RULES) if (new RegExp(re).test(d)) return reason;
   return null;
 }
-export const screenRow = row => screenText(SCREEN_FIELDS.map(k => row[k] || "").join(" | "));
+export const screenRow = row => screenText(SCREEN_FIELDS.map(k => row[k] || "").join(" | ")) || screenReward(row.reward);
 
 // v1.18 (Pet care, Adoption, Vets & health): everything on these pages is free. Text that mentions money, payment, a deposit,
 // shipping, delivery, a courier, a "rehoming fee" or insurance, or names a wild / exotic animal, is HELD for a moderator

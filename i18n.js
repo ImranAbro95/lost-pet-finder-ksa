@@ -57,7 +57,7 @@ export const STRINGS = {
     reply: "Reply", you: "You", visitor: "Visitor", aboutCase: "About",
     msgSafety: "Never pay anyone before you see your pet on a live video. Meet in a public place.",
     reportMsg: "Report this message", reportMsgPh: "What is wrong with this message?", moneyWarn: "Mentions money: never pay before you see your pet on a live video",
-    codeWarn: "Asks for a code: we never ask for codes",
+    codeWarn: "Asks for a code, card or ID: never share them", linkWarn: "Contains a link: never enter codes, card or ID details there", videoWarn: "Avoids a live video: do not pay and do not travel until you see your pet live",
     heldPill: "Waiting for review", heldToast: "Saved, but not public yet: a moderator checks this post first. See the note on your post.",
     heldNote: "Only you can see this post for now. A moderator will check it first, usually within 48 hours, because it seems to include: {r}. Selling animals, asking for money, insults and pretending to be the site team are not allowed, and contact details belong in the WhatsApp field or private messages.",
     heldReason_sale: "selling an animal", heldReason_payment: "asking for a payment", heldReason_insult: "insulting words", heldReason_impersonation: "a claim to be the site team", heldReason_contact: "social media accounts or an email address",
@@ -83,7 +83,7 @@ export const STRINGS = {
     posterAskLost: "Have you seen this pet? Please call", posterAskFound: "Is this your pet? Please call",
     posterScan: "Scan for more photos", posterScanWa: "Scan to message on WhatsApp",
     errLimit: "You have reached today's limit for this (5 posts, 20 photos, 40 messages with at most 10 to the same person, 10 reports or 10 sightings a day; deleted posts still count). It keeps the site free of spam. Please try again tomorrow.",
-    errDuplicate: "You sent this same message a few minutes ago. Please wait for a reply before writing again.", errPhoneText: "Please remove the phone number from this text. To show a number, use the separate WhatsApp field: it appears only if you tick the box. This protects you from scammers.",
+    errDuplicate: "You sent this same message a few minutes ago. Please wait for a reply before writing again.", errPhoneIn: "Remove the phone number from “{f}”. To show a number, use the WhatsApp field and tick its box. This protects you from scammers.", errPhoneText: "Please remove the phone number from this text. To show a number, use the separate WhatsApp field: it appears only if you tick the box. This protects you from scammers.",
     installTitle: "Add to your home screen", installSub: "Open it like an app, even with a weak connection.", installBtn: "Install", installLater: "Not now", installIOS: "In Safari tap Share, then \"Add to Home Screen\".",
     shareOn: "Share on", shareNative: "More apps",
     makePoster: "Make a poster", pmHomeSub: "print or share in a minute, no sign-in", pmTitle: "Poster maker", pmSub: "Fill in your pet's details and get a poster to print or share. Free, no sign-in needed. Your photos stay on your phone.",
@@ -221,7 +221,7 @@ export const STRINGS = {
     reply: "رد", you: "أنت", visitor: "زائر", aboutCase: "بخصوص",
     msgSafety: "لا تدفع لأي أحد قبل أن ترى حيوانك في مكالمة فيديو مباشرة، وقابل الطرف الآخر في مكان عام.",
     reportMsg: "الإبلاغ عن الرسالة", reportMsgPh: "ما المشكلة في هذه الرسالة؟", moneyWarn: "يذكر المال: لا تدفع قبل أن ترى حيوانك في مكالمة فيديو مباشرة",
-    codeWarn: "يطلب رمزاً: نحن لا نطلب أي رمز أبداً",
+    codeWarn: "يطلب رمزاً أو بيانات بطاقة أو هوية: لا تشاركها أبداً", linkWarn: "يحتوي على رابط: لا تُدخل فيه أي رمز أو بيانات بطاقة أو هوية", videoWarn: "يتجنب الفيديو المباشر: لا تدفع ولا تذهب قبل أن ترى حيوانك مباشرة",
     heldPill: "بانتظار المراجعة", heldToast: "تم الحفظ، لكن المنشور ليس عاماً بعد: سيراجعه المشرف أولاً. اقرأ الملاحظة في منشورك.",
     heldNote: "لا يرى هذا المنشور الآن أحد غيرك. سيراجعه المشرف أولاً، عادةً خلال 48 ساعة، لأنه يبدو أنه يتضمن: {r}. يُمنع بيع الحيوانات وطلب المال والإساءة وانتحال صفة فريق الموقع، ومكان بيانات التواصل هو خانة واتساب أو الرسائل الخاصة.",
     heldReason_sale: "بيع حيوان", heldReason_payment: "طلب دفع مبلغ", heldReason_insult: "كلمات مسيئة", heldReason_impersonation: "ادعاء أنه من فريق الموقع", heldReason_contact: "حسابات تواصل اجتماعي أو بريد إلكتروني",
@@ -247,7 +247,7 @@ export const STRINGS = {
     posterAskLost: "هل رأيته؟ يرجى الاتصال", posterAskFound: "هل هذا حيوانك؟ يرجى الاتصال",
     posterScan: "امسح لمزيد من الصور", posterScanWa: "امسح للمراسلة عبر واتساب",
     errLimit: "وصلت إلى الحد اليومي لهذا الإجراء (5 منشورات، أو 20 صورة، أو 40 رسالة منها 10 كحد أقصى للشخص نفسه، أو 10 بلاغات، أو 10 مشاهدات يومياً؛ والمنشورات المحذوفة تُحسب أيضاً). هذا يحمي الموقع من الرسائل المزعجة. حاول مرة أخرى غداً.",
-    errDuplicate: "أرسلت هذه الرسالة نفسها قبل دقائق. انتظر الرد قبل أن تكتب مرة أخرى.", errPhoneText: "يرجى حذف رقم الهاتف من هذا النص. لإظهار رقمك استخدم خانة واتساب المخصصة، ولن يظهر إلا إذا وضعت علامة الموافقة. هذا يحميك من المحتالين.",
+    errDuplicate: "أرسلت هذه الرسالة نفسها قبل دقائق. انتظر الرد قبل أن تكتب مرة أخرى.", errPhoneIn: "احذف رقم الهاتف من خانة «{f}». لإظهار رقمك استخدم خانة واتساب وضع علامة الموافقة. هذا يحميك من المحتالين.", errPhoneText: "يرجى حذف رقم الهاتف من هذا النص. لإظهار رقمك استخدم خانة واتساب المخصصة، ولن يظهر إلا إذا وضعت علامة الموافقة. هذا يحميك من المحتالين.",
     installTitle: "أضفه إلى الشاشة الرئيسية", installSub: "افتحه كتطبيق حتى مع اتصال ضعيف.", installBtn: "تثبيت", installLater: "ليس الآن", installIOS: "في Safari اضغط مشاركة ثم \"إضافة إلى الشاشة الرئيسية\".",
     shareOn: "شارك على", shareNative: "تطبيقات أخرى",
     makePoster: "اصنع إعلاناً", pmHomeSub: "للطباعة أو المشاركة خلال دقيقة، بدون تسجيل", pmTitle: "صانع الإعلانات", pmSub: "أدخل تفاصيل حيوانك واحصل على إعلان للطباعة أو المشاركة. مجاني ولا يحتاج تسجيل دخول. صورك تبقى على جهازك.",
@@ -526,7 +526,7 @@ Object.assign(STRINGS.en, {
   modRatingsTitle: "Ratings held for review", modPlacesTitle: "Suggested places", modPlacesHelp: "Check the place exists (open the map) before approving.",
   modPlaceApprove: "Approve place", modPlaceReject: "Reject", modReportsTitle: "Reports about care, adoption, chats and ratings",
   modPhotoOk: "Photo is fine", modRemove: "Remove rating",
-  rk_care: "Care request", rk_offer: "Care offer", rk_adoption: "Adoption listing", rk_application: "Adoption application", rk_chat: "Chat message", rk_rating: "Rating", rk_vet_place: "Place"
+  rk_care: "Care request", rk_offer: "Care offer", rk_adoption: "Adoption listing", rk_application: "Adoption application", rk_chat: "Chat message", rk_rating: "Rating", rk_vet_place: "Place", rk_sighting: "Sighting (I saw this pet)"
 });
 Object.assign(STRINGS.ar, {
   navMore: "الخدمات", moreTitle: "الخدمات", homeMoreTitle: "الرعاية والتبني والأطباء", homeMoreSub: "مجاناً لكل أصحاب الحيوانات: مساعدة من الجيران، وبيت جديد لحيوان، وعيادات قريبة منك.",
@@ -635,7 +635,7 @@ Object.assign(STRINGS.ar, {
   modRatingsTitle: "تقييمات بانتظار المراجعة", modPlacesTitle: "أماكن مقترحة", modPlacesHelp: "تحقق من وجود المكان (افتح الخريطة) قبل الاعتماد.",
   modPlaceApprove: "اعتمد المكان", modPlaceReject: "ارفض", modReportsTitle: "بلاغات عن الرعاية والتبني والمحادثات والتقييمات",
   modPhotoOk: "الصورة سليمة", modRemove: "احذف التقييم",
-  rk_care: "طلب رعاية", rk_offer: "عرض رعاية", rk_adoption: "إعلان تبنٍّ", rk_application: "طلب تبنٍّ", rk_chat: "رسالة محادثة", rk_rating: "تقييم", rk_vet_place: "مكان"
+  rk_care: "طلب رعاية", rk_offer: "عرض رعاية", rk_adoption: "إعلان تبنٍّ", rk_application: "طلب تبنٍّ", rk_chat: "رسالة محادثة", rk_rating: "تقييم", rk_vet_place: "مكان", rk_sighting: "مشاهدة (رأيت هذا الحيوان)"
 });
 
 // v1.22: administrator dashboard (#dashboard). Same keys in both languages.
