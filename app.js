@@ -18,6 +18,7 @@ const needMore = once(() => Promise.all([import("./more.js"), needHelp()]).then(
   m.initMore({ store: () => store, lang: () => lang, app, cfg, toast, requireAccount, needLogin, errMsg, route, mentionsMoney, asksForCode, msgWarns, get help() { return help; } });
   ({ routeMore, drawMoreAdmin } = m);
 }));
+const needPets = once(() => import("./pets.js")); // v1.42 pet profiles, kept only in this browser
 const needBoost = once(() => import("./boost.js")); // v1.39 price test, only when cfg.boostTest is true
 const needAdmin = once(() => import("./admin.js").then(m => {
   m.initAdmin({ get store() { return store; }, app, t, esc, icon, toast, requireAccount, route });
@@ -459,6 +460,7 @@ async function route() {
     else if (h.startsWith("case-")) await viewCase(h.slice(5));
     else if (h.startsWith("edit-")) await viewEdit(h.slice(5));
     else if (h === "mine") { if (await requireAccount("#mine")) await viewMine(); }
+    else if (h === "pets" || h.startsWith("pets-")) { const m = await needPets(); m.viewPets({ t, app, icon, toast, speciesWord, writeDraft }, h.startsWith("pets-") ? h.slice(5) : null); }
     else if (h === "signin") viewSignin();
     else if (h === "consent") await viewConsent();
     else if (h === "account") await viewAccount();
@@ -563,6 +565,7 @@ const readDraft = key => {
   return {};
 };
 const writeDraft = (key, o) => { try { localStorage.setItem(key, JSON.stringify({ ...o, _at: Date.now() })); } catch (e) { /* optional */ } };
+const hasPets = () => { try { return (localStorage.getItem("lpf-pets-v1") || "[]").length > 2; } catch (e) { return false; } };
 const waLink = phone => { const dg = String(phone || "").replace(/[^\d]/g, "").replace(/^00/, "").replace(/^0/, countryById(getCountry()).dial); return dg.length >= 9 ? "https://wa.me/" + dg : ""; };
 
 async function viewPosterMaker(caseId) {
@@ -815,7 +818,8 @@ function viewReport(kind) {
 
   app.innerHTML = `<div class="form-wrap">
   <div class="form-intro ${kind}">${icon(lost ? "search" : "heart")}<div><h1>${esc(t(lost ? "reportLostTitle" : "reportFoundTitle"))}</h1><p>${esc(t(lost ? "reportLostSub" : "reportFoundSub"))}</p></div></div>
-  ${restored ? `<p class="notice">${esc(t("draftRestored"))}</p>` : ""}
+  ${restored ? `<p class="notice" id="draftNote">${esc(t(lost && draft.fromPet ? "petsFromProfile" : "draftRestored"))}</p>` : ""}
+  ${lost && !draft.fromPet && hasPets() ? `<a class="btn sm" id="usePet" href="#pets">${icon("paw")}${esc(t("petsUseSaved"))}</a>` : ""}
   <ol class="progress" aria-label="${esc(t("stepOf").replace("{n}", "1").replace("{total}", "4"))}">
     ${["stepPhotos", "stepLooks", "stepWhere", "stepPublish"].map((k, i) => `<li data-p="${i + 1}"><span>${i + 1}</span>${esc(t(k))}</li>`).join("")}
   </ol>
@@ -920,6 +924,8 @@ function viewReport(kind) {
       w.append(img, x); prev.append(w);
     });
   };
+  // v1.42: "My pet is lost" on a saved pet profile brings its photos along (kept only in this browser until now).
+  if (lost && draft.fromPet) needPets().then(m => { const r = m.takePetForReport(); if (r && r.files.length && !files.length) { files = r.files.slice(0, 4); drawPrev(); } }).catch(() => null);
   document.getElementById("photos").addEventListener("change", ev => {
     const add = Array.from(ev.target.files || []).filter(f => f.type.startsWith("image/"));
     files = files.concat(add).slice(0, 4); ev.target.value = ""; drawPrev();
@@ -1589,6 +1595,7 @@ async function viewMine() {
   const news = await computeNews();
   app.innerHTML = `
   <h1>${esc(t("mineTitle"))}</h1>
+  <a class="more-card" id="minePets" href="#pets">${icon("paw")}<div><b>${esc(t("petsTitle"))}</b><span>${esc(t("petsCardSub"))}</span></div>${icon("arrow", "ic flip")}</a>
   <p class="ai-status busy" id="healChip" hidden>${spinner()}${esc(t("aiHealing"))}</p>
   ${news.msgs || news.posts || news.sightings ? `<button type="button" class="match-banner" id="newsBanner">${icon("sparkle")}<span>${esc(t("newsLine").replace("{m}", news.msgs).replace("{p}", news.posts))}${news.sightings ? " " + esc(t("newsSightings").replace("{s}", news.sightings)) : ""}</span></button>` : ""}
   <div class="grid" id="mineGrid" style="margin-top:14px">${cases.map(c => mineItem(c, (news.sightsByCase || {})[c.id] || 0)).join("") ||

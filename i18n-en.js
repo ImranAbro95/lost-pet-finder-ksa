@@ -317,4 +317,16 @@ Object.assign(EN, {
   aiSiteLine: "AI on this site: AI agents match posts, screen for scams and draft posters. A person is accountable for the service.",
   aiChecked: "AI checked {n} posts · {m} possible matches", aiChecked_one: "AI checked 1 post · {m} possible matches", aiHowLink: "How the AI works", aiHowQ: "How is AI used on this site?",
 });
+// v1.42 (B20261219001504, owner decision 27-28 Dec): pet profiles saved before a loss, kept only in this browser.
+Object.assign(EN, {
+  petsTitle: "My pets", petsCardSub: "Save photos and details now; one tap posts if they go missing",
+  petsIntro: "Save your pet's photos and details while they are safe at home. If they ever go missing, one tap fills in the lost post for you.",
+  petsPrivacy: "Saved only in this browser on this device. Nothing is sent to us until you choose to post. Clearing your browser deletes it.",
+  petsEmpty: "No saved pets yet.", petsAdd: "Add a pet", petsEditTitle: "Edit pet profile", petsEdit: "Edit", petsDelete: "Delete",
+  petsDeleteConfirm: "Tap again to delete", petsDeleted: "Pet profile deleted", petsSave: "Save pet profile", petsSaved: "Pet profile saved in this browser",
+  petsCancel: "Cancel", petsLostNow: "My pet is lost: post now", petsPhotosHelp: "Up to {n} clear photos: face, side and any special marks.",
+  petsNeedPhoto: "Add at least one photo of your pet.", petsFull: "This browser has no room left. Remove a photo or another pet and try again.",
+  petsPhotoCount: "{n} photos", petsPhotoCount_one: "1 photo", petsMax: "You can save up to {n} pets in this browser.", petsUseSaved: "Use a saved pet profile",
+  petsFromProfile: "Filled in from your pet profile. Check the details, then add where and when you last saw them.",
+});
 export default EN;

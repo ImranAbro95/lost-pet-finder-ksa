@@ -896,3 +896,10 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .hero h1#heroTitle { font-size: clamp(1.75rem, 3.6vw, 2.9rem); line-height: 1.12; max-width: 24ch; }
 html[lang="ar"] .hero h1#heroTitle { line-height: 1.3; }
 @media (max-width: 560px) { .hero h1#heroTitle { font-size: 1.6rem; } }
+/* v1.42 pet profiles: one card per row up to tablet width, so "My pet is lost: post now" stays on one or two lines */
+.pets #petsGrid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.pet-card .body { display: grid; gap: 10px; padding: 14px; }
+.pet-card .pet-name { font-size: var(--fs-lg); margin: 0; }
+.pet-card .meta { margin: 0; }
+.pet-card .btn.block { width: 100%; justify-content: center; }
+.pets #petsAdd { margin-top: 16px; }

@@ -1,8 +1,8 @@
 // Service worker: lets people install the site like an app and open it with a weak connection.
 // Network first (so updates appear straight away), saved copy only when offline. Only this site's own files are saved;
 // the database, photos and sign-in always go to the network.
-const CACHE = "lpf-v6";
-const SHELL = ["/", "/index.html", "/styles.css", "/config.js", "/app.js", "/i18n.js", "/i18n-en.js", "/i18n-ar.js", "/data.js", "/demo-store.js", "/guard.js", "/geo.js", "/match.js", "/ai.js",
+const CACHE = "lpf-v7";
+const SHELL = ["/", "/index.html", "/styles.css", "/config.js", "/app.js", "/i18n.js", "/i18n-en.js", "/i18n-ar.js", "/data.js", "/demo-store.js", "/pets.js", "/guard.js", "/geo.js", "/match.js", "/ai.js",
   "/poster.js", "/icons.js", "/legal.js", "/boost.js", "/more.js", "/help.js", "/admin.js", "/vets.json", "/icon.svg", "/manifest.webmanifest", "/icons/icon-192.png"];
 
 self.addEventListener("install", e => {

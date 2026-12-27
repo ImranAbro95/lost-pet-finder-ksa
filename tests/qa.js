@@ -1408,7 +1408,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const names=js.map(x=>x.f);
   const first=await q.evaluate(()=>performance.getEntriesByType('resource').filter(r=>new URL(r.name).origin===location.origin && /\.js$/.test(new URL(r.name).pathname) && r.startTime<=window.__heroAt).map(r=>({f:new URL(r.name).pathname.slice(1),n:r.decodedBodySize})));
   const firstKB=Math.round(first.reduce((s,x)=>s+x.n,0)/1024);
-  const LAZY=['boost.js','more.js','help.js','admin.js','legal.js','poster.js','ai.js','match.js'];
+  const LAZY=['boost.js','more.js','help.js','admin.js','legal.js','poster.js','ai.js','match.js','pets.js'];
   R('v1.37 Speed','home page JS before the board shows stays under the 300 KB budget in demo mode (v1.41; was 345 KB, 553 KB before v1.37)', firstKB>0 && firstKB<=300, firstKB+' KB: '+first.map(x=>x.f).join(' '));
   const liveKB=Math.round(first.filter(x=>x.f!=='demo-store.js').reduce((s,x)=>s+x.n,0)/1024);
   R('v1.41 Speed','without the demo store (live site), home page JS before the board shows is under the 250 KB target', liveKB>0 && liveKB<=250 && first.filter(x=>/^i18n-/.test(x.f)).length===1, liveKB+' KB');
@@ -1575,7 +1575,7 @@ for(const lang of ['en','ar']) for(const w of [390,1280]){ const q=await newPage
   R('v1.41 Languages','i18n.js holds no page text, only helpers and the chip words', src('i18n.js').length<12000 && !/appName/.test(src('i18n.js')));
   const D=src('data.js'), i=D.indexOf('import("./demo-store.js")'), j=D.indexOf('return store;');
   R('v1.41 Speed','data.js loads the demo store only when there is no database (no static import, after the live-store return)', !/from "\.\/demo-store\.js"/.test(D) && i>j && j>0 && !/class DemoStore|function exampleCases/.test(D) && /export class DemoStore/.test(src('demo-store.js')));
-  const SW=src('sw.js'); R('v1.41 Offline','sw.js saves both language files and the demo store, with a new cache name', ['/i18n-en.js','/i18n-ar.js','/demo-store.js'].every(f=>SW.includes('"'+f+'"')) && /const CACHE = "lpf-v6"/.test(SW));
+  const SW=src('sw.js'); R('v1.41 Offline','sw.js saves both language files and the demo store, with a new cache name', ['/i18n-en.js','/i18n-ar.js','/demo-store.js'].every(f=>SW.includes('"'+f+'"')) && !/const CACHE = "lpf-v[1-5]"/.test(SW));
   const PF=src('repo/functions/p/[id].js'); R('v1.41 Link previews','the post preview function reads both language files directly', /import EN from "\.\.\/\.\.\/i18n-en\.js"/.test(PF) && /import AR from "\.\.\/\.\.\/i18n-ar\.js"/.test(PF));
   const mig=fs.readdirSync(path.join(ROOT,'repo/supabase/migrations')).find(f=>/v1_41_marks_limits\.sql$/.test(f)), SQ=src('repo/supabase/schema.sql');
   R('v1.41 Security','match marks: migration and schema allow marks only on your own posts, 200 per post and 2,000 per person', !!mig && [src('repo/supabase/migrations/'+mig),SQ].every(x=>/c\.id = marks\.case_id and c\.owner_id = auth\.uid\(\)/.test(x) && />= 200/.test(x) && />= 2000/.test(x) && /create trigger marks_guard/.test(x)) && !/\bdrop\b/i.test(src('repo/supabase/migrations/'+mig).replace(/^--.*$/mg,'')));
@@ -1608,6 +1608,50 @@ for(const lang of ['en','ar']) for(const w of [390,1280]){ const q=await newPage
     await q.click('#aiCheckedHow'); await q.waitForTimeout(700); const hp=(await q.isVisible('#helpPanel')) ? await q.textContent('#helpLog') : '';
     R('v1.41 AI label',lang+' '+w+' px: "How the AI works" opens Help with the answer', hp.includes(HB.HELP.find(x=>x.id==='ai-site').a[lang].slice(0,30)), hp.slice(0,120));
     R('v1.41 AI label',lang+' '+w+' px: no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+}
+
+// ---------- v1.42: pet profile saved before a loss, only in this browser (B20261219001504, owner decision 27-28 Dec) ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const S=await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll(); const LG=await import('file://'+path.join(ROOT,'legal.js')+'?v142');
+  const PJ=src('pets.js');
+  R('v1.42 Pet profile','pets.js keeps profiles only in this browser: no store, upload, fetch or network call', /localStorage/.test(PJ) && !/store\.|uploadPhoto|fetch\(|XMLHttpRequest|sendBeacon|supabase/i.test(PJ.replace(/^\s*\/\/.*$/mg,'')));
+  R('v1.42 Pet profile','privacy notice (EN + AR, every country) says pet profiles stay only in this browser until posted', ['sa','ae','pk'].every(c=>/Pet profiles: if you save a profile of your pet \(photos and details\) before it is lost, it stays only in this browser on your device\. Nothing is sent to us until you choose to post it\./.test(LG.privacyHtml('en',{},c)) && /ملفات الحيوانات: إذا حفظت ملفاً لحيوانك/.test(LG.privacyHtml('ar',{},c))));
+  R('v1.42 Compliance','ROPA row 25 lists pet profiles (lpf-pets-v1) and how long they stay', /lpf-pets-v1/.test(src('repo/compliance/ropa.md')) && /pet profiles until the owner deletes them/.test(src('repo/compliance/ropa.md')));
+  R('v1.42 Offline','sw.js saves pets.js for offline use', src('sw.js').includes('"/pets.js"'));
+  for(const lang of ['en','ar']){ const q=await newPage(); const reqs=[]; q.on('request',r=>{ if(r.method()!=='GET') reqs.push(r.method()+' '+r.url()); });
+    await fresh(q,lang); await go(q,'#more',900);
+    R('v1.42 Pet profile',lang+': Services has a "My pets" card', (await q.textContent('#morePets').catch(()=>'')).includes(S[lang].petsTitle));
+    await go(q,'#pets',900);
+    R('v1.42 Pet profile',lang+': My pets opens without signing in, shows the empty state and the browser-only note', (await q.textContent('h1'))===S[lang].petsTitle && !!(await q.$('#petsEmpty')) && (await q.textContent('#petsPrivacy')).includes(S[lang].petsPrivacy));
+    await q.click('#petsAdd'); await q.waitForTimeout(400); await q.click('#petSave'); await q.waitForTimeout(200);
+    R('v1.42 Pet profile',lang+': saving without a photo asks for one', (await q.textContent('#petErr'))===S[lang].petsNeedPhoto && await q.isVisible('#petErr'));
+    await q.setInputFiles('#petPhotos','cat.jpg'); await q.waitForTimeout(900); await q.fill('#petName','Mishmish'); await q.click('label.chip:has-text("'+S[lang].cCream+'")'); await q.click('label.chip:has-text("'+S[lang].eBlue+'")'); await q.fill('#petMarks','grey collar');
+    await q.click('#petSave'); await q.waitForTimeout(700);
+    const st=await q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-pets-v1')||'[]'));
+    R('v1.42 Pet profile',lang+': the profile is saved in this browser with its photo (shrunk) and language-neutral chip keys', st.length===1 && st[0].name==='Mishmish' && st[0].colourKeys.join()==='cCream' && st[0].eyeKey==='eBlue' && st[0].photos.length===1 && st[0].photos[0].startsWith('data:image/jpeg') && st[0].photos[0].length<400000, JSON.stringify(st).slice(0,160));
+    const card=await q.evaluate(()=>{ const i=document.querySelector('.pet-card .thumb img'); if(!i) return null; const r=i.getBoundingClientRect(), p=i.parentElement.getBoundingClientRect(); return r.height<=p.height+1; });
+    R('v1.42 Pet profile',lang+': My pets lists it with the whole photo and "My pet is lost: post now"', (await q.textContent('#petsGrid')).includes('Mishmish') && card===true && (await q.textContent('[data-lostnow]')).includes(S[lang].petsLostNow));
+    await q.reload(); await q.waitForTimeout(900); R('v1.42 Pet profile',lang+': the profile is still there after a reload', !!(await q.$('.pet-card')));
+    R('v1.42 Pet profile',lang+': nothing was sent anywhere while saving (no POST, PUT or DELETE)', reqs.length===0, reqs.join(' '));
+    await signin(q); await go(q,'#report-lost',700);
+    R('v1.42 Pet profile',lang+': the lost-report form offers "Use a saved pet profile"', (await q.getAttribute('#usePet','href'))==='#pets');
+    await go(q,'#pets',800); await q.click('[data-lostnow]'); await q.waitForTimeout(1200);
+    const f=await q.evaluate(()=>({ h:location.hash, name:(document.getElementById('pet_name')||{}).value, n:document.querySelectorAll('#prev .pv').length, note:(document.getElementById('draftNote')||{}).textContent||'' }));
+    R('v1.42 Pet profile',lang+': one tap opens the lost report with the photo, name and note filled in', f.h==='#report-lost' && f.n===1 && f.note===S[lang].petsFromProfile, JSON.stringify(f));
+    await q.click('#nextBtn'); await q.waitForTimeout(200);
+    const looks=await q.evaluate(()=>({ name:document.getElementById('pet_name').value, cream:[...document.querySelectorAll('input[name=colour]:checked')].map(x=>x.value), eyes:(document.querySelector('input[name=eyes]:checked')||{}).value, marks:document.getElementById('markings').value }));
+    R('v1.42 Pet profile',lang+': step 2 has the name, colour, eyes and marks from the profile', looks.name==='Mishmish' && looks.cream.join()===S[lang].cCream && looks.eyes===S[lang].eBlue && looks.marks==='grey collar', JSON.stringify(looks));
+    await q.click('#nextBtn'); await q.waitForTimeout(150); await q.fill('#district','Hittin'); await q.click('#nextBtn'); await q.waitForTimeout(150); await q.check('#consent'); await q.click('#nextBtn'); await q.waitForTimeout(2400);
+    const id=(await H(q)).slice(6); const posted=await q.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); const c=d.cases.find(c=>c.id===id); return c && {name:c.pet_name, photos:(c.photos||[]).length, kind:c.kind}; },id);
+    R('v1.42 Pet profile',lang+': publishing makes a normal lost post with the profile photo; the profile stays saved', posted && posted.name==='Mishmish' && posted.photos===1 && posted.kind==='lost' && (await q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-pets-v1')).length))===1, JSON.stringify(posted));
+    await go(q,'#mine',900); R('v1.42 Pet profile',lang+': My posts links to My pets', (await q.getAttribute('#minePets','href'))==='#pets');
+    await go(q,'#pets',800); await q.evaluate(()=>{ const o=Storage.prototype.setItem; Storage.prototype.setItem=function(k,v){ if(k==='lpf-pets-v1') throw new Error('QuotaExceededError'); return o.call(this,k,v); }; });
+    await q.click('a[href^="#pets-pet"]'); await q.waitForTimeout(400); await q.click('#petSave'); await q.waitForTimeout(300);
+    R('v1.42 Pet profile',lang+': a full browser shows a clear message instead of failing silently', (await q.textContent('#petErr'))===S[lang].petsFull);
+    await go(q,'#pets',100); await q.reload(); await q.waitForTimeout(800); await q.click('[data-del]'); await q.waitForTimeout(150);
+    const armed=await q.textContent('[data-del]'); await q.click('[data-del]'); await q.waitForTimeout(500);
+    R('v1.42 Pet profile',lang+': delete asks for a second tap, then removes the profile from the browser', armed===S[lang].petsDeleteConfirm && !(await q.$('.pet-card')) && (await q.evaluate(()=>localStorage.getItem('lpf-pets-v1')))==='[]');
+    for(const w of [320,390]){ await q.setViewportSize({width:w,height:800}); await go(q,'#pets-new',600); R('v1.42 Pet profile',lang+' '+w+' px: the pet form fits without sideways scroll and buttons are 44 px', await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1) && (await q.locator('#petSave').boundingBox()).height>=44); }
+    R('v1.42 Pet profile',lang+': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 }
 
 // ---------- 14. AI fallback for a fresh visitor ----------

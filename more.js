@@ -71,7 +71,8 @@ function viewMore() {
   A().innerHTML = `<div class="page-head"><div><h1>${esc(t("moreTitle"))}</h1><p>${esc(t("moreSub"))}</p></div></div>
     <a class="btn urgent emergency-btn" href="#emergency" id="moreEmergency">${icon("alert")}${esc(t("emergencyBtn"))}</a>
     <div class="more-grid">${card("#care", "heart", "careTitle", "careSub", "moreCare")}${card("#adopt", "home", "adoptTitle", "adoptSub", "moreAdopt")}
-      ${card("#vets", "vet", "vetsTitle", "vetsSub", "moreVets")}${card("#help", "help", "helpTitle", "helpSub", "moreHelp")}</div>
+      ${card("#vets", "vet", "vetsTitle", "vetsSub", "moreVets")}${card("#help", "help", "helpTitle", "helpSub", "moreHelp")}
+      ${card("#pets", "paw", "petsTitle", "petsCardSub", "morePets")}</div>
     <p class="notice" id="moreFree">${icon("shield")}<span>${esc(t("moreFree"))}</span></p>`;
 }
 
