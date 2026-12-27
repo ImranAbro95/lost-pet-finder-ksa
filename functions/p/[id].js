@@ -3,7 +3,10 @@
 // Only public posts are read (the database rules hide removed posts), and no phone number is ever put in the preview.
 
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-import { STRINGS, CITIES } from "../../i18n.js";
+import { CITIES } from "../../i18n.js";
+import EN from "../../i18n-en.js";
+import AR from "../../i18n-ar.js";
+const STRINGS = { en: EN, ar: AR }; // v1.41: the text now lives in one file per language
 
 async function settings(env, request) {
   if (env.SUPABASE_URL && env.SUPABASE_ANON_KEY) return { url: env.SUPABASE_URL, key: env.SUPABASE_ANON_KEY };

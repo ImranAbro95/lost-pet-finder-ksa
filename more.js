@@ -12,7 +12,7 @@ let X = null; // set by app.js: { store, lang, app, cfg, toast, requireAccount, 
 export function initMore(ctx) { X = ctx; }
 const S = () => X.store(), L = () => X.lang(), A = () => X.app;
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const t = k => { const l = L(); return STRINGS[l] && STRINGS[l][k] != null ? STRINGS[l][k] : (STRINGS.en[k] != null ? STRINGS.en[k] : k); };
+const t = k => { const l = L(); return STRINGS[l] && STRINGS[l][k] != null ? STRINGS[l][k] : ((STRINGS.en || {})[k] != null ? STRINGS.en[k] : k); };
 const today = () => new Date().toISOString().slice(0, 10);
 const addDays = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
 const cityOf = id => CITIES.find(c => c.id === id) || CITIES.find(c => c.id === countryById(getCountry()).other);
