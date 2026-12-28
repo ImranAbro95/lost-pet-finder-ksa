@@ -240,20 +240,33 @@ async function drawPoster(d, o, L, extra) {
   const align = hasQR ? "left" : "center", ax = hasQR ? tx : W / 2;
   g.fillStyle = P.ink; g.textAlign = align;
   let cy = y + Math.round(46 * s);
-  const ask = lost ? { en: en.posterAskLost, ar: ar.posterAskLost } : { en: en.posterAskFound, ar: ar.posterAskFound };
+  const ask = d.phone ? (lost ? { en: en.posterAskLost, ar: ar.posterAskLost } : { en: en.posterAskFound, ar: ar.posterAskFound }) // v1.43: no phone, no "please call"
+    : (lost ? { en: en.posterAskLostMsg, ar: ar.posterAskLostMsg } : { en: en.posterAskFoundMsg, ar: ar.posterAskFoundMsg });
   if (useAr) { g.direction = "rtl"; g.textAlign = hasQR ? "right" : "center"; g.font = f(600, 36, true); g.fillText(fit(g, ask.ar, tw), hasQR ? W - M : W / 2, cy); cy += Math.round(50 * s); }
   if (useEn) { g.direction = "ltr"; g.textAlign = align; g.font = f(500, 32); g.fillText(fit(g, ask.en, tw), ax, cy); cy += Math.round(30 * s); }
   if (d.phone) {
     g.direction = "ltr"; g.textAlign = align; g.font = f(700, compact ? 64 : 80); g.fillStyle = P.band === "#111111" ? "#111111" : P.band;
     g.fillText(fit(g, d.phone, tw), ax, cy + Math.round((compact ? 64 : 80) * s)); cy += Math.round((compact ? 76 : 96) * s);
   }
+  // v1.43 (B20261227215403): no phone on a post's poster = contact through the site, said in place of the number.
+  const safe = !d.phone && !!d.qrUrl && d.qrKind === "post";
+  if (safe && !hasQR) { // the QR library did not load: print the post's link instead, so the poster still has a way to reach the owner
+    g.fillStyle = P.ink; g.direction = "ltr"; g.textAlign = "center"; g.font = f(600, 26); g.fillText(fit(g, String(d.qrUrl).replace(/^https?:\/\//, ""), inner), W / 2, cy + Math.round(36 * s)); cy += Math.round(44 * s);
+  } else if (safe) {
+    g.fillStyle = P.band === "#111111" ? "#111111" : P.band;
+    if (useAr) { g.direction = "rtl"; g.textAlign = "right"; g.font = f(700, compact ? 34 : 40, true); g.fillText(fit(g, ar.posterSafe, tw), W - M, cy + Math.round(44 * s)); cy += Math.round(52 * s); }
+    if (useEn) { g.direction = "ltr"; g.textAlign = "left"; g.font = f(700, compact ? 30 : 36); g.fillText(fit(g, en.posterSafe, tw), tx, cy + Math.round(40 * s)); cy += Math.round(46 * s); }
+  }
+  let capY = 0;
   if (hasQR) {
     g.fillStyle = P.soft; g.direction = "ltr"; g.textAlign = "left"; g.font = f(500, 24, true);
+    const sk = safe ? "posterScanSafe" : "posterScan";
     const qt = d.qrKind === "whatsapp" ? (both ? `${en.posterScanWa} · ${ar.posterScanWa}` : useAr ? ar.posterScanWa : en.posterScanWa)
-      : (both ? `${en.posterScan} · ${ar.posterScan}` : useAr ? ar.posterScan : en.posterScan);
-    g.fillText(fit(g, qt, inner), M, y + qrSize + Math.round(30 * s));
+      : (both ? `${en[sk]} · ${ar[sk]}` : useAr ? ar[sk] : en[sk]);
+    capY = Math.max(y + qrSize + Math.round(30 * s), cy + Math.round(34 * s)); // v1.43: never on top of the "message safely" line
+    g.fillText(fit(g, qt, inner), M, capY);
   }
-  const endY = Math.max(cy + Math.round(10 * s), hasQR ? y + qrSize + Math.round(40 * s) : 0);
+  const endY = Math.max(cy + Math.round(10 * s), hasQR ? capY + Math.round(10 * s) : 0);
   const slack = (H - tearH - Math.round(36 * s)) - endY;
 
   // ---- tear-off strips ----

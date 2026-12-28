@@ -1,7 +1,7 @@
 import { STRINGS, CHIP_WORDS, loadLang, loadAll, CITIES, RIYADH_DISTRICTS, COUNTRIES, countryById, countryOf, citiesIn, getCountry, setCountry, defaultCity } from "./i18n.js";
 import { openStore, shrink } from "./data.js";
 import { icon } from "./icons.js";
-import { hasPhone, rowHasPhone, edgeDigits, errKind, LIMITS, roundPin, redFlag } from "./guard.js";
+import { hasPhone, rowHasPhone, edgeDigits, errKind, LIMITS, roundPin, redFlag, feeClaim } from "./guard.js";
 import { searchPlaces, reversePlace, matchCity, myLocation } from "./geo.js";
 
 // v1.37 (B20261208050243): the home page loads only what it needs. Everything else is fetched the first time a page or
@@ -576,7 +576,7 @@ async function viewPosterMaker(caseId) {
   const st = c ? {
     kind: c.kind, species: c.species, name: c.pet_name || "", breed: c.breed || "", sex: c.sex || "unknown", colors: c.colors || "",
     eyes: c.eye_color || "", marks: c.markings || "", note: "", city: c.city || defaultCity(), district: c.district || "", date: c.event_date || today(),
-    reward: c.reward || "", phone: c.public_whatsapp || "", qr: "post", size: "a4", plang: "both", theme: "auto", tear: !!c.public_whatsapp,
+    reward: c.reward || "", phone: "", qr: "post", size: "a4", plang: "both", theme: "auto", tear: false, // v1.43 (B20261227215403): private by default, no phone unless the owner adds it
   } : Object.assign({ kind: "lost", species: "cat", name: "", breed: "", sex: "unknown", colors: "", eyes: "", marks: "", note: "", city: defaultCity(),
     district: "", date: today(), reward: "", phone: "", qr: "whatsapp", size: "a4", plang: "both", theme: "auto", tear: true }, draft);
   let photos = c ? (c.photos || []).map(safeImg).filter(Boolean).slice(0, 3) : [];
@@ -616,8 +616,10 @@ async function viewPosterMaker(caseId) {
       <label>${esc(t("date"))}<input id="pm_date" type="date" value="${esc(st.date)}" max="${today()}"></label>
     </fieldset>
     <fieldset class="panel"><legend>${esc(t("pmContact"))}</legend>
+      ${c ? `<p class="notice" id="pmPrivate">${icon("shield")}<span>${esc(t("pmPrivateNote"))}</span></p>` : ""}
+      <details class="pm-phone" id="pmPhoneBox"${!c || st.phone ? " open" : ""}><summary>${esc(t(c ? "pmAddPhone" : "pmPhone"))}</summary>
       <label><span class="lbl">${esc(t("pmPhone"))}</span><input id="pm_phone" type="tel" inputmode="tel" dir="ltr" maxlength="20" placeholder="05xxxxxxxx" value="${esc(st.phone)}" autocomplete="tel"></label>
-      <p class="notice warn">${icon("shield")}<span>${esc(t("pmPhoneWarn"))}</span></p>
+      <p class="notice warn">${icon("shield")}<span>${esc(t("pmPhoneWarn"))}</span></p></details>
       ${inp("reward", "fReward", 'maxlength="40"')}
       <div class="fieldset-q">${esc(t("pmQr"))}</div>
       <div class="chips">${c ? chip("qr", "post", t("pmQrPost"), st.qr === "post") : ""}${chip("qr", "whatsapp", t("pmQrWa"), st.qr === "whatsapp")}${chip("qr", "none", t("pmQrNone"), st.qr === "none")}</div>
@@ -1098,7 +1100,14 @@ const BREEDS = ["Persian / شيرازي", "Himalayan / هملايا", "Scottish 
 // Checklist shown to the owner of an open post: the first things to do.
 function todoPanel(c) {
   const items = (t(c.kind === "lost" ? "todoLost" : "todoFound") || "").split("|").filter(Boolean);
-  return `<div class="panel todo"><h3>${icon("check")}${esc(t("todoTitle"))}</h3><ol>${items.map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>`;
+  const list = k => (t(k) || "").split("|").filter(Boolean).map(x => `<li>${esc(x)}</li>`).join("");
+  // v1.43 (B20261227215401): where to look first, by species, and what to do in hot weather (lost posts only).
+  const sp = ["cat", "dog", "bird"].includes(c.species) ? c.species : "other";
+  const guide = c.kind === "lost" ? `<div class="search-guide" id="searchGuide"><h4>${icon("search")}${esc(t("guideTitle"))}</h4><ul>${list("guide_" + sp)}</ul>
+    <h4>${icon("sparkle")}${esc(t("guideHeatTitle"))}</h4><ul>${list("guideHeat")}</ul></div>` : "";
+  // v1.43 (B20261227215402): scam shield.
+  return `<div class="panel todo"><h3>${icon("check")}${esc(t("todoTitle"))}</h3><ol>${items.map(x => `<li>${esc(x)}</li>`).join("")}</ol>${guide}
+    <p class="notice warn" id="scamShield">${icon("shield")}<span>${esc(t("scamShield"))}</span></p></div>`;
 }
 
 /* ---------- case page ---------- */
@@ -1573,7 +1582,7 @@ const NOVIDEO_RE = /(camera|cam) (is )?(broken|not working)|(can'?t|cannot|won'?
 function msgWarns(text) {
   const n = normMsg(text);
   return [MONEY_RE.test(n) ? ["money-warn", "moneyWarn"] : null, CODE_RE.test(n) ? ["code-warn", "codeWarn"] : null, LINK_RE.test(n) ? ["link-warn", "linkWarn"] : null,
-    NOVIDEO_RE.test(n) ? ["video-warn", "videoWarn"] : null, redFlag(text) ? ["red-warn", "redWarn"] : null]
+    NOVIDEO_RE.test(n) ? ["video-warn", "videoWarn"] : null, redFlag(text) ? ["red-warn", "redWarn"] : null, feeClaim(text) ? ["fee-warn", "feeWarn"] : null]
     .filter(Boolean).map(([c, k]) => `<span class="pill lost ${c}">${esc(t(k))}</span>`).join(" ");
 }
 
@@ -1601,7 +1610,7 @@ async function viewMine() {
   <div class="grid" id="mineGrid" style="margin-top:14px">${cases.map(c => mineItem(c, (news.sightsByCase || {})[c.id] || 0)).join("") ||
     `<div class="empty" id="mineEmpty">${icon("paw")}<p>${esc(t("mineEmpty"))}</p><div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap"><a class="btn lost" href="#report-lost">${esc(t("iLost"))}</a><a class="btn found" href="#report-found">${esc(t("iFound"))}</a></div></div>`}</div>
   <div class="section-head"><h2>${esc(t("inbox"))}</h2></div>
-  <div class="list" id="inbox"><p class="notice" id="msgSafety">${icon("shield")} ${esc(t("msgSafety"))}</p>${msgs.length ? msgs.map(m => {
+  <div class="list" id="inbox"><p class="notice" id="msgSafety">${icon("shield")} ${esc(t("msgSafety"))} ${esc(t("scamShield"))}</p>${msgs.length ? msgs.map(m => {
     const fromMe = m.from_id === store.uid, c = known[m.case_id];
     const otherParty = fromMe ? m.to_id : m.from_id;
     return `<div class="msg ${fromMe ? "mine" : ""}"><div class="who">${esc(fromMe ? t("you") : t("visitor") + " " + shortId(m.from_id))} · ${esc((m.created_at || "").slice(0, 16).replace("T", " "))}

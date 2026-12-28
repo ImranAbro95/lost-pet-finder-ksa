@@ -117,7 +117,7 @@ await go(p,'#browse-found'); R('Security','browse cards also safe', !(await p.ev
 
 // ---------- 9. Post page actions ----------
 await go(p,'#case-'+myLost,1500);
-R('Post page','"What to do now" checklist shown to owner', (await p.$$('.todo li')).length===7);
+R('Post page','"What to do now" checklist shown to owner', (await p.$$('.todo ol > li')).length===7);
 R('Post page','WhatsApp share link is correct', ((await p.getAttribute('.action-row a','href'))||'').startsWith('https://wa.me/?text='));
 await p.click('#copyBtn'); await p.waitForTimeout(200); const clip=await p.evaluate(()=>navigator.clipboard.readText().catch(()=>'' ));
 R('Post page','Copy link copies the post address', clip.includes('#case-'+myLost), clip);
@@ -1652,6 +1652,36 @@ for(const lang of ['en','ar']) for(const w of [390,1280]){ const q=await newPage
     R('v1.42 Pet profile',lang+': delete asks for a second tap, then removes the profile from the browser', armed===S[lang].petsDeleteConfirm && !(await q.$('.pet-card')) && (await q.evaluate(()=>localStorage.getItem('lpf-pets-v1')))==='[]');
     for(const w of [320,390]){ await q.setViewportSize({width:w,height:800}); await go(q,'#pets-new',600); R('v1.42 Pet profile',lang+' '+w+' px: the pet form fits without sideways scroll and buttons are 44 px', await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1) && (await q.locator('#petSave').boundingBox()).height>=44); }
     R('v1.42 Pet profile',lang+': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+}
+
+// ---------- v1.43: search guide (B20261227215401), scam shield (B20261227215402), private poster (B20261227215403) ----------
+{ const S=await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll(); const g=await import('file://'+path.join(ROOT,'guard.js')+'?v143');
+  const bad = {
+ en: ["Your cat is at our clinic, pay the 300 SAR treatment fee first and we release her","This is Dr. Ahmed from the vet hospital, the bill is 450 riyals, transfer it now","The clinic needs a deposit before we can hand over your dog","I am a lawyer, you must pay a fine of 1000 SAR to get the cat back","Municipality has your cat, pay the fee online to collect it","Police found your dog, there is a release fee of 200 riyals","Quarantine costs 600 SAR, send money and we deliver him","Shelter fee is 150, transfer to this account and the pet is yours","Customs is holding your pet, pay the charges first","The vet charged me 500 SAR for treatment, pay me before I return her"],
+ ar: ["قطك عندنا في العياده، ادفع رسوم العلاج ٣٠٠ ريال أولاً","انا الدكتور من المستشفى البيطري، الفاتورة ٤٥٠ ريال حولها الآن","البلدية مسكت قطتك، لازم تدفع غرامة ٥٠٠ ريال","انا محامي ولازم تدفع مبلغ قبل ما ترجع القطة","الشرطة لقت كلبك وعليك رسوم استلام","الطبيب البيطري يبي فلوس العلاج قبل التسليم","مركز ايواء عندنا قطتك، حول ١٥٠ ريال رسوم","الحجر البيطري تكلفته ٦٠٠ ريال، ادفع ونوصله لك","العيادة تبي دفع مقدم قبل ما نسلم القط","الجمارك ماسكة الحيوان، ادفع الرسوم أولاً"] };
+  const good = {
+ en: ["I took her to the vet, she is healthy now","The clinic near Hittin scanned her chip but found nothing","Meet me at the vet clinic on Olaya street at 5","Police station is near the park where I saw her","She needs treatment for her paw, can you come today?","I found your cat near the hospital car park","Reward 500 SAR for anyone who finds her","Can you send a photo of the collar?","The shelter in Jeddah has no cat like this","My friend is a lawyer and he saw a grey cat yesterday"],
+ ar: ["أخذتها للبيطري وهي بخير","العيادة قرب حطين فحصت الشريحة","نتقابل عند العيادة البيطرية الساعة ٥","مركز الشرطة قريب من الحديقة اللي شفتها فيها","تحتاج علاج لرجلها، تقدر تجي اليوم؟","لقيت قطك قرب مواقف المستشفى","مكافأة ٥٠٠ ريال لمن يجدها","ممكن ترسل صورة الطوق؟","الملجأ في جدة ما عنده قط بهذا الشكل","صديقي محامي وشاف قط رمادي أمس"] };
+  for(const l of ['en','ar']){ const miss=bad[l].filter(x=>!g.feeClaim(x)), fp=good[l].filter(x=>g.feeClaim(x));
+    R('v1.43 Scam shield',l+': fake clinic / lawyer / office fee messages get the fee warning (10 of 10), normal messages do not (0 of 10)', !miss.length && !fp.length, miss.concat(fp).join(' | ')); }
+  for(const lang of ['en','ar']){ const q=await newPage(); await fresh(q,lang); await signin(q);
+    const lost=await post(q,'lost',{colour:S[lang].cCream}); await go(q,'#case-'+lost,900);
+    const gd=await q.evaluate(()=>{ const x=document.getElementById('searchGuide'); return x ? x.innerText : ''; });
+    R('v1.43 Search guide',lang+': the owner of a lost cat sees "Where to look first" with the cat tips and the hot-weather tips', gd.includes(S[lang].guideTitle) && gd.includes(S[lang].guide_cat.split('|')[0]) && gd.includes(S[lang].guideHeatTitle) && gd.includes(S[lang].guideHeat.split('|')[1]), gd.slice(0,120));
+    R('v1.43 Scam shield',lang+': the owner\'s post shows "never pay anyone in advance"', (await q.textContent('#scamShield'))===S[lang].scamShield);
+    const found=await post(q,'found',{colour:S[lang].cCream}); await go(q,'#case-'+found,900);
+    R('v1.43 Search guide',lang+': a found post shows the scam shield but no lost-pet search guide', !(await q.$('#searchGuide')) && !!(await q.$('#scamShield')));
+    await go(q,'#case-ex1',900); R('v1.43 Search guide',lang+': visitors do not see the owner\'s guide', !(await q.$('#searchGuide')));
+    await q.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.messages=d.messages||[]; d.messages.push({id:'feeIn',case_id:'ex1',from_id:'x-fee',to_id:'demo-me',body:'Your cat is at our clinic, pay the 300 SAR treatment fee first',created_at:new Date().toISOString()},{id:'feeOk',case_id:'ex1',from_id:'x-ok',to_id:'demo-me',body:'I took her to the vet, she is healthy now',created_at:new Date().toISOString()}); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); });
+    await go(q,'#mine',100); await q.reload(); await q.waitForTimeout(1000);
+    R('v1.43 Scam shield',lang+': Messages shows the scam shield line, a fake-fee message gets the fee pill, a normal vet message does not', (await q.textContent('#msgSafety')).includes(S[lang].scamShield) && !!(await q.$('#inbox .msg:has([data-flagmsg="feeIn"]) .fee-warn')) && !(await q.$('#inbox .msg:has([data-flagmsg="feeOk"]) .fee-warn')) && (await q.textContent('#inbox .msg:has([data-flagmsg="feeIn"]) .fee-warn'))===S[lang].feeWarn);
+    await go(q,'#poster-'+lost,1500);
+    const pm=await q.evaluate(()=>({ phone:document.getElementById('pm_phone').value, open:document.getElementById('pmPhoneBox').open, qr:(document.querySelector('input[name=qr]:checked')||{}).value, note:(document.getElementById('pmPrivate')||{}).textContent||'' }));
+    R('v1.43 Private poster',lang+': a poster made from a post has no phone, the QR opens the post, the phone box is closed and the private note shows', pm.phone==='' && pm.open===false && pm.qr==='post' && pm.note===S[lang].pmPrivateNote, JSON.stringify(pm));
+    const sm=await q.locator('#pmPhoneBox summary').boundingBox(); R('v1.43 Private poster',lang+': "Add my phone number" is one 44 px tap away and opens the phone field', sm && sm.height>=44 && (await q.click('#pmPhoneBox summary'), await q.isVisible('#pm_phone')));
+    await go(q,'#poster',900); R('v1.43 Private poster',lang+': a poster made without a post still shows the phone field (it is the only contact)', await q.isVisible('#pm_phone') && !(await q.$('#pmPrivate')));
+    R('v1.43',lang+': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+  R('v1.43 Private poster','poster says "Message the owner safely: scan the code" in both languages when there is no phone', /posterSafe/.test(fs.readFileSync(path.join(ROOT,'poster.js'),'utf8')) && S.en.posterSafe==='Message the owner safely: scan the code' && S.ar.posterSafe==='راسل المالك بأمان: امسح الرمز' && /posterAskLostMsg/.test(fs.readFileSync(path.join(ROOT,'poster.js'),'utf8')) && !/call/i.test(S.en.posterAskLostMsg) && !/الاتصال/.test(S.ar.posterAskLostMsg));
 }
 
 // ---------- 14. AI fallback for a fresh visitor ----------

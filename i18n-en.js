@@ -329,4 +329,19 @@ Object.assign(EN, {
   petsPhotoCount: "{n} photos", petsPhotoCount_one: "1 photo", petsMax: "You can save up to {n} pets in this browser.", petsUseSaved: "Use a saved pet profile",
   petsFromProfile: "Filled in from your pet profile. Check the details, then add where and when you last saw them.",
 });
+// v1.43 (B20261227215401/402/403, approved by Imran 28 Dec): search guide, scam shield, private poster by default.
+Object.assign(EN, {
+  guideTitle: "Where to look first",
+  guide_cat: "Most lost cats are found within 500 m of home: search your building and the next streets first|Look under cars, in AC units, stairwells, roofs, basements and neighbours' gardens|Search at dawn and after sunset, when it is quiet; call softly and shake a treat box|Ask guards, cleaners and neighbours to check storerooms and garages",
+  guide_dog: "Dogs can travel further: search wider circles around where they were last seen|Ask guards, drivers and shop keepers; dogs are often noticed on main roads|Walk the routes you usually take together, with a familiar toy or leash|Check nearby parks, construction sites and shaded places",
+  guide_bird: "Look up: high trees, balconies, rooftops and AC units near home|Put the cage with food and water on a balcony or by an open window|Play recordings of your bird or of a companion bird at dawn",
+  guide_other: "Search close to home first, slowly and quietly|Check small, dark, warm places and anywhere with food or water|Tell neighbours and guards what to look for",
+  guideHeatTitle: "In hot weather",
+  guideHeat: "Search early in the morning and after sunset; avoid the midday heat yourself|Leave a raised bowl of water and a worn T-shirt by your door|Check shady places: under cars, behind AC units, in stairwells and parking garages",
+  scamShield: "Never pay anyone in advance: no real clinic, lawyer or finder asks for money before you see your pet.",
+  feeWarn: "Claims a clinic, vet, lawyer or office fee: real ones never ask you to pay before you see your pet",
+  pmPrivateNote: "People can message you safely through the site, so your number is not printed. Add it only if you want calls.",
+  pmAddPhone: "Add my phone number (optional)",
+  posterSafe: "Message the owner safely: scan the code", posterAskLostMsg: "Have you seen this pet? Please get in touch", posterAskFoundMsg: "Is this your pet? Please get in touch", posterScanSafe: "Scan to see photos and message the owner",
+});
 export default EN;
