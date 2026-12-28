@@ -47,7 +47,7 @@ for(const r of ['#report-lost','#report-found','#mine','#account','#admin','#edi
 await go(p,'#consent'); R('Access control','#consent without sign-in goes to sign-in', (await H(p))==='#signin');
 
 // ---------- 2. Languages ----------
-const keys=Object.keys((await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS.en);
+const keys=Object.keys((await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll()).en);
 for(const lang of ['en','ar']){ await fresh(p,lang);
   for(const r of ['#home','#browse-found','#case-ex2','#privacy','#signin','#poster']){ await go(p,r,500);
     const txt=await p.evaluate(()=>document.body.innerText); const leaked=keys.filter(k=>k.length>5 && /[A-Z]/.test(k) && new RegExp('\\b'+k+'\\b').test(txt));
@@ -141,7 +141,7 @@ await go(p,'#case-'+myLost); await p.click('[data-status="open"]'); await p.wait
 // v1.9 (B20261124142946): a post hidden by a moderator shows a note to its owner instead of "Reopen" (the database refuses an owner un-hide).
 await p.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.find(c=>c.id===id).status='hidden'; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },myLost); await p.reload(); await p.waitForTimeout(900);
 R('Owner','hidden post: owner sees "Hidden by a moderator" and no Reopen button', (await p.isVisible('#hiddenNote')) && (await p.textContent('#hiddenNote')).includes('Hidden by a moderator') && !(await p.$('[data-status="open"]')));
-{ const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; R('Owner','"Hidden by a moderator" note exists in Arabic and English', /moderator/.test(S.en.hiddenByMod||'') && /المشرف/.test(S.ar.hiddenByMod||'')); }
+{ const S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll()); R('Owner','"Hidden by a moderator" note exists in Arabic and English', /moderator/.test(S.en.hiddenByMod||'') && /المشرف/.test(S.ar.hiddenByMod||'')); }
 await p.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.find(c=>c.id===id).status='open'; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },myLost); await p.reload(); await p.waitForTimeout(900);
 // v1.11 (B20261125211823): consent withdrawal. A closed or reunited post shows no WhatsApp number; "Remove my WhatsApp number" in My account.
 { const DB=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')));
@@ -167,7 +167,7 @@ await p.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); 
     d.cases.filter(c=>c.owner_id==='demo-me'&&c.public_whatsapp).map(c=>c.id).join());
   R('Consent withdrawal','consent list shows the withdrawal date; the button goes away', (await p.textContent('.consent-list')).includes('Withdrawn') && !(await p.$('#removeWa')));
   R('Consent withdrawal','other posts keep their numbers', d.cases.find(c=>c.id==='otherwa').public_whatsapp==='0553334444');
-  const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; const ks=['removeWaTitle','removeWaText','removeWaBtn','removeWaConfirm','removeWaDone','waClosedNote','consentWithdrawn'];
+  const S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll()); const ks=['removeWaTitle','removeWaText','removeWaBtn','removeWaConfirm','removeWaDone','waClosedNote','consentWithdrawn'];
   R('Consent withdrawal','new texts exist in Arabic and English; Arabic account-deletion text mentions match marks like the English', ks.every(k=>S.en[k]&&S.ar[k]&&/[؀-ۿ]/.test(S.ar[k])) && /match marks/.test(S.en.deleteAccountText) && /علامات المطابقة/.test(S.ar.deleteAccountText) && /WhatsApp/.test(S.en.withdrawHelp) && /واتساب/.test(S.ar.withdrawHelp));
   const sql=fs.readFileSync(path.join(ROOT,'repo','supabase','schema.sql'),'utf8'); const md=path.join(ROOT,'repo','supabase','migrations');
   const mf=fs.readdirSync(md).find(f=>/_v1_11_consent_withdrawal\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const both=re=>re.test(sql)&&re.test(mig);
@@ -415,8 +415,8 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('Other sites','a lost post searches for FOUND pets in its city', by.haraj==='https://haraj.com.sa/search/قطة معثور عليها الرياض' && by.instagram.includes('/explore/tags/قطة_معثور_عليها/') && by.x.includes('found cat Riyadh'), by.haraj+' '+by.instagram);
   R('Other sites','Expatriates search is limited to expatriates.com and the last month', by.expatriates.includes('site:expatriates.com') && by.expatriates.includes('tbs=qdr:m'));
   R('Other sites','own post shows no "Posts found on other sites" section (switched off, B20261125211822)', !(await q.$('#leads')) && !(await q.textContent('#app')).includes('Posts found on other sites') && links.length>0);
-  { const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS;
-    R('Other sites','the site never reads the external_leads table', !/external_leads|externalLeads|drawLeads/.test(src('data.js')+src('app.js').replace(/^\/\/.*$/mg,'')) && !S.en.leadsTitle && !S.ar.leadsTitle);
+  { const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll());
+    R('Other sites','the site never reads the external_leads table', !/external_leads|externalLeads|drawLeads/.test(src('data.js')+src('demo-store.js')+src('app.js').replace(/^\/\/.*$/mg,'')) && !S.en.leadsTitle && !S.ar.leadsTitle);
     const ropa=src('repo/compliance/ropa.md'), ta=src('repo/compliance/transfer-assessment.md');
     R('Compliance pack','ROPA and transfer assessment cover address search (Nominatim), device location, message reports and the unused leads table', /Nominatim/.test(ropa) && /Use my location/.test(ropa) && /reported private message/.test(ropa) && /external_leads/.test(ropa) && /Nominatim/.test(ta) && /Use my location/.test(ta)); }
   R('Other sites','links open in a new tab and send nothing back', links.every(l=>l.t==='_blank' && l.r.includes('noopener') && l.r.includes('noreferrer')) && links.every(l=>!l.h.includes(cid)));
@@ -447,7 +447,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('Private testing','robots.txt blocks search engines but lets WhatsApp/Telegram/X/Facebook previews through', /User-agent: \*\s*\nDisallow: \//.test(rb) && ['facebookexternalhit','WhatsApp','TelegramBot','Twitterbot'].every(b=>rb.includes('User-agent: '+b)));
   const pi=fs.readFileSync(path.join(ROOT,'repo','index.html'),'utf8'); R('Private testing','home page carries a noindex robots tag', /<meta name="robots" content="noindex, nofollow">/.test(pi));
   const tq=await newPage(); await fresh(tq); R('Private testing','test-version notice stays hidden in demo mode', !(await tq.isVisible('#testBar')));
-  const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; R('Private testing','notice text exists in Arabic and English', /Test version/.test(S.en.testBanner||'') && /نسخة تجريبية/.test(S.ar.testBanner||''));
+  const S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll()); R('Private testing','notice text exists in Arabic and English', /Test version/.test(S.en.testBanner||'') && /نسخة تجريبية/.test(S.ar.testBanner||''));
   const appSrc=fs.readFileSync(path.join(ROOT,'app.js'),'utf8'); R('Private testing','notice is switched on whenever the real database is connected', /tb\.hidden = !store \|\| !!store\.demo/.test(appSrc) && /id="testBar"/.test(pi));
   tq.close(); }
 
@@ -490,7 +490,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('Privacy','retention wording in step in Arabic', /التي أخفاها المشرفون بعد 365 يوماً من تاريخ نشرها/.test(pa) && /يبقى حسابك حتى تحذفه أنت/.test(pa));
   const te=L.termsHtml('en'), ta=L.termsHtml('ar');
   R('Safety','Terms say never pay before seeing the pet on a live video (EN + AR)', /never pay anyone before you have seen the pet on a live video/.test(te) && /مكالمة فيديو مباشرة/.test(ta));
-  const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS;
+  const S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll());
   R('Safety','finder to-do list says hand the pet over in a public place (EN + AR, same number of steps)', /Hand the pet over in a public place\./.test(S.en.todoFound) && /سلّم الحيوان في مكان عام\./.test(S.ar.todoFound) && S.en.todoFound.split('|').length===S.ar.todoFound.split('|').length);
   const tq=await newPage(); await fresh(tq); await go(tq,'#terms',400); const tt=await tq.textContent('main');
   await tq.evaluate(()=>localStorage.setItem('lpf-lang','ar')); await tq.reload(); await tq.waitForTimeout(500); await go(tq,'#privacy',400); const pt=await tq.textContent('main');
@@ -530,7 +530,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const L=await import('file://'+path.join(ROOT,'legal.js')+'?v15');
   R('Terms','Terms say reports are reviewed within 48 hours and hidden posts are logged (EN + AR)', /We review reports within 48 hours/.test(L.termsHtml('en')) && /log of the posts we hide \(date, post and reason\)/.test(L.termsHtml('en')) && /نراجع البلاغات خلال 48 ساعة/.test(L.termsHtml('ar')) && /سجل للمنشورات التي نخفيها/.test(L.termsHtml('ar')));
   R('Privacy','notice retention lists the removal log in both languages', /log of posts hidden by moderators after 365 days/.test(L.privacyHtml('en',{})) && /سجل المنشورات التي أخفاها المشرفون بعد 365 يوماً/.test(L.privacyHtml('ar',{})));
-  const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; const K=['reportTime','adminLog','adminLogHelp','adminLogEmpty','logDate','logPost','logAction','logReason','logHidden','logRestored','logModDecision','logShownAgain'];
+  const S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll()); const K=['reportTime','adminLog','adminLogHelp','adminLogEmpty','logDate','logPost','logAction','logReason','logHidden','logRestored','logModDecision','logShownAgain'];
   const lc=fs.readFileSync(path.join(ROOT,'repo','compliance','launch-checklist.md'),'utf8');
   R('Compliance','lawyer list holds the 9 new questions (B20261125211826) and the 48-hour review promise', /^14\. Does SDAIA's foreign-controller registration need a commercial registration/m.test(lc) && /PECA 2025/.test(lc) && /MOFA authentication/.test(lc) && /within 48 hours/.test(lc) && lc.match(/^\d+\. /gm).length===14);
   R('Privacy','notice data table lists the reports you send and the export names reports, sightings (v1.17) and fingerprints (EN + AR)', /<td>Reports you send<\/td>/.test(L.privacyHtml('en',{})) && /<td>البلاغات التي ترسلها<\/td>/.test(L.privacyHtml('ar',{})) && /consents, reports, sightings and photo fingerprints[,)]/.test(L.privacyHtml('en',{})) && /وبلاغاتك ومشاهداتك وبصمات صورك[،,)]/.test(L.privacyHtml('ar',{})));
@@ -541,7 +541,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('i18n','report-handling texts exist in English and Arabic', K.every(k=>S.en[k]&&S.ar[k]&&S.en[k]!==S.ar[k]), K.filter(k=>!(S.en[k]&&S.ar[k])).join()); }
 
 // ---------- 18. v1.17: UI/UX fixes, sightings, matching, safety (B005 + 16 backlog items) ----------
-{ const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; const g=await import('file://'+path.join(ROOT,'guard.js')); const M=await import('file://'+path.join(ROOT,'match.js'));
+{ const S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll()); const g=await import('file://'+path.join(ROOT,'guard.js')); const M=await import('file://'+path.join(ROOT,'match.js'));
   const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const today=new Date().toISOString().slice(0,10);
   const ek=Object.keys(S.en), ak=Object.keys(S.ar);
   R('v1.17 i18n','every text key exists in both English and Arabic', ek.length===ak.length && ek.every(k=>k in S.ar) && ak.every(k=>k in S.en), ek.filter(k=>!(k in S.ar)).concat(ak.filter(k=>!(k in S.en))).join());
@@ -735,7 +735,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
 }
 
 // ---------- 19. v1.18: More (Pet care, Adopt, Vets & health, Help bot) ----------
-{ const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; const g=await import('file://'+path.join(ROOT,'guard.js')); const HB=await import('file://'+path.join(ROOT,'help.js'));
+{ const S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll()); const g=await import('file://'+path.join(ROOT,'guard.js')); const HB=await import('file://'+path.join(ROOT,'help.js'));
   const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const day=n=>new Date(Date.now()+n*864e5).toISOString().slice(0,10); const nowIso=()=>new Date().toISOString();
   const DB=q=>q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-demo-v1')));
   const setDB=async(q,fn,arg)=>{ await q.evaluate(([f,a])=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); (new Function('d','a',f))(d,a); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },[fn,arg??null]); };
@@ -774,7 +774,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.19 Layout','360 px: the home page with the new section never scrolls sideways', !(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)));
   { const sch=src('repo/supabase/schema.sql'), mig=src('repo/supabase/migrations/20261204150000_v1_21_lock_internal_functions.sql').split('\n').slice(2).join('\n');
     const trig=[...sch.matchAll(/create or replace function public\.(\w+)\(\) returns trigger/g)].map(m=>m[1]);
-    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story|record_quota)|^round_case_pin$|^record_(case|more)_consent$/.test(f)&&!mig.includes('public.'+f+'()'));
+    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story|record_quota|mark)|^round_case_pin$|^record_(case|more)_consent$/.test(f)&&!mig.includes('public.'+f+'()'));
     R('v1.21 Database','every older trigger function is locked (not callable as an API endpoint), migration = schema section 20', sch.includes('-- 20. v1.21')&&sch.includes(mig.trim())&&!missing.length&&!/^\s*drop\b/im.test(mig), missing.join()); }
   // ---- v1.22: administrator dashboard
   { await q.setViewportSize({width:390,height:844}); await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); const wasIn=await q.evaluate(()=>{ try { return localStorage.getItem('lpf-demo-user'); } catch(e){ return null; } }); if(!wasIn) await signin(q); await reload(q,'#dashboard',900);
@@ -794,7 +794,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
     R('v1.22 Language','Arabic dashboard: title, right-to-left, no raw text keys', ar.h1==='لوحة التحكم' && ar.dir==='rtl' && !ar.raw, JSON.stringify(ar));
     await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); await q.setViewportSize({width:360,height:800}); await reload(q,'#dashboard',900);
     R('v1.22 Layout','360 px: the dashboard page never scrolls sideways (wide tables scroll inside their box)', !(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)));
-    const S2=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; const dk=Object.keys(S2.en).filter(k=>/^(dash|act_)/.test(k));
+    const S2=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll()); const dk=Object.keys(S2.en).filter(k=>/^(dash|act_)/.test(k));
     R('v1.22 i18n','every dashboard text exists in English and Arabic', dk.length>=80 && dk.every(k=>S2.ar[k]&&S2.ar[k]!==S2.en[k]&&/[؀-ۿ]/.test(S2.ar[k])), dk.filter(k=>!S2.ar[k]).join());
     const L2=await import('file://'+path.join(ROOT,'legal.js')); const pe=L2.privacyHtml? L2.privacyHtml('en',{}):''; const pa=L2.privacyHtml? L2.privacyHtml('ar',{}):'';
     R('v1.22 Privacy','notice 2026-12-07 says the administrator sees account email, sign-up / last sign-in and activity, never message text (EN + AR)', L2.NOTICE_VERSION>='2026-12-07' && /administrator/.test(pe) && /never sees what a message says/.test(pe) && /مسؤول الموقع/.test(pa) && /لا يرى المسؤول نص أي رسالة/.test(pa));
@@ -969,7 +969,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   await reload(q,'#tips',600);
   const tips=await q.$$eval('.tip-card',c=>c.map(x=>({id:x.id,note:!!x.querySelector('.medical-note')})));
   R('v1.18 Tips','7 health tips (heat per MEWA, vaccinations, fleas & ticks, poisons, feeding, when to see a vet, first 24 hours), each with the medical note', tips.length===7 && tips.every(x=>x.note) && /[Ss]hade/.test(await txt(q,'#tip-heat')) && (await txt(q,'#tip-poison')).includes('Lilies') && (await txt(q,'#tip-poison')).includes('Grapes') && (await txt(q,'main')).includes('(MEWA)'));
-  R('v1.18 Vets','the site never calls Overpass (no request, not in the site code; the refresh script is for a person to run)', !ovp.length && !['app.js','more.js','help.js','data.js','geo.js'].some(f=>/overpass/i.test(src(f))) && /overpass-api\.de/.test(src('repo/scripts/vets-refresh.mjs')) && /OpenStreetMap contributors/.test(src('repo/scripts/vets-refresh.mjs')) && /300 \* 1024/.test(src('repo/scripts/vets-refresh.mjs')));
+  R('v1.18 Vets','the site never calls Overpass (no request, not in the site code; the refresh script is for a person to run)', !ovp.length && !['app.js','more.js','help.js','data.js','demo-store.js','geo.js'].some(f=>/overpass/i.test(src(f))) && /overpass-api\.de/.test(src('repo/scripts/vets-refresh.mjs')) && /OpenStreetMap contributors/.test(src('repo/scripts/vets-refresh.mjs')) && /300 \* 1024/.test(src('repo/scripts/vets-refresh.mjs')));
   // moderation page
   await reload(q,'#admin',1200);
   R('v1.18 Moderation','moderators get sections for held care, held adoption (and reused photos), ratings, suggested places and reports, with Block buttons', (await q.$$('#modCareHeld,#modAdoptHeld,#modRatings,#modPlaces,#modReports')).length===5 && !!(await q.$(`#modCareHeld [data-mrel="care:${care2}"]`)) && !!(await q.$(`#modAdoptHeld [data-mrel="adopt:${ad2}"]`)) && !!(await q.$(`#modAdoptHeld [data-mrel="reused:${ad4}"]`)) && (await txt(q,'#modPlaces')).includes('Example Vet Clinic') && (await txt(q,'#modReports')).includes("Sorry I can't meet") && !!(await q.$('#modCareHeld [data-mblock="demo-me"]')) && !!(await q.$('#modReports [data-mblock="nbA"]')));
@@ -985,7 +985,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
     R('v1.18 Privacy','"Delete my account" removes my care requests, offers, adoption listings, applications, chats, ratings and reports; an approved place stays without my id', !d.care.some(x=>x.owner_id===me) && !d.careOffers.some(o=>o.helper_id===me) && !d.adopt.some(x=>x.owner_id===me) && !d.adoptApps.some(a=>a.applicant_id===me) && !d.chat.some(m=>m.from_id===me||m.to_id===me) && !d.vetRatings.some(r=>r.user_id===me) && !d.itemReports.some(r=>r.reporter_id===me) && d.vetPlaces.every(p=>p.suggested_by!==me) && d.vetPlaces.some(p=>p.name==='Example Vet Clinic')); }
   R('v1.18','no page errors', q._errs.length===0, q._errs.join(';')); await q.close(); }
 // Vets with a small test fixture (served by the test): sorting by distance, attribution, directions, ratings one per person
-{ const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS;
+{ const S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll());
   const v=await newPage({permissions:['geolocation'],geolocation:{latitude:24.7742,longitude:46.6386}}); await fresh(v);
   const fixture=[{_attribution:'Data © OpenStreetMap contributors'},
     {id:'osm-node-1',name:'Far Clinic Jeddah',type:'vet',city:'jeddah',district:'Al Rawdah',lat:21.56,lng:39.15,source:'osm'},
@@ -1048,7 +1048,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
 }
 
 // ---------- 13b. Visual redesign ("missing-pet flyer") ----------
-{ const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; const q=await newPage();
+{ const S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll()); const q=await newPage();
   const lumOf=c=>{const m=c.match(/\d+(\.\d+)?/g).map(Number);const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(m[0])+.7152*f(m[1])+.0722*f(m[2]);};
   const ratio=(a,b)=>{const A=lumOf(a),B=lumOf(b);return (Math.max(A,B)+.05)/(Math.min(A,B)+.05);};
   for(const l of ['en','ar']){ await fresh(q,l); await q.setViewportSize({width:390,height:844});
@@ -1076,7 +1076,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
 }
 
 // ---------- 13c. v1.24: UAE and Pakistan; "KSA" dropped from the name ----------
-{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const I=await import('file://'+path.join(ROOT,'i18n.js')); const g=await import('file://'+path.join(ROOT,'guard.js'));
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const I=await import('file://'+path.join(ROOT,'i18n.js')); await I.loadAll(); const g=await import('file://'+path.join(ROOT,'guard.js'));
   const ids=I.CITIES.map(c=>c.id);
   R('v1.24 Countries','three countries (Saudi Arabia, UAE, Pakistan); every city has a country, EN + AR names and a map point; ids are unique', I.COUNTRIES.map(c=>c.id).join()==='sa,ae,pk' && I.CITIES.every(c=>['sa','ae','pk'].includes(c.country)&&c.en&&c.ar&&isFinite(c.lat)&&isFinite(c.lng)) && new Set(ids).size===ids.length);
   R('v1.24 Countries','UAE has its 7 emirates plus Al Ain; Pakistan has Karachi, Lahore, Islamabad, Rawalpindi, Faisalabad, Multan, Peshawar, Quetta', ['dubai','abudhabi','sharjah','ajman','rak','fujairah','uaq','alain'].every(i=>I.countryOf(i)==='ae') && ['karachi','lahore','islamabad','rawalpindi','faisalabad','multan','peshawar','quetta'].every(i=>I.countryOf(i)==='pk') && I.countryOf('riyadh')==='sa' && I.countryOf('unknown')==='sa');
@@ -1151,7 +1151,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
 }
 
 // ---------- 13d. v1.25: reunion stories on the home page (B008, owner decision 2026-11-27) ----------
-{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS; const D=await import('file://'+path.join(ROOT,'data.js'));
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll()); const D=await import('file://'+path.join(ROOT,'data.js'));
   const L=await import('file://'+path.join(ROOT,'legal.js')+'?v25'); const pe=L.privacyHtml('en',{}), pa=L.privacyHtml('ar',{});
   const K=['storyTitle','storySub','storyShare','storyHelp','storyLabel','storyPhoto','storyConsent','storySend','storyPublished','storyMine','storyRemove','storyRemoved','storyErrShort','storyErrConsent','storyErrScreen','storyErrExists','storyRead','storyModRemove','storyOnPost'];
   R('v1.25 Stories','all reunion-story texts exist in English and Arabic', K.every(k=>S.en[k]&&S.ar[k]&&S.en[k]!==S.ar[k]), K.filter(k=>!(S.en[k]&&S.ar[k])).join());
@@ -1160,7 +1160,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const md=path.join(ROOT,'repo','supabase','migrations'); const mf=fs.readdirSync(md).find(f=>/_v1_25_reunion_stories\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const sql=src('repo/supabase/schema.sql');
   R('v1.25 Database','migration v1_25 exists, has no DROP or DELETE FROM, schema.sql contains it (v1.27 follows it); row rules, consent version, phone + screening refusal and a 5-a-day limit', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.includes(mig.trimEnd())
     && /alter table public\.reunion_stories enable row level security/.test(mig) && /c\.status = 'reunited' and c\.held_for is null/.test(mig) && /consent_version text not null/.test(mig) && /public\.has_phone\(new\.story\)/.test(mig) && /public\.screen_text\(new\.story\)/.test(mig) && /rate_limit: stories/.test(mig) && /on delete cascade/.test(mig) && new RegExp(mig.match(/consent_version ~ '([^']+)'/)[1]).test(D.STORY_CONSENT), mf||'missing');
-  R('v1.25 Export','"Download my data" includes reunion stories in both the live and demo stores', (src('data.js').match(/reunion_stories:/g)||[]).length===2);
+  R('v1.25 Export','"Download my data" includes reunion stories in both the live and demo stores', ((src('data.js')+src('demo-store.js')).match(/reunion_stories:/g)||[]).length===2);
   const q=await newPage(); await fresh(q); await signin(q); const id=await post(q,'lost',{name:'Story Cat'});
   await go(q,'#case-'+id,700); R('v1.25 Stories','an open post has no story form', !(await q.$('#storyForm')) && !(await q.$('#storyBox')));
   await q.click('[data-status="reunited"]'); await q.waitForTimeout(800);
@@ -1205,7 +1205,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.27 Database','migration v1_27 exists, has no DROP or DELETE FROM, sorts after v1_18 and v1_25, and schema.sql contains it (section 24)', !!mig && !/\bdrop\b|\bdelete\s+from\b/i.test(mig.replace(/^\s*--.*$/mg,'')) && sql.includes(body) && fs.readdirSync(md).sort().indexOf(mf)>fs.readdirSync(md).sort().findIndex(f=>/_v1_18_/.test(f)), mf||'missing');
   R('v1.27 Database','photo uploads: 20 a day and 80 files per person, moderators unlimited, in the upload row rule; bucket limit 1 MB', /< 20\n/.test(body) && /\) < 80\)/.test(body) && /public\.is_admin\(\) or/.test(body) && /and public\.can_post\(\) and public\.upload_quota_ok\(\)\);/.test(body) && /file_size_limit = 1048576/.test(body));
   R('v1.27 Database','consent and privacy-log rows: 50 a day per person; deleting the account and withdrawing consent are never blocked', /< 50/.test(body) && /alter policy "consents: add own" on public\.consents with check \(user_id = auth\.uid\(\) and public\.record_quota_ok\(\)\)/.test(body) && /new\.action in \('delete_account', 'withdraw'\) then return null/.test(body) && /rate_limit: records/.test(body) && /revoke execute on function public\.guard_record_quota\(\) from public, anon, authenticated/.test(body));
-  const D=src('data.js'), S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS, g=await import('file://'+path.join(ROOT,'guard.js'));
+  const D=src('data.js'), S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll()), g=await import('file://'+path.join(ROOT,'guard.js'));
   R('v1.27 Upload','a refused photo upload shows the daily-limit message (EN + AR mention 20 photos)', D.includes('/row-level security|violates row|unauthorized/i.test(') && D.includes('? limitError("photos") : error;') && g.errKind(g.limitError('photos'))==='limit' && S.en.errLimit.includes('20 photos') && S.ar.errLimit.includes('20 صورة'));
   const q=await newPage(); await fresh(q);
   const sz=await q.evaluate(async()=>{ const m=await import('/data.js'); const c=document.createElement('canvas'); c.width=2400; c.height=1800; const x=c.getContext('2d'); const im=x.createImageData(c.width,c.height);
@@ -1233,7 +1233,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.28','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 
 // ---------- 13g. v1.29: stronger post screening, inbox warnings, Help button stays clear (owner decision 2026-12-09) ----------
-{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const g=await import('file://'+path.join(ROOT,'guard.js')); const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS;
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const g=await import('file://'+path.join(ROOT,'guard.js')); const S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll());
   const HOLD=['I want 500 riyals to return your cat','Pay me 1000 SAR or you will never see your dog again','I have your cat. 500 SAR via bank','Transfer 200 SAR first','ادفع ٥٠٠ ريال وارجع لك القطه','ابي ٥٠٠ ريال عشان ارجع القطه','عطني فلوس وارجع لك الكلب','ارسل مبلغ ٣٠٠ ريال','kittens 500 SAR each DM me','puppies 1500 SR','puppies 1500 ر.س','بيع قطط','للتبني بمقابل ٥٠٠','Husky puppies cheap','F0R SALE kittens','f.o.r s.a.l.e kittens','forsale kittens','b1tch','f*ck you','يا زباله','انت حمار','Lost Pet Finder team','فريق لوست بت فايندر','whatsapp me','واتساب','for-sale kittens','s3lling puppies','id1ot','f u c k'], OK=['Reward 1000 SAR','Reward for anyone who finds her, 500 SAR','He is very friendly, not for sale','مكافأة ٥٠٠ ريال لمن يجده','Lost near the donkey farm','Grey cat, white paws, lost near Al Rawdah park','قطة رمادية مفقودة قرب حديقة الروضة','Lost 3 days ago, 4 kg, 2 years old','Seen 24/11/2026 10:30','Our cat Rabie (ربيع) is missing','He is 1 year old and very shy','Found a dog near gate 4, very calm','Example post: young dog seen near the park.'];
   const a=HOLD.filter(x=>!g.screenText(x)), b=OK.filter(x=>g.screenText(x));
   R('v1.29 Screening','held for review: ransom and money-to-return, prices, cheap / buy, disguised words (F0R SALE, f.o.r s.a.l.e, b1tch), new insults, site-team claims, WhatsApp / IG, EN + AR ('+HOLD.length+' cases)', !a.length, a.join(' | '));
@@ -1265,7 +1265,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.29','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 
 // ---------- v1.30 Map pins rounded to about 100 m (B20261203101238) ----------
-{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const g=await import('file://'+path.join(ROOT,'guard.js')); const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS;
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const g=await import('file://'+path.join(ROOT,'guard.js')); const S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll());
   const cases=[[24.71234,24.712],[46.67891,46.679],[21.56549,21.565],[39.15551,39.156],[24.7744,24.774],['24.81052',24.811],[null,null],['',null],['x',null]];
   const bad=cases.filter(([a,b])=>g.roundPin(a)!==b); const rr=g.roundRowPin({lat:24.71234,lng:46.67891,colors:'grey'}), rp=g.roundRowPin({status:'open'});
   R('v1.30 Pins','roundPin keeps 3 decimals (about 100 m) and turns empty or bad values into null; roundRowPin only touches lat / lng', !bad.length && rr.lat===24.712 && rr.lng===46.679 && rr.colors==='grey' && !('lat' in rp), JSON.stringify(bad));
@@ -1300,7 +1300,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.30','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 
 // ---------- v1.31 Notice date and UAE wording (B20261207112016, B20261205184933) ----------
-{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const LG=await import('file://'+path.join(ROOT,'legal.js')+'?v131'); const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS;
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const LG=await import('file://'+path.join(ROOT,'legal.js')+'?v131'); const S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll());
   const today=new Date().toISOString().slice(0,10);
   R('v1.31 Notice','the notice date is a real date, never in the future, and the version id starts with it (release rule)', /^\d{4}-\d{2}-\d{2}$/.test(LG.NOTICE_DATE) && LG.NOTICE_DATE<=today && LG.NOTICE_VERSION.startsWith(LG.NOTICE_DATE) && LG.NOTICE_VERSION>='2026-12-09b', LG.NOTICE_DATE+' '+LG.NOTICE_VERSION);
   R('v1.31 Notice','privacy and terms show "Updated <date> (version id …)" in EN + AR, not a bare version', LG.noticeUpdated('en').startsWith('Updated 12 December 2026 (version id') && LG.noticeUpdated('ar').startsWith('آخر تحديث 12 ديسمبر 2026 (رقم الإصدار') && !/>Version \$\{NOTICE_VERSION\}|الإصدار \$\{NOTICE_VERSION\}/.test(src('legal.js')) && S.en.consentVersion==='version id' && S.ar.consentVersion==='رقم الإصدار');
@@ -1408,8 +1408,10 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const names=js.map(x=>x.f);
   const first=await q.evaluate(()=>performance.getEntriesByType('resource').filter(r=>new URL(r.name).origin===location.origin && /\.js$/.test(new URL(r.name).pathname) && r.startTime<=window.__heroAt).map(r=>({f:new URL(r.name).pathname.slice(1),n:r.decodedBodySize})));
   const firstKB=Math.round(first.reduce((s,x)=>s+x.n,0)/1024);
-  const LAZY=['boost.js','more.js','help.js','admin.js','legal.js','poster.js','ai.js','match.js'];
-  R('v1.37 Speed','home page JS before the board shows stays under the 360 KB budget (was 553 KB)', firstKB>0 && firstKB<=360, firstKB+' KB: '+first.map(x=>x.f).join(' '));
+  const LAZY=['boost.js','more.js','help.js','admin.js','legal.js','poster.js','ai.js','match.js','pets.js'];
+  R('v1.37 Speed','home page JS before the board shows stays under the 300 KB budget in demo mode (v1.41; was 345 KB, 553 KB before v1.37)', firstKB>0 && firstKB<=300, firstKB+' KB: '+first.map(x=>x.f).join(' '));
+  const liveKB=Math.round(first.filter(x=>x.f!=='demo-store.js').reduce((s,x)=>s+x.n,0)/1024);
+  R('v1.41 Speed','without the demo store (live site), home page JS before the board shows is under the 250 KB target', liveKB>0 && liveKB<=250 && first.filter(x=>/^i18n-/.test(x.f)).length===1, liveKB+' KB');
   R('v1.37 Speed','home page does not load more, help, admin, legal, poster, AI or matching code before the board shows', !first.some(x=>LAZY.includes(x.f)), first.map(x=>x.f).join(' '));
   R('v1.37 Speed','after the board shows, only help.js arrives (for the Help button)', names.filter(f=>LAZY.includes(f)).join()==='help.js', names.join(' '));
   R('v1.37 Speed','Help button still appears on the home page', !!(await q.$('#helpFab')));
@@ -1483,7 +1485,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
 }
 
 // ---------- v1.40: safety filters, sightings, readable posts in both languages, phone layout, matching (owner approval 2026-12-19) ----------
-{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const g=await import('file://'+path.join(ROOT,'guard.js')+'?v140'); const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS;
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const g=await import('file://'+path.join(ROOT,'guard.js')+'?v140'); const S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll());
   const PB=["call 055 then 123 then 4567","call 055 and 1234567","Call 055x123x4567","055a123b4567","0551 (remove this) 234567","جوالي ٠٥٥ ثم ١٢٣ ثم ٤٥٦٧","٠٥٥ و ١٢٣ و ٤٥٦٧","صفر وخمسة وخمسة وواحد واثنين وثلاثة واربعة وخمسة وستة وسبعة","call zero double five one two three four five six seven","०५५१२३४५६७","call 966 55 then 123 4567","call 0300 then 1234 then 567","Call 055 123 4567"], PA=["Seen 24.11.2026, 10:30","lost 2026/11/20 14:30 near gate 3","Lost 20-11-2026 at 9:15, 3 kg","Seen on 05/12 at 10:30 and again 06/12 at 18:45","Building 12, flat 3, gate 5, exit 4","Reward: 1,000 - 2,000 SAR","between 10:30 and 11:45","Seen 1/12/2026 - 2/12/2026","chip 968000012345678","Exit 05, building 12, flat 3, 2 km from gate 4","Lost 5 Dec 2026 near exit 10, street 25, villa 1234","وزنه ٣ كيلو وعمره ٥ سنوات","شارع ١٢ مبنى ٥ شقة ٣٤","خمسة قطط وواحد اسود","Two white paws and one black, 3 years, 4.5 kg","double coat, very fluffy","Lost near the double gate, 2 kids saw him","Lost 05 Dec 2026 near exit 10, street 25","Lost 05 December 2026 at about 10 near gate 12","ضاع ٥ ديسمبر ٢٠٢٦ قرب المخرج ١٠ شارع ٢٥"];
   const pb=PB.filter(x=>!g.hasPhone(x)), pa=PA.filter(x=>g.hasPhone(x));
   R('v1.40 Phone filter','numbers with words or letters between the parts are refused ('+PB.length+' cases: then / and / x / brackets / Arabic ثم و / number words with و / double five / Devanagari)', !pb.length, pb.join(' | '));
@@ -1494,7 +1496,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.40 Screening','the Reward field is screened for selling and handles, never for payment ("1000 SAR" is fine)', g.screenRow({description:'Lost cat',reward:'Kittens for sale, whatsapp @petguy'})==='sale' && g.screenRow({description:'Lost cat',reward:'1000 SAR'})===null && g.screenRow({description:'Lost cat',reward:'500 SAR, pay me first'})===null);
   const md=path.join(ROOT,'repo','supabase','migrations'), sql=src('repo/supabase/schema.sql'); const mf=fs.readdirSync(md).find(f=>/_v1_40_safety_filters\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const body=mig.split('\n').slice(1).join('\n').trim();
   const q1=x=>"'"+x.replace(/'/g,"''")+"'";
-  R('v1.40 Database','migration v1_40 exists, sorts last, its only DROP is a replaced check that is added again, schema.sql has it (section 30), and it uses exactly the guard.js patterns', !!mig && fs.readdirSync(md).sort().pop()===mf && (mig.replace(/^\s*--.*$/mg,'').match(/\bdrop\b/gi)||[]).length===1 && /drop constraint if exists item_reports_item_kind_check;\s*alter table public\.item_reports add constraint item_reports_item_kind_check/.test(mig) && !/delete\s+from/i.test(mig) && sql.includes(body)
+  R('v1.40 Database','migration v1_40 exists, only newer releases sort after it, its only DROP is a replaced check that is added again, schema.sql has it (section 30), and it uses exactly the guard.js patterns', !!mig && fs.readdirSync(md).sort().filter(f=>f>mf).every(f=>/_v1_(4[1-9]|[5-9]\d)_/.test(f)) && (mig.replace(/^\s*--.*$/mg,'').match(/\bdrop\b/gi)||[]).length===1 && /drop constraint if exists item_reports_item_kind_check;\s*alter table public\.item_reports add constraint item_reports_item_kind_check/.test(mig) && !/delete\s+from/i.test(mig) && sql.includes(body)
     && mig.includes(q1(g.PHONE_SPREAD)) && mig.includes(q1(g.PHONE_MONTH_DATE)) && mig.includes(q1(g.SCREEN_MON)) && mig.includes(q1(g.SCREEN_DEMAND)) && g.SCREEN_MORE_RULES.every(([r,p])=>mig.includes('['+q1(r)+', '+q1(p)+']')) && /'sighting'\)\)/.test(mig), mf||'missing');
   const A=src('app.js'); const rx=n=>eval(A.match(new RegExp('const '+n+' = (\\/.*\\/i);'))[1]); const MONEY_RE=rx('MONEY_RE'), CODE_RE=rx('CODE_RE'), LINK_RE=rx('LINK_RE'), NOVIDEO_RE=rx('NOVIDEO_RE');
   const normMsg=eval(A.match(/const normMsg = ([\s\S]*?\.replace\(\/\\bs\[\\s\.\]\*a\[\\s\.\]\*r\\b\\\.\?\/gi, "sar"\));/)[1]);
@@ -1513,7 +1515,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
 }
 
 // ---------- v1.40 (browser): sightings warnings and Report, phone error under its field, posts in the reader's language, phone layout ----------
-{ const S=(await import('file://'+path.join(ROOT,'i18n.js'))).STRINGS;
+{ const S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll());
   for(const lang of ['en','ar']){ const q=await newPage(); await fresh(q,lang); await signin(q); const id=await post(q,'lost',{colour:S[lang].cCream});
     await q.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); const now=new Date().toISOString(), seen=new Date(Date.now()-36e5).toISOString();
       d.sightings=(d.sightings||[]).concat([['s40a','Hittin','I have your cat. Pay 500 SAR by STC Pay or you never see her'],['s40b','حطين','ارسل رمز التحقق اللي وصلك'],['s40c','Hittin','Seen near the mosque at 9 pm']]
@@ -1550,6 +1552,106 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
     await go(q,'#account',900); const acc=await q.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
     let one=true; if(w===390){ await post(q,'lost',{colour:S[lang].cCream}); await post(q,'found',{colour:S[lang].cCream}); await go(q,'#mine',900); one=await q.evaluate(()=>{ const c=[...document.querySelectorAll('#mineGrid > *')].map(e=>Math.round(e.getBoundingClientRect().left)); return c.length>=2 && new Set(c).size===1; }); }
     R('v1.40 Phone layout',lang+' '+w+' px: My account does not scroll sideways'+(w===390?'; My posts shows one post per row':''), acc<=1 && one, 'overflow '+acc+' one '+one); await q.context().close(); }
+}
+
+// ---------- v1.41: portrait photos stay whole (B20261224113220) ----------
+{ const S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll());
+for(const lang of ['en','ar']) for(const w of [390,1280]){ const q=await newPage({viewport:{width:w,height:900}}); await fresh(q,lang); await signin(q);
+  const id=await post(q,'lost',{file:'cat.jpg',colour:S[lang].cCream});
+  const fit=async(sel)=>q.evaluate(sel=>{ const imgs=[...document.querySelectorAll(sel)]; if(!imgs.length) return 'none'; return imgs.every(i=>{ const r=i.getBoundingClientRect(), pr=i.parentElement.getBoundingClientRect(); return r.height<=pr.height+1 && r.width<=pr.width+1 && getComputedStyle(i).objectFit==='contain'; }) || imgs.map(i=>Math.round(i.getBoundingClientRect().height)+'/'+Math.round(i.parentElement.getBoundingClientRect().height)).join(','); },sel);
+  await go(q,'#case-'+id,900); const a=await fit('.gallery .main img'); const box=await q.evaluate(()=>{ const m=document.querySelector('.gallery .main').getBoundingClientRect(); return {w:m.width,h:m.height}; });
+  R('v1.41 Photos',lang+' '+w+' px: a portrait photo is shown whole on its post page', a===true && box.h<=box.w*1.01, a+' box '+JSON.stringify(box));
+  await go(q,'#browse-lost',900); const b2=await fit('a[href="#case-'+id+'"] .thumb img'); R('v1.41 Photos',lang+' '+w+' px: a portrait photo is shown whole on its Lost pets card', b2===true, b2);
+  await go(q,'#mine',900); const c=await fit('#mineGrid .thumb img'); R('v1.41 Photos',lang+' '+w+' px: a portrait photo is shown whole on My posts', c===true, c);
+  R('v1.41 Photos',lang+' '+w+' px: no page errors and no sideways scroll', q._errs.length===0 && await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1), q._errs.join(';'));
+  await q.context().close(); }
+}
+
+// ---------- v1.41: one language file per visitor, demo store only without a database (B20261214195307), match marks (B20261217043920) ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const I=await import('file://'+path.join(ROOT,'i18n.js')); const S=await I.loadAll();
+  const ek=Object.keys(S.en), ak=Object.keys(S.ar);
+  R('v1.41 Languages','English and Arabic files have exactly the same keys', ek.length>800 && ek.length===ak.length && ek.every(k=>k in S.ar), ek.filter(k=>!(k in S.ar)).concat(ak.filter(k=>!(k in S.en))).join(','));
+  R('v1.41 Languages','colour and eye chip words are in both languages and always loaded (posts shown in the other language)', Object.keys(I.CHIP_WORDS.en).length===15 && Object.keys(I.CHIP_WORDS.en).every(k=>I.CHIP_WORDS.ar[k] && S.en[k]===I.CHIP_WORDS.en[k] && S.ar[k]===I.CHIP_WORDS.ar[k]));
+  R('v1.41 Languages','i18n.js holds no page text, only helpers and the chip words', src('i18n.js').length<12000 && !/appName/.test(src('i18n.js')));
+  const D=src('data.js'), i=D.indexOf('import("./demo-store.js")'), j=D.indexOf('return store;');
+  R('v1.41 Speed','data.js loads the demo store only when there is no database (no static import, after the live-store return)', !/from "\.\/demo-store\.js"/.test(D) && i>j && j>0 && !/class DemoStore|function exampleCases/.test(D) && /export class DemoStore/.test(src('demo-store.js')));
+  const SW=src('sw.js'); R('v1.41 Offline','sw.js saves both language files and the demo store, with a new cache name', ['/i18n-en.js','/i18n-ar.js','/demo-store.js'].every(f=>SW.includes('"'+f+'"')) && !/const CACHE = "lpf-v[1-5]"/.test(SW));
+  const PF=src('repo/functions/p/[id].js'); R('v1.41 Link previews','the post preview function reads both language files directly', /import EN from "\.\.\/\.\.\/i18n-en\.js"/.test(PF) && /import AR from "\.\.\/\.\.\/i18n-ar\.js"/.test(PF));
+  const mig=fs.readdirSync(path.join(ROOT,'repo/supabase/migrations')).find(f=>/v1_41_marks_limits\.sql$/.test(f)), SQ=src('repo/supabase/schema.sql');
+  R('v1.41 Security','match marks: migration and schema allow marks only on your own posts, 200 per post and 2,000 per person', !!mig && [src('repo/supabase/migrations/'+mig),SQ].every(x=>/c\.id = marks\.case_id and c\.owner_id = auth\.uid\(\)/.test(x) && />= 200/.test(x) && />= 2000/.test(x) && /create trigger marks_guard/.test(x)) && !/\bdrop\b/i.test(src('repo/supabase/migrations/'+mig).replace(/^--.*$/mg,'')));
+  for(const lang of ['en','ar']){ const q=await newPage(); const js=[]; q.on('request',r=>{ const u=new URL(r.url()); if(u.origin+'/'===BASE && /\.js$/.test(u.pathname)) js.push(u.pathname.slice(1)); });
+    await fresh(q,lang); js.length=0; await q.reload(); await q.waitForSelector('.hero'); await q.waitForTimeout(800);
+    const other=lang==='en'?'ar':'en';
+    R('v1.41 Languages',lang+' visitor downloads only the '+lang+' text file', js.includes('i18n-'+lang+'.js') && !js.includes('i18n-'+other+'.js'), js.join(' '));
+    js.length=0; await q.click('#langBtn'); await q.waitForTimeout(700);
+    const dir=await q.evaluate(()=>document.documentElement.dir), brand=await q.textContent('#brandName');
+    R('v1.41 Languages',lang+' visitor switching language gets the other file once and the page changes language', js.filter(f=>f==='i18n-'+other+'.js').length===1 && dir===(other==='ar'?'rtl':'ltr') && brand===S[other].appName, js.join(' ')+' '+dir+' '+brand);
+    js.length=0; await q.click('#langBtn'); await q.waitForTimeout(500); await q.click('#langBtn'); await q.waitForTimeout(500);
+    R('v1.41 Languages',lang+' visitor switching back and forth downloads nothing more and shows no errors', !js.some(f=>/^i18n/.test(f)) && q._errs.length===0, js.join(' ')+q._errs.join(';'));
+    await q.context().close(); }
+}
+
+// ---------- v1.41: "run by AI" headline (B20261219001502) and AI label (B20261219001503), owner-approved wording ----------
+{ const S=await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll(); const HB=await import('file://'+path.join(ROOT,'help.js')+'?v141');
+  R('v1.41 Headline','approved headline wording in English and Arabic', S.en.heroTitle==='Lost your pet? Our AI starts searching with you now. Free, in Arabic and English.' && S.ar.heroTitle==='فقدت حيوانك؟ يبدأ الذكاء الاصطناعي البحث معك الآن. مجاناً، بالعربية والإنجليزية.' && /One real person is accountable/.test(S.en.heroLine) && /شخص حقيقي واحد مسؤول/.test(S.ar.heroLine));
+  R('v1.41 AI label','approved AI label wording in English and Arabic', /^AI on this site: AI agents match posts, screen for scams and draft posters\. A person is accountable/.test(S.en.aiSiteLine) && /^الذكاء الاصطناعي في هذا الموقع:/.test(S.ar.aiSiteLine) && S.en.aiChecked==='AI checked {n} posts · {m} possible matches' && S.ar.aiChecked==='فحص الذكاء الاصطناعي {n} منشوراً · {m} تطابقات محتملة');
+  const e=HB.HELP.find(x=>x.id==='ai-site'); R('v1.41 AI label','Help has "How is AI used on this site?" in both languages, and About names the AI agents', !!e && e.q.en===S.en.aiHowQ && e.q.ar===S.ar.aiHowQ && /AI agents/.test(HB.HELP.find(x=>x.id==='about').a.en) && /وكلاء ذكاء اصطناعي/.test(HB.HELP.find(x=>x.id==='about').a.ar));
+  R('v1.41 AI label','demo page and production page have the same footer AI line', ['index.html','repo/index.html'].every(f=>fs.readFileSync(path.join(ROOT,f),'utf8').includes('<p id="aiLine" class="muted ai-line"><span id="aiLineText"></span> <button type="button" class="ai-how" id="aiLineHow"></button></p>')));
+  for(const lang of ['en','ar']) for(const w of [360,1280]){ const q=await newPage({viewport:{width:w,height:900}}); await fresh(q,lang);
+    const h1=await q.textContent('#heroTitle'), lead=await q.textContent('.hero .lead'), foot=await q.textContent('#aiLine');
+    R('v1.41 Headline',lang+' '+w+' px: home shows the headline and the line under it, without sideways scroll', h1===S[lang].heroTitle && lead===S[lang].heroLine && await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    if(w===360){ const cta=await q.locator('.cta.lost').boundingBox(); R('v1.41 Headline',lang+' 360 px: the I lost / I found buttons are still on the first screen', cta && cta.y+cta.height<=900-64, JSON.stringify(cta)); }
+    R('v1.41 AI label',lang+' '+w+' px: footer says where AI is used, with a 44 px "How the AI works" button', foot.includes(S[lang].aiSiteLine) && foot.includes(S[lang].aiHowLink) && (await q.locator('#aiLineHow').boundingBox()).height>=44);
+    await go(q,'#case-ex2',1500); const line=await q.textContent('#aiChecked').catch(()=>''); const m=line.match(/(\d+)/g)||[];
+    const banner=await q.evaluate(()=>{ const b=document.getElementById('matchBanner'); return b && !b.hidden ? (b.textContent.match(/\d+/)||['0'])[0] : '0'; });
+    R('v1.41 AI label',lang+' '+w+' px: each post says how many posts the AI checked and how many possible matches (same count as the banner)', (m.length>=2 ? +m[0]>=1 && m[1]===banner : m.length===1 && m[0]===banner && line.includes(lang==='en'?'1 post ·':'منشوراً واحداً')) && line.includes(S[lang].aiHowLink) && await q.isVisible('#aiChecked'), line+' | banner '+banner);
+    await q.click('#aiCheckedHow'); await q.waitForTimeout(700); const hp=(await q.isVisible('#helpPanel')) ? await q.textContent('#helpLog') : '';
+    R('v1.41 AI label',lang+' '+w+' px: "How the AI works" opens Help with the answer', hp.includes(HB.HELP.find(x=>x.id==='ai-site').a[lang].slice(0,30)), hp.slice(0,120));
+    R('v1.41 AI label',lang+' '+w+' px: no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+}
+
+// ---------- v1.42: pet profile saved before a loss, only in this browser (B20261219001504, owner decision 27-28 Dec) ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const S=await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll(); const LG=await import('file://'+path.join(ROOT,'legal.js')+'?v142');
+  const PJ=src('pets.js');
+  R('v1.42 Pet profile','pets.js keeps profiles only in this browser: no store, upload, fetch or network call', /localStorage/.test(PJ) && !/store\.|uploadPhoto|fetch\(|XMLHttpRequest|sendBeacon|supabase/i.test(PJ.replace(/^\s*\/\/.*$/mg,'')));
+  R('v1.42 Pet profile','privacy notice (EN + AR, every country) says pet profiles stay only in this browser until posted', ['sa','ae','pk'].every(c=>/Pet profiles: if you save a profile of your pet \(photos and details\) before it is lost, it stays only in this browser on your device\. Nothing is sent to us until you choose to post it\./.test(LG.privacyHtml('en',{},c)) && /ملفات الحيوانات: إذا حفظت ملفاً لحيوانك/.test(LG.privacyHtml('ar',{},c))));
+  R('v1.42 Compliance','ROPA row 25 lists pet profiles (lpf-pets-v1) and how long they stay', /lpf-pets-v1/.test(src('repo/compliance/ropa.md')) && /pet profiles until the owner deletes them/.test(src('repo/compliance/ropa.md')));
+  R('v1.42 Offline','sw.js saves pets.js for offline use', src('sw.js').includes('"/pets.js"'));
+  for(const lang of ['en','ar']){ const q=await newPage(); const reqs=[]; q.on('request',r=>{ if(r.method()!=='GET') reqs.push(r.method()+' '+r.url()); });
+    await fresh(q,lang); await go(q,'#more',900);
+    R('v1.42 Pet profile',lang+': Services has a "My pets" card', (await q.textContent('#morePets').catch(()=>'')).includes(S[lang].petsTitle));
+    await go(q,'#pets',900);
+    R('v1.42 Pet profile',lang+': My pets opens without signing in, shows the empty state and the browser-only note', (await q.textContent('h1'))===S[lang].petsTitle && !!(await q.$('#petsEmpty')) && (await q.textContent('#petsPrivacy')).includes(S[lang].petsPrivacy));
+    await q.click('#petsAdd'); await q.waitForTimeout(400); await q.click('#petSave'); await q.waitForTimeout(200);
+    R('v1.42 Pet profile',lang+': saving without a photo asks for one', (await q.textContent('#petErr'))===S[lang].petsNeedPhoto && await q.isVisible('#petErr'));
+    await q.setInputFiles('#petPhotos','cat.jpg'); await q.waitForTimeout(900); await q.fill('#petName','Mishmish'); await q.click('label.chip:has-text("'+S[lang].cCream+'")'); await q.click('label.chip:has-text("'+S[lang].eBlue+'")'); await q.fill('#petMarks','grey collar');
+    await q.click('#petSave'); await q.waitForTimeout(700);
+    const st=await q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-pets-v1')||'[]'));
+    R('v1.42 Pet profile',lang+': the profile is saved in this browser with its photo (shrunk) and language-neutral chip keys', st.length===1 && st[0].name==='Mishmish' && st[0].colourKeys.join()==='cCream' && st[0].eyeKey==='eBlue' && st[0].photos.length===1 && st[0].photos[0].startsWith('data:image/jpeg') && st[0].photos[0].length<400000, JSON.stringify(st).slice(0,160));
+    const card=await q.evaluate(()=>{ const i=document.querySelector('.pet-card .thumb img'); if(!i) return null; const r=i.getBoundingClientRect(), p=i.parentElement.getBoundingClientRect(); return r.height<=p.height+1; });
+    R('v1.42 Pet profile',lang+': My pets lists it with the whole photo and "My pet is lost: post now"', (await q.textContent('#petsGrid')).includes('Mishmish') && card===true && (await q.textContent('[data-lostnow]')).includes(S[lang].petsLostNow));
+    await q.reload(); await q.waitForTimeout(900); R('v1.42 Pet profile',lang+': the profile is still there after a reload', !!(await q.$('.pet-card')));
+    R('v1.42 Pet profile',lang+': nothing was sent anywhere while saving (no POST, PUT or DELETE)', reqs.length===0, reqs.join(' '));
+    await signin(q); await go(q,'#report-lost',700);
+    R('v1.42 Pet profile',lang+': the lost-report form offers "Use a saved pet profile"', (await q.getAttribute('#usePet','href'))==='#pets');
+    await go(q,'#pets',800); await q.click('[data-lostnow]'); await q.waitForTimeout(1200);
+    const f=await q.evaluate(()=>({ h:location.hash, name:(document.getElementById('pet_name')||{}).value, n:document.querySelectorAll('#prev .pv').length, note:(document.getElementById('draftNote')||{}).textContent||'' }));
+    R('v1.42 Pet profile',lang+': one tap opens the lost report with the photo, name and note filled in', f.h==='#report-lost' && f.n===1 && f.note===S[lang].petsFromProfile, JSON.stringify(f));
+    await q.click('#nextBtn'); await q.waitForTimeout(200);
+    const looks=await q.evaluate(()=>({ name:document.getElementById('pet_name').value, cream:[...document.querySelectorAll('input[name=colour]:checked')].map(x=>x.value), eyes:(document.querySelector('input[name=eyes]:checked')||{}).value, marks:document.getElementById('markings').value }));
+    R('v1.42 Pet profile',lang+': step 2 has the name, colour, eyes and marks from the profile', looks.name==='Mishmish' && looks.cream.join()===S[lang].cCream && looks.eyes===S[lang].eBlue && looks.marks==='grey collar', JSON.stringify(looks));
+    await q.click('#nextBtn'); await q.waitForTimeout(150); await q.fill('#district','Hittin'); await q.click('#nextBtn'); await q.waitForTimeout(150); await q.check('#consent'); await q.click('#nextBtn'); await q.waitForTimeout(2400);
+    const id=(await H(q)).slice(6); const posted=await q.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); const c=d.cases.find(c=>c.id===id); return c && {name:c.pet_name, photos:(c.photos||[]).length, kind:c.kind}; },id);
+    R('v1.42 Pet profile',lang+': publishing makes a normal lost post with the profile photo; the profile stays saved', posted && posted.name==='Mishmish' && posted.photos===1 && posted.kind==='lost' && (await q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-pets-v1')).length))===1, JSON.stringify(posted));
+    await go(q,'#mine',900); R('v1.42 Pet profile',lang+': My posts links to My pets', (await q.getAttribute('#minePets','href'))==='#pets');
+    await go(q,'#pets',800); await q.evaluate(()=>{ const o=Storage.prototype.setItem; Storage.prototype.setItem=function(k,v){ if(k==='lpf-pets-v1') throw new Error('QuotaExceededError'); return o.call(this,k,v); }; });
+    await q.click('a[href^="#pets-pet"]'); await q.waitForTimeout(400); await q.click('#petSave'); await q.waitForTimeout(300);
+    R('v1.42 Pet profile',lang+': a full browser shows a clear message instead of failing silently', (await q.textContent('#petErr'))===S[lang].petsFull);
+    await go(q,'#pets',100); await q.reload(); await q.waitForTimeout(800); await q.click('[data-del]'); await q.waitForTimeout(150);
+    const armed=await q.textContent('[data-del]'); await q.click('[data-del]'); await q.waitForTimeout(500);
+    R('v1.42 Pet profile',lang+': delete asks for a second tap, then removes the profile from the browser', armed===S[lang].petsDeleteConfirm && !(await q.$('.pet-card')) && (await q.evaluate(()=>localStorage.getItem('lpf-pets-v1')))==='[]');
+    for(const w of [320,390]){ await q.setViewportSize({width:w,height:800}); await go(q,'#pets-new',600); R('v1.42 Pet profile',lang+' '+w+' px: the pet form fits without sideways scroll and buttons are 44 px', await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1) && (await q.locator('#petSave').boundingBox()).height>=44); }
+    R('v1.42 Pet profile',lang+': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 }
 
 // ---------- 14. AI fallback for a fresh visitor ----------

@@ -210,7 +210,7 @@ html[lang="ar"] .hero h1 { line-height: 1.3; }
 .band.closed { background: var(--surface-2); color: var(--muted); border-bottom: 1px solid var(--line); }
 .card .photo { position: relative; }
 .thumb { position: relative; aspect-ratio: 4 / 3; background: var(--surface-2); display: grid; place-items: center; color: var(--muted); overflow: hidden; }
-.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; } /* v1.41: whole photo visible (portrait pets were cut) */
 .ph { display: grid; place-items: center; gap: 4px; color: var(--muted); font-size: var(--fs-sm); }
 .ph .ic { width: 40px; height: 40px; opacity: .55; }
 .card .badges { position: absolute; top: 8px; inset-inline-start: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
@@ -337,8 +337,8 @@ html[lang="ar"] legend { letter-spacing: 0; }
 .flyer-photo { border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; background: var(--surface); }
 .flyer-photo .band { min-height: 2.75rem; font-size: var(--fs-md); padding: 8px 16px; gap: 8px; }
 .flyer-photo .band .ic { width: 20px; height: 20px; }
-.gallery .main { background: var(--surface-2); aspect-ratio: 1 / 1; display: grid; place-items: center; color: var(--muted); }
-.gallery .main img { width: 100%; height: 100%; object-fit: contain; }
+.gallery .main { background: var(--surface-2); aspect-ratio: 1 / 1; display: grid; place-items: center; color: var(--muted); position: relative; overflow: hidden; }
+.gallery .main img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 /* Phones: a shorter photo keeps the Share / Copy link / Poster row above the tab bar right after publishing. */
 @media (max-width: 560px) { .gallery .main { aspect-ratio: 4 / 3; max-height: 38vh; } }
 .gallery .thumbs { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -884,3 +884,22 @@ html[lang="ar"] .hero h1 { line-height: 1.2; letter-spacing: 0; }
 
 /* v1.40 (B20261217112034): the field that holds a phone number is marked in the same red as the colour error. */
 input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--lost); box-shadow: 0 0 0 1px var(--lost); }
+
+/* v1.41 (B20261219001503): AI label in the footer and the per-post "AI checked" line */
+.ai-checked { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; font-size: .92rem; color: var(--ink); font-weight: 600; }
+.ai-checked[hidden] { display: none; }
+.ai-how { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 6px; background: none; border: 0; color: var(--brand); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ai-how .ic { width: 18px; height: 18px; }
+.ai-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
+/* v1.41: the "run by AI" headline is a full sentence, so it is set smaller than the old 4-word title; the two big
+   Lost / Found buttons stay on the first phone screen. */
+.hero h1#heroTitle { font-size: clamp(1.75rem, 3.6vw, 2.9rem); line-height: 1.12; max-width: 24ch; }
+html[lang="ar"] .hero h1#heroTitle { line-height: 1.3; }
+@media (max-width: 560px) { .hero h1#heroTitle { font-size: 1.6rem; } }
+/* v1.42 pet profiles: one card per row up to tablet width, so "My pet is lost: post now" stays on one or two lines */
+.pets #petsGrid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.pet-card .body { display: grid; gap: 10px; padding: 14px; }
+.pet-card .pet-name { font-size: var(--fs-lg); margin: 0; }
+.pet-card .meta { margin: 0; }
+.pet-card .btn.block { width: 100%; justify-content: center; }
+.pets #petsAdd { margin-top: 16px; }

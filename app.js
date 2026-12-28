@@ -1,4 +1,4 @@
-import { STRINGS, CITIES, RIYADH_DISTRICTS, COUNTRIES, countryById, countryOf, citiesIn, getCountry, setCountry, defaultCity } from "./i18n.js";
+import { STRINGS, CHIP_WORDS, loadLang, loadAll, CITIES, RIYADH_DISTRICTS, COUNTRIES, countryById, countryOf, citiesIn, getCountry, setCountry, defaultCity } from "./i18n.js";
 import { openStore, shrink } from "./data.js";
 import { icon } from "./icons.js";
 import { hasPhone, rowHasPhone, edgeDigits, errKind, LIMITS, roundPin, redFlag } from "./guard.js";
@@ -11,13 +11,14 @@ let scoreMatch, computeFingerprints, missingWork, photoMatchPct, BASIC_MODEL, re
   NOTICE_VERSION, privacyHtml, termsHtml, routeMore, drawMoreAdmin, routeDash;
 const needMatch = once(() => import("./match.js").then(m => { ({ scoreMatch } = m); }));
 const needAI = once(() => import("./ai.js").then(m => { ({ computeFingerprints, missingWork, photoMatchPct, BASIC_MODEL } = m); }));
-const needPoster = once(() => import("./poster.js").then(m => { ({ renderPoster, canvasBlob, SIZES } = m); }));
+const needPoster = once(() => Promise.all([import("./poster.js"), loadAll()]).then(([m]) => { ({ renderPoster, canvasBlob, SIZES } = m); })); // posters can print both languages
 const needLegal = once(() => import("./legal.js").then(m => { ({ NOTICE_VERSION, privacyHtml, termsHtml } = m); }));
 const needHelp = once(() => import("./help.js").then(m => { help = m.mountHelp({ getLang: () => lang, cfg }); }));
 const needMore = once(() => Promise.all([import("./more.js"), needHelp()]).then(([m]) => {
   m.initMore({ store: () => store, lang: () => lang, app, cfg, toast, requireAccount, needLogin, errMsg, route, mentionsMoney, asksForCode, msgWarns, get help() { return help; } });
   ({ routeMore, drawMoreAdmin } = m);
 }));
+const needPets = once(() => import("./pets.js")); // v1.42 pet profiles, kept only in this browser
 const needBoost = once(() => import("./boost.js")); // v1.39 price test, only when cfg.boostTest is true
 const needAdmin = once(() => import("./admin.js").then(m => {
   m.initAdmin({ get store() { return store; }, app, t, esc, icon, toast, requireAccount, route });
@@ -36,7 +37,7 @@ const app = document.getElementById("app");
 
 /* ---------- helpers ---------- */
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const t = k => (STRINGS[lang] && STRINGS[lang][k] != null ? STRINGS[lang][k] : (STRINGS.en[k] != null ? STRINGS.en[k] : k));
+const t = k => (STRINGS[lang] && STRINGS[lang][k] != null ? STRINGS[lang][k] : ((STRINGS.en || {})[k] != null ? STRINGS.en[k] : k));
 const safeImg = u => typeof u === "string" && (u.startsWith("https://") || u.startsWith("data:image/")) ? u : null;
 const city = id => CITIES.find(c => c.id === id) || CITIES.find(c => c.id === countryById(getCountry()).other);
 // v1.24: posts are listed and matched only within one country (the visitor's choice, or the post's own country).
@@ -97,7 +98,7 @@ function errMsg(e) { const k = errKind(e); return k === "limit" ? t("errLimit") 
 let XL = null;
 const xlate = () => XL || (XL = (() => {
   const m = new Map(), add = (e, a) => { if (e && a) { m.set(e.trim().toLowerCase(), { en: e, ar: a }); m.set(a.trim().toLowerCase(), { en: e, ar: a }); } };
-  for (const k of [...COLOUR_CHIPS, ...EYE_CHIPS]) add(STRINGS.en[k], STRINGS.ar[k]);
+  for (const k of [...COLOUR_CHIPS, ...EYE_CHIPS]) add(CHIP_WORDS.en[k], CHIP_WORDS.ar[k]);
   for (const [e, a] of RIYADH_DISTRICTS) add(e, a);
   return m;
 })());
@@ -123,6 +124,10 @@ function setLang(l) {
   const cf = document.getElementById("countryFoot"); if (cf) cf.innerHTML = countryLine("countryFootLine");
   syncFootCountry();
   document.getElementById("safetyLine").textContent = t("safety");
+  // v1.41 (B20261219001503): say where AI is used, with a link to how it works.
+  const aiT = document.getElementById("aiLineText"), aiH = document.getElementById("aiLineHow");
+  if (aiT) aiT.textContent = t("aiSiteLine");
+  if (aiH) { aiH.textContent = t("aiHowLink"); aiH.onclick = aiHow; }
   document.getElementById("privacyTitle").textContent = t("privacy") + ":";
   document.getElementById("privacyText").textContent = t("privacyText");
   document.title = t("appName");
@@ -455,6 +460,7 @@ async function route() {
     else if (h.startsWith("case-")) await viewCase(h.slice(5));
     else if (h.startsWith("edit-")) await viewEdit(h.slice(5));
     else if (h === "mine") { if (await requireAccount("#mine")) await viewMine(); }
+    else if (h === "pets" || h.startsWith("pets-")) { const m = await needPets(); m.viewPets({ t, app, icon, toast, speciesWord, writeDraft }, h.startsWith("pets-") ? h.slice(5) : null); }
     else if (h === "signin") viewSignin();
     else if (h === "consent") await viewConsent();
     else if (h === "account") await viewAccount();
@@ -559,6 +565,7 @@ const readDraft = key => {
   return {};
 };
 const writeDraft = (key, o) => { try { localStorage.setItem(key, JSON.stringify({ ...o, _at: Date.now() })); } catch (e) { /* optional */ } };
+const hasPets = () => { try { return (localStorage.getItem("lpf-pets-v1") || "[]").length > 2; } catch (e) { return false; } };
 const waLink = phone => { const dg = String(phone || "").replace(/[^\d]/g, "").replace(/^00/, "").replace(/^0/, countryById(getCountry()).dial); return dg.length >= 9 ? "https://wa.me/" + dg : ""; };
 
 async function viewPosterMaker(caseId) {
@@ -811,7 +818,8 @@ function viewReport(kind) {
 
   app.innerHTML = `<div class="form-wrap">
   <div class="form-intro ${kind}">${icon(lost ? "search" : "heart")}<div><h1>${esc(t(lost ? "reportLostTitle" : "reportFoundTitle"))}</h1><p>${esc(t(lost ? "reportLostSub" : "reportFoundSub"))}</p></div></div>
-  ${restored ? `<p class="notice">${esc(t("draftRestored"))}</p>` : ""}
+  ${restored ? `<p class="notice" id="draftNote">${esc(t(lost && draft.fromPet ? "petsFromProfile" : "draftRestored"))}</p>` : ""}
+  ${lost && !draft.fromPet && hasPets() ? `<a class="btn sm" id="usePet" href="#pets">${icon("paw")}${esc(t("petsUseSaved"))}</a>` : ""}
   <ol class="progress" aria-label="${esc(t("stepOf").replace("{n}", "1").replace("{total}", "4"))}">
     ${["stepPhotos", "stepLooks", "stepWhere", "stepPublish"].map((k, i) => `<li data-p="${i + 1}"><span>${i + 1}</span>${esc(t(k))}</li>`).join("")}
   </ol>
@@ -916,6 +924,8 @@ function viewReport(kind) {
       w.append(img, x); prev.append(w);
     });
   };
+  // v1.42: "My pet is lost" on a saved pet profile brings its photos along (kept only in this browser until now).
+  if (lost && draft.fromPet) needPets().then(m => { const r = m.takePetForReport(); if (r && r.files.length && !files.length) { files = r.files.slice(0, 4); drawPrev(); } }).catch(() => null);
   document.getElementById("photos").addEventListener("change", ev => {
     const add = Array.from(ev.target.files || []).filter(f => f.type.startsWith("image/"));
     files = files.concat(add).slice(0, 4); ev.target.value = ""; drawPrev();
@@ -1149,6 +1159,7 @@ async function viewCase(id) {
   </div>
   <div class="section-head"><div><h2>${esc(t("matchesTitle"))}</h2><p>${esc(t("matchesHelp"))}</p></div>${mine ? `<label class="check" style="padding:8px 12px"><input type="checkbox" id="showHidden"> <span>${esc(t("showHidden"))}</span></label>` : ""}</div>
   <div class="ai-box"><div class="ai-head">${icon("sparkle")}<div><b>${esc(t("aiTitle"))}</b><p>${esc(t(c.kind === "lost" ? "aiIntroLost" : "aiIntroFound"))}</p></div></div>
+    <p class="ai-checked" id="aiChecked" hidden><span id="aiCheckedText"></span> <button type="button" class="ai-how" id="aiCheckedHow">${icon("help")}<span>${esc(t("aiHowLink"))}</span></button></p>
     <p class="ai-status" id="aiStatus" role="status" aria-live="polite"></p></div>
   <div id="matches" class="list"><p class="muted">${esc(t("loading"))}</p></div>
   ${c.status === "open" ? otherSitesPanel(c) : ""}`;
@@ -1433,6 +1444,7 @@ async function drawMatches(c, mine) {
   if (mine) document.getElementById("showHidden").onchange = show;
   show();
   banner(ranked);
+  aiChecked(ranked, cands.filter(o => o.id !== c.id).length);
 
   // ---- AI photo search (runs after the page is shown, never blocks it) ----
   const panel = document.getElementById("aiStatus");
@@ -1469,6 +1481,7 @@ async function drawMatches(c, mine) {
     ranked = combine(c, cands, visual);
     show();
     banner(ranked);
+    aiChecked(ranked, cands.filter(o => o.id !== c.id).length);
     const similar = Object.values(visual).filter(v => v.pct >= 65).length;
     const done = similar ? t("aiDone").replace("{n}", similar) : t("aiDoneNone");
     say(`${icon("sparkle")}<span>${esc(done)}${note ? " " + esc(note) : ""} ${esc(t("aiNote"))}</span>`, note ? "warn" : "ok");
@@ -1478,6 +1491,17 @@ async function drawMatches(c, mine) {
     const rb = document.getElementById("aiRetry"); if (rb) rb.onclick = () => drawMatches(c, mine);
   }
 }
+
+// v1.41 (B20261219001503): "AI checked 128 posts · 2 possible matches" on every post, counted from this match run
+// (nothing new is stored). "Possible" uses the same 50% line as the banner below.
+function aiChecked(ranked, n) {
+  const p = document.getElementById("aiChecked"), s = document.getElementById("aiCheckedText"); if (!p || !s) return;
+  const m = ranked.filter(r => r.score >= 50).length;
+  s.textContent = t(n === 1 ? "aiChecked_one" : "aiChecked").replace("{n}", n).replace("{m}", m);
+  p.hidden = false;
+  const h = document.getElementById("aiCheckedHow"); if (h) h.onclick = aiHow;
+}
+function aiHow() { needHelp().then(() => help && help.ask(t("aiHowQ"))); }
 
 // Short banner near the top of a post: "3 possible matches – see them".
 function banner(ranked) {
@@ -1571,6 +1595,7 @@ async function viewMine() {
   const news = await computeNews();
   app.innerHTML = `
   <h1>${esc(t("mineTitle"))}</h1>
+  <a class="more-card" id="minePets" href="#pets">${icon("paw")}<div><b>${esc(t("petsTitle"))}</b><span>${esc(t("petsCardSub"))}</span></div>${icon("arrow", "ic flip")}</a>
   <p class="ai-status busy" id="healChip" hidden>${spinner()}${esc(t("aiHealing"))}</p>
   ${news.msgs || news.posts || news.sightings ? `<button type="button" class="match-banner" id="newsBanner">${icon("sparkle")}<span>${esc(t("newsLine").replace("{m}", news.msgs).replace("{p}", news.posts))}${news.sightings ? " " + esc(t("newsSightings").replace("{s}", news.sightings)) : ""}</span></button>` : ""}
   <div class="grid" id="mineGrid" style="margin-top:14px">${cases.map(c => mineItem(c, (news.sightsByCase || {})[c.id] || 0)).join("") ||
@@ -1610,6 +1635,8 @@ async function viewMine() {
   let saved = null;
   try { saved = localStorage.getItem("lpf-lang"); } catch (e) { /* optional */ }
   lang = saved || ((navigator.language || "").toLowerCase().startsWith("ar") ? "ar" : "en");
+  lang = lang === "ar" ? "ar" : "en";
+  await loadLang(lang); // v1.41: only the visitor's language is downloaded
   try { store = await openStore(cfg); }
   catch (e) { console.error(e); app.innerHTML = `<p class="err">${esc(STRINGS[lang].errSave)}</p>`; return; }
   // Back from Google: continue to the consent step (new users) or to the page they wanted.
@@ -1619,7 +1646,7 @@ async function viewMine() {
     try { history.replaceState(null, "", location.pathname + dest); } catch (e) { location.hash = dest; }
   }
   setLang(lang);
-  document.getElementById("langBtn").onclick = () => { setLang(lang === "ar" ? "en" : "ar"); refreshHeader(); route(); };
+  document.getElementById("langBtn").onclick = async () => { const next = lang === "ar" ? "en" : "ar"; await loadLang(next); setLang(next); refreshHeader(); route(); };
   // Text size: normal → large → extra large (remembered on this device).
   const sizes = ["", "lg", "xl"];
   let size = ""; try { size = localStorage.getItem("lpf-size") || ""; } catch (e) { /* optional */ }

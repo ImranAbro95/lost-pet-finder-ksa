@@ -745,3 +745,20 @@ reset role; set role authenticated; select set_config('request.jwt.claim.sub','d
 select t_true('v1.40 a moderator sees the report and reads the sighting note', $q$select exists (select 1 from public.item_reports where item_kind='sighting' and item_id='40000000-0000-0000-0000-0000000000e1') and exists (select 1 from public.sightings where id='40000000-0000-0000-0000-0000000000e1' and note like 'I have your cat%')$q$);
 reset role;
 delete from public.item_reports where item_id = '40000000-0000-0000-0000-0000000000e1'; delete from public.cases where id::text like '40000000-%';
+
+-- ===== v1.41 (B20261217043920): match marks only on your own posts, 200 per post, 2,000 per person
+insert into auth.users values ('41000000-0000-0000-0000-000000000001','v141a@example.test'), ('41000000-0000-0000-0000-000000000002','v141b@example.test');
+insert into public.profiles (user_id, privacy_version, accepted_at, is_adult) values ('41000000-0000-0000-0000-000000000001','2026-12-12',now(),true), ('41000000-0000-0000-0000-000000000002','2026-12-12',now(),true);
+insert into public.cases (id,owner_id,kind,species,colors,city,event_date) values ('41000000-0000-0000-0000-0000000000c1','41000000-0000-0000-0000-000000000001','lost','cat','grey','riyadh',current_date), ('41000000-0000-0000-0000-0000000000c2','41000000-0000-0000-0000-000000000002','found','cat','grey','riyadh',current_date);
+insert into public.cases (id,owner_id,kind,species,colors,city,event_date) select ('41000000-0000-0000-0001-'||lpad(g::text,12,'0'))::uuid,'41000000-0000-0000-0000-000000000002','found','cat','grey','riyadh',current_date from generate_series(1,201) g;
+set role authenticated; select set_config('request.jwt.claim.sub','41000000-0000-0000-0000-000000000001',false);
+select t_ok('v1.41 a mark on my own post is allowed', $q$insert into public.marks (case_id,other_id,state) values ('41000000-0000-0000-0000-0000000000c1','41000000-0000-0000-0000-0000000000c2','opened')$q$);
+select t_ok('v1.41 an upsert of an existing mark is allowed', $q$insert into public.marks (case_id,other_id,state) values ('41000000-0000-0000-0000-0000000000c1','41000000-0000-0000-0000-0000000000c2','possible') on conflict (owner_id,case_id,other_id) do update set state = excluded.state$q$);
+select t_no('v1.41 a mark on someone else''s post is refused', $q$insert into public.marks (case_id,other_id,state) values ('41000000-0000-0000-0000-0000000000c2','41000000-0000-0000-0000-0000000000c1','opened')$q$, 'row-level security');
+select t_ok('v1.41 exactly 200 marks on one post are allowed', $q$insert into public.marks (case_id,other_id,state) select '41000000-0000-0000-0000-0000000000c1', ('41000000-0000-0000-0001-'||lpad(g::text,12,'0'))::uuid, 'not' from generate_series(1,199) g$q$);
+select t_no('v1.41 a 201st mark on one post is refused (rate_limit)', $q$insert into public.marks (case_id,other_id,state) values ('41000000-0000-0000-0000-0000000000c1','41000000-0000-0000-0001-000000000201','opened')$q$, 'rate_limit');
+select t_ok('v1.41 changing an existing mark at the limit is allowed', $q$update public.marks set state = 'possible' where case_id = '41000000-0000-0000-0000-0000000000c1' and other_id = '41000000-0000-0000-0001-000000000001'$q$);
+select t_ok('v1.41 removing marks is allowed', $q$delete from public.marks where case_id = '41000000-0000-0000-0000-0000000000c1'$q$);
+select t_true('v1.41 none left after removal', $q$select not exists (select 1 from public.marks where case_id = '41000000-0000-0000-0000-0000000000c1')$q$);
+reset role; select set_config('request.jwt.claim.sub','',false);
+delete from public.cases where id::text like '41000000-%';
