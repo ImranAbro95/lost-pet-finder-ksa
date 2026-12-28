@@ -1,4 +1,4 @@
-import { LIMITS, limitError, roundRowPin } from "./guard.js";
+import { LIMITS, limitError, roundRowPin, shortEndpoint } from "./guard.js";
 // v1.25 reunion stories (B008): the consent wording version stored with each story (i18n storyConsent; schema.sql section 23).
 export const STORY_CONSENT = "story-2026-12-09";
 export const STORY_LIMITS = { min: 10, max: 400, perDay: 5 };
@@ -94,9 +94,10 @@ class SupabaseStore {
     const vectors = ids.length ? await q("photo_vectors", "case_id, photo_index, crop, model, v, created_at").in("case_id", ids) : { data: [] };
     const st = await q("reunion_stories", "case_id, story, show_photo, consent_version, created_at").eq("owner_id", this.uid); // v1.25
     const boost = await q("boost_marks", "case_id, tapped, answered"); // v1.39: only my own rows are readable
+    const alerts = await this.exportAlerts(); // v1.48: alert choices, push address shortened (Compliance condition g)
     const more = await this.exportMore(); // v1.18: care requests and offers, adoption, chats, suggested places, ratings, item reports
     await this.logPrivacy("export");
-    return { exported_at: new Date().toISOString(), account: { id: this.uid, email: this.email },
+    return { ...alerts, exported_at: new Date().toISOString(), account: { id: this.uid, email: this.email },
       profile: profile.data, consents: consents.data, posts: cases.data, messages: messages.data, match_marks: marks.data,
       reports_sent: reports.data || [], sightings_sent: sightings.data || [], photo_fingerprints: vectors.data || [], reunion_stories: st.data || [], boost_test: boost.data || [], ...more };
   }
@@ -116,6 +117,27 @@ class SupabaseStore {
   }
 
   /* ---- admin (allowed only for profiles with is_admin = true, enforced by the database) ---- */
+  /* ---- v1.47 verified partners (invite-only; the database checks who may do what) ---- */
+  async partnerBadges() { const { data, error } = await this.sb.rpc("partner_badges"); if (error) throw error; return data || []; }
+  async createPartnerInvite() { const { data, error } = await this.sb.rpc("create_partner_invite"); if (error) throw error; return data; }
+  async acceptPartnerInvite(token, org) { await this.ensureUser(); const { error } = await this.sb.rpc("accept_partner_invite", { p_token: token, p_org: org || null }); if (error) throw error; this._profile = null; }
+  async endPartner(uid) { const { error } = await this.sb.rpc("end_partner", { p_user: uid }); if (error) throw error; this._profile = null; }
+  async listPartners() { const { data, error } = await this.sb.rpc("list_partners"); if (error) throw error; return data || []; }
+  /* ---- v1.48 match alerts and neighbour helpers (schema.sql v1.48) ---- */
+  async pushKey() { const { data, error } = await this.sb.rpc("push_public_key"); if (error) throw error; return data || ""; }
+  async myPushSubs() { if (!this.uid) return []; const { data, error } = await this.sb.from("push_subscriptions").select("id, kind, case_id, created_at, expires_at").eq("user_id", this.uid); if (error) throw error; return data || []; }
+  async addPushSub(kind, caseId, s) {
+    await this.ensureUser();
+    let d = this.sb.from("push_subscriptions").delete().eq("user_id", this.uid).eq("kind", kind).eq("endpoint", s.endpoint); d = caseId ? d.eq("case_id", caseId) : d.is("case_id", null);
+    const r = await d; if (r.error) throw r.error;
+    const { error } = await this.sb.from("push_subscriptions").insert({ user_id: this.uid, kind, case_id: caseId || null, endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth }); if (error) throw error;
+  }
+  async removePushSubs(kind, caseId) { let d = this.sb.from("push_subscriptions").delete().eq("user_id", this.uid).eq("kind", kind); if (caseId) d = d.eq("case_id", caseId); const { error } = await d; if (error) throw error; }
+  async getHelper() { if (!this.uid) return null; const { data, error } = await this.sb.from("helper_choices").select("districts, species, created_at, expires_at").eq("user_id", this.uid).maybeSingle(); if (error) throw error; return data; }
+  async saveHelper({ districts, species }) { await this.ensureUser(); const { error } = await this.sb.from("helper_choices").upsert({ user_id: this.uid, city: "riyadh", districts, species }, { onConflict: "user_id" }); if (error) throw error; }
+  async removeHelper() { const a = await this.sb.from("helper_choices").delete().eq("user_id", this.uid); if (a.error) throw a.error; await this.removePushSubs("helper", null); }
+  async renewAlerts() { const { error } = await this.sb.rpc("renew_alerts"); if (error) throw error; }
+  async alertCounts() { const { data, error } = await this.sb.rpc("alert_counts"); if (error) throw error; return data || {}; }
   async listFlags() {
     // A reported private message comes with its text and sender (moderators may read reported messages only).
     const { data, error } = await this.sb.from("flags").select("*, message:messages(body, from_id, created_at)").order("created_at", { ascending: false }).limit(200);
@@ -434,6 +456,11 @@ class SupabaseStore {
   async clearItemReport(id) { return this._rows(this.sb.from("item_reports").delete().eq("id", id)); }
 
   // "Download my data": everything of mine in the v1.18 tables.
+  async exportAlerts() {
+    const [subs, helper] = await Promise.all([this.sb.from("push_subscriptions").select("kind, case_id, endpoint, created_at, expires_at").eq("user_id", this.uid),
+      this.sb.from("helper_choices").select("city, districts, species, created_at, expires_at").eq("user_id", this.uid).maybeSingle()]);
+    return { alerts_on_devices: (subs.data || []).map(s => ({ ...s, endpoint: shortEndpoint(s.endpoint) })), neighbour_helper: helper.data || null };
+  }
   async exportMore() {
     const me = this.uid, q = (t, sel = "*") => this.sb.from(t).select(sel);
     const [care, offers, adopt, apps, chats, places, ratings, reports] = await Promise.all([q("care_requests").eq("owner_id", me), q("care_offers").eq("helper_id", me),

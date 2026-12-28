@@ -603,7 +603,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   for(const l of ['en','ar']){ await q.evaluate(x=>localStorage.setItem('lpf-lang',x),l); await go(q,'#mine',100); await q.reload(); await q.waitForTimeout(900);
     const it=await q.$$eval('.mine-item',items=>items.map(i=>({share:(i.querySelector('[data-mine="share"]')||{}).href||'',poster:(i.querySelector('[data-mine="poster"]')||{}).getAttribute?.('href')||'',reun:(i.querySelector('[data-mine="reunited"]')||{}).getAttribute?.('href')||'',
       h:[...i.querySelectorAll('.mine-actions .btn')].map(b=>b.getBoundingClientRect().height)})));
-    const x=it[0]||{}; R('v1.17 My posts',`${l}: each open post has Share on WhatsApp, Make a poster and "We are reunited!", 44 px tall`, it.length===1 && x.share.startsWith('https://wa.me/?text=') && decodeURIComponent(x.share).includes('#case-'+mine1) && x.poster==='#poster-'+mine1 && x.reun==='#case-'+mine1 && x.h.length===3 && x.h.every(h=>h>=44) && (await q.textContent('.mine-actions')).includes(S[l].markReunited), JSON.stringify(x)); }
+    const x=it[0]||{}; R('v1.17 My posts',`${l}: each open post has Share on WhatsApp, Make a poster and "We are reunited!", 44 px tall`, it.length===1 && x.share.startsWith('https://wa.me/?text=') && decodeURIComponent(x.share).includes('#case-'+mine1) && x.poster==='#poster-'+mine1 && x.reun==='#case-'+mine1 && x.h.length>=3 && x.h.every(h=>h>=44) && (await q.textContent('.mine-actions')).includes(S[l].markReunited), JSON.stringify(x)); }
   await q.evaluate(()=>localStorage.setItem('lpf-lang','en'));
   // B005: sightings. Owner side first: someone else reports a sighting of my lost post.
   await q.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.sightings=(d.sightings||[]).concat([{id:'sx1',case_id:id,reporter_id:'someone-else',area:'Hittin, near the mosque',seen_at:new Date(Date.now()-36e5).toISOString(),note:'Looked healthy, walking north',lat:24.76,lng:46.6,hidden:false,created_at:new Date().toISOString()}]); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },mine1);
@@ -774,7 +774,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.19 Layout','360 px: the home page with the new section never scrolls sideways', !(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)));
   { const sch=src('repo/supabase/schema.sql'), mig=src('repo/supabase/migrations/20261204150000_v1_21_lock_internal_functions.sql').split('\n').slice(2).join('\n');
     const trig=[...sch.matchAll(/create or replace function public\.(\w+)\(\) returns trigger/g)].map(m=>m[1]);
-    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story|record_quota|mark|case_v144|case_v145)|^clear_seen_again_from_sighting$|^round_case_pin$|^record_(case|more)_consent$/.test(f)&&!mig.includes('public.'+f+'()'));
+    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story|record_quota|mark|case_v144|case_v145|profile_v147|push_v148|helper_v148)|^clear_seen_again_from_sighting$|^case_alerts_v148$|^round_case_pin$|^record_(case|more)_consent$/.test(f)&&!mig.includes('public.'+f+'()'));
     R('v1.21 Database','every older trigger function is locked (not callable as an API endpoint), migration = schema section 20', sch.includes('-- 20. v1.21')&&sch.includes(mig.trim())&&!missing.length&&!/^\s*drop\b/im.test(mig), missing.join()); }
   // ---- v1.22: administrator dashboard
   { await q.setViewportSize({width:390,height:844}); await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); const wasIn=await q.evaluate(()=>{ try { return localStorage.getItem('lpf-demo-user'); } catch(e){ return null; } }); if(!wasIn) await signin(q); await reload(q,'#dashboard',900);
@@ -1278,14 +1278,15 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
     && /round\(new\.lat::numeric, 3\)/.test(mig) && /round\(new\.lng::numeric, 3\)/.test(mig) && /before insert or update of lat, lng on public\.cases/.test(mig) && /update public\.cases set lat = round\(lat::numeric, 3\)/.test(mig) && g.PIN_DECIMALS===3, mf||'missing');
   // A tiny stand-in for the map library (outside sites are blocked in QA) that records what is drawn.
   const LSTUB=()=>{ window.__L=[]; const obj=(kind,args)=>{ const o={kind,args,addTo(m){ window.__L.push({kind,args}); return o; },bindPopup(){return o;},setLatLng(ll){ o.args=[ll]; return o; },remove(){}}; return o; };
-    window.L={ map(){ const m={h:{},setView(){return m;},fitBounds(){return m;},getZoom(){return 11;},on(e,f){ m.h[e]=f; return m; },remove(){}}; window.__map=m; return m; },
-      tileLayer(){ return {addTo(){}}; }, circle:(c,o)=>obj('circle',[c,o]), circleMarker:(c,o)=>obj('circleMarker',[c,o]), marker:c=>obj('marker',[c]) }; };
+    window.L={ map(){ const m={h:{},setView(){return m;},fitBounds(){return m;},getZoom(){return 14;},getBounds(){return {contains(){return true;}};},removeLayer(){return m;},on(e,f){ m.h[e]=f; return m; },off(){return m;},stop(){return m;},remove(){}}; window.__map=m; return m; },
+      tileLayer(){ return {addTo(){}}; }, circle:(c,o)=>obj('circle',[c,o]), circleMarker:(c,o)=>obj('circleMarker',[c,o]), divIcon:o=>o, layerGroup(){ const g={addLayer(x){ window.__L.push(x.rec); return g; },addTo(){return g;}}; return g; },
+      marker:(c,o)=>{ const m=obj('marker',[c]); m.on=()=>m; m.rec={kind:o&&o.icon&&/pet-pin/.test(o.icon.className||'')?'petpin':'marker',args:[c]}; return m; } }; };
   const q=await newPage(); await q.addInitScript(LSTUB); await fresh(q);
-  await q.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.push({id:'oldpin',owner_id:'someone-else',kind:'lost',species:'cat',pet_name:'Example old pin',breed:'',sex:'unknown',age_group:'unknown',colors:'grey',eye_color:'',markings:'',description:'',city:'riyadh',district:'Hittin',lat:24.71234,lng:46.67891,event_date:new Date().toISOString().slice(0,10),photos:[],status:'open',public_whatsapp:null,reward:null,created_at:new Date().toISOString()}); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); }); await q.reload(); await q.waitForTimeout(400);
+  await q.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.push({id:'oldpin',owner_id:'someone-else',kind:'lost',species:'cat',pet_name:'Example old pin',breed:'',sex:'unknown',age_group:'unknown',colors:'grey',eye_color:'',markings:'',description:'',city:'riyadh',district:'Hittin',lat:24.71234,lng:46.67891,on_map:true,event_date:new Date().toISOString().slice(0,10),photos:[],status:'open',public_whatsapp:null,reward:null,created_at:new Date().toISOString()}); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); }); await q.reload(); await q.waitForTimeout(400);
   await go(q,'#browse-lost',800); await q.click('#vMap'); await q.waitForTimeout(400);
   const drawn=await q.evaluate(()=>window.__L);
-  const areas=drawn.filter(x=>x.kind==='circle'), dots=drawn.filter(x=>x.kind==='circleMarker'), all=[...areas,...dots].map(x=>x.args[0]).flat();
-  R('v1.30 Pins','public browse map draws each pin as a ~150 m area around a point with at most 3 decimals (an old 5-decimal pin is shown rounded)', areas.length>0 && areas.length===dots.length && areas.every(x=>x.args[1].radius===150) && all.every(v=>Math.round(v*1000)/1000===v) && areas.some(x=>x.args[0][0]===24.712&&x.args[0][1]===46.679), JSON.stringify(drawn).slice(0,160));
+  const pp=drawn.filter(x=>x&&x.kind==='petpin'), all=pp.map(x=>x.args[0]).flat();
+  R('v1.30 Pins','public browse map (v1.46 photo pins) puts each pin at a point with at most 3 decimals (an old 5-decimal pin is shown rounded)', pp.length>0 && all.every(v=>Math.round(v*1000)/1000===v) && pp.some(x=>x.args[0][0]===24.712&&x.args[0][1]===46.679), JSON.stringify(drawn).slice(0,160));
   await signin(q); await go(q,'#report-lost',400); await q.setInputFiles('#photos','c2.jpg'); await q.click('#nextBtn'); await q.waitForTimeout(150);
   await q.click('label.chip:has-text("white")'); await q.click('#nextBtn'); await q.waitForTimeout(300);
   R('v1.30 Pins','step 3 shows the public-pin warning under the map', await q.isVisible('#pinPrivacy') && (await q.textContent('#pinPrivacy')).includes('rounded to about 100 m'));
@@ -1687,7 +1688,7 @@ for(const lang of ['en','ar']) for(const w of [390,1280]){ const q=await newPage
 // ---------- v1.44: "seen here again" with the owner's disclaimer (B20261227215404) and the collar tag (B20261227215408) ----------
 { const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const S=await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll(); const LG=await import('file://'+path.join(ROOT,'legal.js')+'?v144');
   const crypto=require('crypto'); const sha=x=>crypto.createHash('sha256').update(x).digest('hex');
-  R('v1.44 Privacy','notice (EN + AR, every country) says the owner may show a sighting\'s area, date and rounded point, never the note or account; version 2026-12-28', LG.NOTICE_VERSION==='2026-12-28' && ['sa','ae','pk'].every(c=>/If the owner chooses "Use as last seen", the area, date and rounded map point \(never your note or account\) are shown on the post, marked as reported by a visitor/.test(LG.privacyHtml('en',{},c)) && /استخدمه كآخر مكان شوهد فيه/.test(LG.privacyHtml('ar',{},c))));
+  R('v1.44 Privacy','notice (EN + AR, every country) says the owner may show a sighting\'s area, date and rounded point, never the note or account; version 2026-12-28 or later', LG.NOTICE_VERSION>='2026-12-28' && ['sa','ae','pk'].every(c=>/If the owner chooses "Use as last seen", the area, date and rounded map point \(never your note or account\) are shown on the post, marked as reported by a visitor/.test(LG.privacyHtml('en',{},c)) && /استخدمه كآخر مكان شوهد فيه/.test(LG.privacyHtml('ar',{},c))));
   const mig=src('repo/supabase/migrations/20261228110000_v1_44_seen_again_tag.sql'), SQ=src('repo/supabase/schema.sql');
   R('v1.44 Database','migration and schema: seen-again only through use_sighting (sightings sent after the release), tag hash only on found posts, no DROP', [mig,SQ].every(x=>/create or replace function public\.use_sighting/.test(x) && /seen_again_from/.test(x) && /tag_hash ~ '\^\[0-9a-f\]\{64\}\$'/.test(x) && /tag code only on found posts/.test(x)) && !/\bdrop\b/i.test(mig.replace(/^--.*$/mg,'')));
   R('v1.44 Compliance','ROPA rows 2 and 14 list the seen-again fields and the tag hash', /seen_again_\*/.test(src('repo/compliance/ropa.md')) && /tag_hash/.test(src('repo/compliance/ropa.md')) && /notice 2026-12-28/.test(src('repo/compliance/ropa.md')));
@@ -1745,6 +1746,189 @@ for(const lang of ['en','ar']) for(const w of [390,1280]){ const q=await newPage
       const after=JSON.parse(localStorage.getItem('lpf-demo-v1')).cases.find(c=>c.id===id); return {before, after: after ? after.seen_again_area : 'post gone'}; },[id,how]);
     R('v1.45 Seen again','demo store: when the sighting is '+(how==='account'?'removed with its sender\'s account':how==='hide'?'hidden':'deleted')+', the copy on the post goes', res.before==='Al Yasmin' && (res.after===null || res.after===undefined), JSON.stringify(res));
     await q.context().close(); }
+}
+
+// ---------- v1.46: Booking.com-style map with Compliance's rules (B20261227215405). Leaflet 1.9.4 is served from tests/vendor
+// (the same file the page loads from cdnjs), so the real map runs; map tiles stay blocked. ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const S=await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll(); const LG=await import('file://'+path.join(ROOT,'legal.js')+'?v146');
+  R('v1.46 Privacy','notice (EN + AR, every country) says pinned posts show on the public map at about 100 m unless the owner opts out; version moved on', LG.NOTICE_VERSION>'2026-12-28' && ['sa','ae','pk'].every(c=>/your post also appears on the public map of lost and found pets, at about 100 m and never at the exact spot, unless you choose "Don't show my post on the map"/.test(LG.privacyHtml('en',{},c)) && /يظهر منشورك أيضاً على الخريطة العامة/.test(LG.privacyHtml('ar',{},c))));
+  const mig=src('repo/supabase/migrations/20261228140000_v1_46_map.sql');
+  R('v1.46 Database','posts made before v1.46 stay off the map (on_map default false); no DROP', /add column if not exists on_map boolean not null default false/.test(mig) && /on_map boolean not null default false/.test(src('repo/supabase/schema.sql')) && !/\bdrop\b/i.test(mig.replace(/^--.*$/mg,'')));
+  R('v1.46 Compliance','ROPA row 2 says posts show on the public map unless the owner opts out, old posts off', /cases\.on_map/.test(src('repo/compliance/ropa.md')) && /posts made before v1\.46 default off/.test(src('repo/compliance/ropa.md')));
+  const withLeaflet=async q=>{ await q.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/leaflet\/1\.9\.4\/leaflet\.min\.js/,r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(__dirname,'vendor','leaflet-1.9.4.js'))})); await q.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/leaflet\/1\.9\.4\/leaflet\.min\.css/,r=>r.fulfill({contentType:'text/css',body:fs.readFileSync(path.join(__dirname,'vendor','leaflet-1.9.4.css'))})); };
+  for(const lang of ['en','ar']){ const q=await newPage({viewport:{width:390,height:900}}); await withLeaflet(q); const reqs=[]; q.on('request',r=>reqs.push(r.url())); await fresh(q,lang); await signin(q);
+    const now=new Date().toISOString(), day=now.slice(0,10);
+    await q.evaluate(([now,day])=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); const b={kind:'found',species:'cat',colors:'grey',city:'riyadh',event_date:day,photos:[],status:'open',held_for:null,created_at:now,owner_id:'someone-else'};
+      d.cases.push({...b,id:'m1',district:'Hittin',lat:24.7612,lng:46.6034,on_map:true},{...b,id:'m2',district:'Hittin',lat:24.7651,lng:46.6011,on_map:false},{...b,id:'m3',district:'Olaya',lat:24.6901,lng:46.6852,on_map:true,held_for:'sale'},{...b,id:'m4',district:'Olaya',lat:24.6912,lng:46.6861,on_map:true,status:'closed'},{...b,id:'m5',district:'Al Malqa',lat:null,lng:null,on_map:true},{...b,id:'m6',district:'Al Malqa',lat:24.8112,lng:46.6123,on_map:true});
+      localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },[now,day]);
+    await go(q,'#browse-found',100); await q.reload(); await q.waitForTimeout(1000); R('v1.46 Map',lang+': List / Map switch is offered when the map library loads', await q.isVisible('#vMap'));
+    await q.click('#vMap'); await q.waitForTimeout(1200);
+    const pins=await q.$$eval('#mapBox .pet-pin [data-pin]',e=>e.map(x=>x.dataset.pin));
+    const bubbles=await q.$$eval('#mapBox .pet-bubble',e=>e.length);
+    R('v1.46 Map',lang+': only open, unheld posts whose owner left "on the map" on and that have a pin become pins (not off, held, closed or pinless posts)', pins.includes('m1') && pins.includes('m6') && !['m2','m3','m4','m5'].some(x=>pins.includes(x)) || (bubbles>0 && !pins.length), JSON.stringify({pins,bubbles}));
+    R('v1.46 Map',lang+': the hint says pins are approximate (about 100 m)', (await q.textContent('#mapHint')).includes(S[lang].mapHint));
+    const cnt=await q.textContent('#count'); const listIds=await q.$$eval('#results a.card',e=>e.map(a=>a.getAttribute('href').slice(6)));
+    R('v1.46 Map',lang+': the list follows the map: only map posts, and a count of posts not on the map', listIds.length>=1 && listIds.every(id=>['m1','m6','ex2','ex3'].includes(id)) && cnt===S[lang].mapShowing.replace('{n}',listIds.length).replace('{m}',2), cnt+' '+listIds.join());
+    for(let i=0;i<6;i++){ await q.click('.leaflet-control-zoom-out').catch(()=>{}); await q.waitForTimeout(450); }
+    const zb=await q.$$eval('#mapBox .pet-bubble span',e=>e.map(x=>x.textContent)), zp=await q.$$eval('#mapBox .pet-pin',e=>e.length);
+    R('v1.46 Map',lang+': zoomed out, posts merge into district bubbles (posts without a pin or hidden from the map counted, never pinned)', zb.length>=2 && zp===0 && zb.includes('2'), JSON.stringify({zb,zp}));
+    let first='m1'; await q.evaluate(()=>{ const b=[...document.querySelectorAll('#mapBox .pet-bubble')].find(x=>x.textContent.trim()==='2'); b && b.click(); }); await q.waitForTimeout(1200);
+    { const vis=await q.evaluate(()=>{ const r=document.getElementById('mapBox').getBoundingClientRect(); return [...document.querySelectorAll('#mapBox .pet-pin [data-pin]')].filter(e=>{ const b=e.getBoundingClientRect(); return b.right>r.left && b.left<r.right && b.bottom>r.top && b.top<r.bottom; }).map(e=>e.dataset.pin); });
+      const ids=await q.$$eval('#results a.card',e=>e.map(a=>a.getAttribute('href').slice(6)));
+      R('v1.46 Map',lang+': tapping a district bubble zooms in, and the list shows exactly the pins in view', ids.length>=1 && ids.length===vis.length && ids.every(id=>vis.includes(id)) && ids.every(id=>['m1','m6'].includes(id)), ids.join()+' / '+vis.join());
+      first=ids[0]; await q.hover('#results a[href="#case-'+first+'"]'); await q.waitForTimeout(200); R('v1.46 Map',lang+': hovering a card highlights its pin', await q.$eval('#mapBox [data-pin="'+first+'"]',e=>e.classList.contains('hl')).catch(()=>false)); }
+    for(let i=0;i<8 && !(await q.$eval('.leaflet-control-zoom-in',e=>e.classList.contains('leaflet-disabled')));i++){ await q.click('.leaflet-control-zoom-in').catch(()=>{}); await q.waitForTimeout(450); }
+    R('v1.46 Map',lang+': the map stops at street level (zoom 16), never building level', await q.$eval('.leaflet-control-zoom-in',e=>e.classList.contains('leaflet-disabled')) && await q.isVisible('#mapBox [data-pin="'+first+'"]'));
+    const tools=await q.evaluate(()=>['mapQ','mapGo','nearMe'].map(id=>Math.round(document.getElementById(id).getBoundingClientRect().height)));
+    R('v1.46 Map',lang+': search box, Go and Near me are 44 px and the page does not scroll sideways', tools.every(h=>h>=44) && await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1), tools.join());
+    // report form: the choice is shown next to the pin before publishing
+    await go(q,'#report-lost',600); await q.setInputFiles('#photos','c2.jpg'); await q.click('#nextBtn'); await q.waitForTimeout(150); await q.click('label.chip:has-text("'+S[lang].cCream+'")'); await q.click('#nextBtn'); await q.waitForTimeout(300);
+    R('v1.46 Map',lang+': the lost form says the pin also shows on the public map, offers "Don\'t show my post on the map" and says not to pin your home', (await q.textContent('#mapWillShow'))===S[lang].mapWillShow && (await q.textContent('#noMapWrap')).includes(S[lang].mapOptOut) && (await q.textContent('#pinPrivacy')).includes(S[lang].pinNotHome));
+    await q.fill('#district','Hittin'); await q.evaluate(()=>{ const m=document.getElementById('pickMap'); const r=m.getBoundingClientRect(); m.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2})); }); await q.waitForTimeout(300);
+    await q.click('#nextBtn'); await q.waitForTimeout(150); await q.check('#consent'); await q.click('#nextBtn'); await q.waitForTimeout(2400);
+    const id1=(await H(q)).slice(6);
+    await go(q,'#report-lost',600); await q.setInputFiles('#photos','c2.jpg'); await q.click('#nextBtn'); await q.waitForTimeout(150); await q.click('label.chip:has-text("'+S[lang].cCream+'")'); await q.click('#nextBtn'); await q.waitForTimeout(300);
+    await q.fill('#district','Hittin'); await q.check('#noMap'); await q.click('#nextBtn'); await q.waitForTimeout(150); await q.check('#consent'); await q.click('#nextBtn'); await q.waitForTimeout(2400);
+    const id2=(await H(q)).slice(6);
+    const om=await q.evaluate(([a,b])=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); return [d.cases.find(c=>c.id===a).on_map, d.cases.find(c=>c.id===b).on_map]; },[id1,id2]);
+    R('v1.46 Map',lang+': a new post is on the map unless the owner ticked "Don\'t show my post on the map"', om[0]===true && om[1]===false, JSON.stringify(om));
+    // My posts: turn it off and on again for a post with a pin
+    await q.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); const c=d.cases.find(c=>c.id===id); c.lat=24.7612; c.lng=46.6034; c.on_map=false; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },id2);
+    await go(q,'#mine',100); await q.reload(); await q.waitForTimeout(1000); await q.click('[data-onmap="'+id2+'"]'); await q.waitForTimeout(900);
+    const on=await q.evaluate(id=>JSON.parse(localStorage.getItem('lpf-demo-v1')).cases.find(c=>c.id===id).on_map,id2);
+    R('v1.46 Map',lang+': My posts lets the owner show or hide a pinned post on the map', on===true && (await q.textContent('[data-onmap="'+id2+'"]')).includes(S[lang].mapToggleOff));
+    const leaks=reqs.filter(u=>!u.startsWith(BASE) && !/tile\.openstreetmap\.org|cdnjs\.cloudflare\.com|nominatim\.openstreetmap\.org|jsdelivr|huggingface|fonts\.g/.test(u));
+    R('v1.46 Map',lang+': no request outside the map tiles, map library and address search, so the visitor\'s view and position stay in the browser', !leaks.length, leaks.slice(0,3).join(' '));
+    R('v1.46',lang+': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+}
+
+// ---------- v1.47: invite-only verified partners (B20261227215407), Compliance wording ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const S=await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll(); const LG=await import('file://'+path.join(ROOT,'legal.js')+'?v147');
+  R('v1.47 Privacy','notice (EN + AR, every country) has the verified partner row: invited only, partners see only what every visitor sees, 7-day invites, 365-day record', ['sa','ae','pk'].every(c=>/Verified partner status \(invited partners only\)/.test(LG.privacyHtml('en',{},c)) && /Partners see only what every visitor sees/.test(LG.privacyHtml('en',{},c)) && /7 days/.test(LG.privacyHtml('en',{},c)) && /صفة الشريك الموثّق/.test(LG.privacyHtml('ar',{},c)) && /لا يرى الشركاء الموثّقون أي بيانات شخصية/.test(LG.privacyHtml('ar',{},c))));
+  const mig=src('repo/supabase/migrations/20261228150000_v1_47_partners.sql'), sch=src('repo/supabase/schema.sql');
+  R('v1.47 Database','only the owner invites; only a hash of the invite is stored; partner fields guarded; migration = schema section; no DROP TABLE', /token_hash text primary key/.test(mig) && /not public\.is_owner\(\)/.test(mig) && /profiles_v147_guard/.test(mig) && sch.includes(mig.split('\n').filter(l=>!/^--/.test(l)).join('\n').trim().slice(0,400)) && !/drop\s+table/i.test(mig));
+  R('v1.47 Compliance','ROPA row 27 and the retention schedule cover partners', /^\| 27 \| Verified partners/m.test(src('repo/compliance/ropa.md')) && /Partner invite not used \(since v1\.47\) \| 7 days/.test(src('repo/compliance/retention.md')) && /Partner status record after it ends \(since v1\.47\) \| 365 days/.test(src('repo/compliance/retention.md')));
+  for(const lang of ['en','ar']){ const q=await newPage({viewport:{width:390,height:900}}); await fresh(q,lang); await signin(q);
+    await go(q,'#admin',1200); R('v1.47 Partners',lang+': the owner sees "Verified partners" in the dashboard', await q.isVisible('#partnerAdmin') && (await q.textContent('#partnerAdmin h2')).includes(S[lang].partnerAdminTitle));
+    await q.click('#partnerInviteBtn'); await q.waitForTimeout(700); const link=await q.inputValue('#partnerLink').catch(()=>''); const tok=(link.match(/#partner-([0-9a-f]+)$/)||[])[1]||'';
+    const raw=await q.evaluate(()=>localStorage.getItem('lpf-demo-v1'));
+    R('v1.47 Partners',lang+': the invite link is made for the owner to send; only a scrambled copy is kept', tok.length>=32 && !raw.includes(tok) && JSON.parse(raw).partnerInvites.length===1 && (await q.textContent('#partnerInviteOut')).includes(S[lang].partnerInviteMade), link);
+    const hs=await q.$$eval('#partnerInviteBtn,#partnerCopy,#partnerLink',e=>e.map(x=>x.getBoundingClientRect().height)); R('v1.47 Partners',lang+': invite buttons are 44 px', hs.length===3 && hs.every(h=>h>=44), hs.join());
+    await go(q,'#partner-'+tok,1000); R('v1.47 Partners',lang+': the invite page explains the badge and what is kept', (await q.textContent('#partnerAccept')).includes(S[lang].partnerAcceptPrivacy) && (await q.textContent('#partnerAccept h1'))===S[lang].partnerAcceptTitle);
+    await q.fill('#partnerOrg','Call 0551234567'); await q.click('#partnerAcceptBtn'); await q.waitForTimeout(600);
+    R('v1.47 Partners',lang+': an organisation name with a phone number is refused', (await q.textContent('#partnerErr'))===S[lang].partnerOrgBad && !(JSON.parse(await q.evaluate(()=>localStorage.getItem('lpf-demo-v1'))).profile||{}).partner);
+    await q.fill('#partnerOrg','Example Vet Clinic'); await q.click('#partnerAcceptBtn'); await q.waitForTimeout(1200);
+    R('v1.47 Partners',lang+': accepting makes the account a partner and My account says so', /#account/.test(q.url()) && (await q.textContent('#partnerStatus')).includes(S[lang].partnerYouOrg.replace('{org}','Example Vet Clinic')));
+    await go(q,'#partner-'+tok,1000); await q.click('#partnerAcceptBtn'); await q.waitForTimeout(600); R('v1.47 Partners',lang+': an invite link works only once', (await q.textContent('#partnerErr'))===S[lang].partnerExpired);
+    const now=new Date().toISOString(); await q.evaluate(now=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); const b={species:'cat',colors:'grey',city:'riyadh',district:'Hittin',event_date:now.slice(0,10),photos:[],status:'open',held_for:null,created_at:now,owner_id:'demo-me'}; d.cases.push({...b,id:'pf1',kind:'found'},{...b,id:'pl1',kind:'lost'}); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },now);
+    await go(q,'#browse-found',200); await q.reload(); await q.waitForTimeout(1200);
+    const badge=await q.$eval('#results a[href="#case-pf1"] .pill.partner',e=>e.textContent).catch(()=>'');
+    await go(q,'#browse-lost',200); await q.reload(); await q.waitForTimeout(1200); const lostBadge=await q.$('#results a[href="#case-pl1"] .pill.partner');
+    R('v1.47 Partners',lang+': the partner\'s found posts show "Verified partner · organisation", lost posts do not', badge.includes(S[lang].partnerBadgeOrg.replace('{org}','Example Vet Clinic')) && !lostBadge, badge);
+    await go(q,'#admin',1200); R('v1.47 Partners',lang+': the owner sees the partner in the list', (await q.textContent('#partnerList')).includes('Example Vet Clinic'));
+    await q.evaluate(()=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.profile.is_owner=false; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); }); await q.reload(); await q.waitForTimeout(1200);
+    R('v1.47 Partners',lang+': a moderator who is not the owner cannot invite', await q.isVisible('#app h1') && !(await q.$('#partnerAdmin')));
+    await go(q,'#account',1200); await q.click('#partnerQuit'); await q.waitForTimeout(200); await q.click('#partnerQuit'); await q.waitForTimeout(1200);
+    R('v1.47 Partners',lang+': a partner can give up the badge in My account', !(await q.$('#partnerStatus')) && !(JSON.parse(await q.evaluate(()=>localStorage.getItem('lpf-demo-v1'))).profile||{}).partner);
+    R('v1.47',lang+': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+}
+
+// ---------- v1.48: match alerts by web push (B006) and neighbour helpers (B20261227215406), Compliance conditions (a)-(h) ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const S=await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll(); const LG=await import('file://'+path.join(ROOT,'legal.js')+'?v148');
+  const en=LG.privacyHtml('en',{},'sa'), ar=LG.privacyHtml('ar',{},'sa');
+  R('v1.48 Privacy','notice (EN + AR, every country) has the match alert and neighbour helper rows, the push services paragraph and the 90-day rule (Compliance wording)', ['sa','ae','pk'].every(c=>/Match alerts \(optional\)/.test(LG.privacyHtml('en',{},c)) && /Neighbour helper alerts \(optional\)/.test(LG.privacyHtml('en',{},c)) && /تنبيهات التطابق \(اختيارية\)/.test(LG.privacyHtml('ar',{},c)) && /تنبيهات مساعدي الحي/.test(LG.privacyHtml('ar',{},c)))
+    && /The alert is encrypted so these services cannot read it/.test(en) && /التنبيه مشفّر/.test(ar) && /Push addresses and helper choices are deleted after 90 days/.test(en) && /تُحذف عناوين الإشعارات/.test(ar));
+  const mig=src('repo/supabase/migrations/20261228160000_v1_48_alerts.sql'), sch=src('repo/supabase/schema.sql');
+  R('v1.48 Database','migration = schema section, no DROP; a subscription keeps only address, keys, post and dates (no browser name or IP); push services only', sch.includes(mig.split('\n').slice(1).join('\n').trim().slice(0,2000)) && !/^\s*drop\b/im.test(mig) && /create table if not exists public\.push_subscriptions/.test(mig) && !/user_agent|ip_address|device_model/i.test(mig) && /fcm\\\.googleapis\\\.com/.test(mig));
+  R('v1.48 Compliance','ROPA rows 28-29, retention, transfer assessment and the lawyer questions are updated', /^\| 28 \| Match alerts by web push/m.test(src('repo/compliance/ropa.md')) && /^\| 29 \| Neighbour helper alerts/m.test(src('repo/compliance/ropa.md')) && /lpf-alerts-retention/.test(src('repo/compliance/retention.md')) && /Browser push services, chosen by the user's browser/.test(src('repo/compliance/transfer-assessment.md')) && /is a push address personal data/.test(src('repo/compliance/launch-checklist.md')));
+  const FD='repo/supabase/functions/lpf-alerts/';
+  R('v1.48 Function','the Edge Function uses the same match score as the site and the same Riyadh district list', src(FD+'match.js')===src('match.js').replace('from "./i18n.js"','from "./districts.js"') && src(FD+'districts.js').includes(src('i18n.js').slice(src('i18n.js').indexOf('export const RIYADH_DISTRICTS'), src('i18n.js').indexOf('];',src('i18n.js').indexOf('export const RIYADH_DISTRICTS'))+2)));
+  R('v1.48 Function','no key in the repository: the function makes the key pair itself and keeps it in a private database schema only it can read', /rpc\("alert_keys"\)/.test(src(FD+'index.ts')) && /create schema if not exists lpf_private/.test(mig) && /revoke all on schema lpf_private from public, anon, authenticated/.test(mig) && ![FD+'index.ts',FD+'alerts.js',FD+'webpush.js','config.js','push.js'].some(f=>/['"][A-Za-z0-9_-]{43}['"]|['"]B[A-Za-z0-9_-]{86}['"]/.test(src(f))));
+  // Encryption: decrypt the message as a browser would (RFC 8291) and check the VAPID signature (RFC 8292).
+  const WP=await import('file://'+path.join(ROOT,FD+'webpush.js')); const nc=require('crypto');
+  const ua=nc.createECDH('prime256v1'); ua.generateKeys(); const authS=nc.randomBytes(16);
+  const sub={endpoint:'https://fcm.googleapis.com/fcm/send/abc',p256dh:ua.getPublicKey('base64url'),auth:authS.toString('base64url')}; const vk=await WP.makeVapidKeys(); let sentReq=null;
+  const sr=await WP.sendPush(sub,{title:'t',url:'/#case-1'},{...vk,subject:'https://example.org',fetchFn:async(u,o)=>{sentReq={u,o};return {status:201};}});
+  let plain=''; try { const body=Buffer.from(sentReq.o.body), salt=body.subarray(0,16), asPub=body.subarray(21,86), ct=body.subarray(86);
+    const hm=(k,d)=>nc.createHmac('sha256',k).update(d).digest(); const ecdh=ua.computeSecret(asPub);
+    const ikm=hm(hm(authS,ecdh),Buffer.concat([Buffer.from('WebPush: info\0'),ua.getPublicKey(),asPub,Buffer.from([1])])); const prk=hm(salt,ikm);
+    const cek=hm(prk,Buffer.concat([Buffer.from('Content-Encoding: aes128gcm\0'),Buffer.from([1])])).subarray(0,16), nonce=hm(prk,Buffer.concat([Buffer.from('Content-Encoding: nonce\0'),Buffer.from([1])])).subarray(0,12);
+    const d=nc.createDecipheriv('aes-128-gcm',cek,nonce); d.setAuthTag(ct.subarray(ct.length-16)); const p=Buffer.concat([d.update(ct.subarray(0,ct.length-16)),d.final()]); plain=p.subarray(0,p.lastIndexOf(2)).toString(); } catch(e){ plain='ERR '+e.message; }
+  const m=(sentReq&&sentReq.o.headers.Authorization||'').match(/t=([^.]+)\.([^.]+)\.([^,]+), k=(.+)$/)||[];
+  let sigOk=false; try { const pub=Buffer.from(m[4],'base64url'); sigOk=nc.verify('sha256',Buffer.from(m[1]+'.'+m[2]),{key:nc.createPublicKey({key:{kty:'EC',crv:'P-256',x:pub.subarray(1,33).toString('base64url'),y:pub.subarray(33).toString('base64url')},format:'jwk'}),dsaEncoding:'ieee-p1363'},Buffer.from(m[3],'base64url')); } catch(e){}
+  R('v1.48 Function','the alert is encrypted for the browser only (RFC 8291) and signed with the site key (VAPID)', plain==='{"title":"t","url":"/#case-1"}' && sigOk && sentReq.o.headers['Content-Encoding']==='aes128gcm' && !String(sentReq.o.body).includes('case-1'), plain);
+  // The sender with a stand-in database.
+  const AL=await import('file://'+path.join(ROOT,FD+'alerts.js'));
+  const fakeDb=(tables,claims)=>{ const q=(t)=>{ let rows=()=>tables[t]||(tables[t]=[]); const f=[]; let op='select', payload=null, head=false, cnt=false, ignore=false, conflict='';
+      const run=()=>{ let r=rows().filter(x=>f.every(fn=>fn(x)));
+        if(op==='delete'){ tables[t]=rows().filter(x=>!r.includes(x)); return {data:null,error:null}; }
+        if(op==='upsert'){ const keys=conflict.split(','); const dup=rows().find(x=>keys.every(k=>x[k]===payload[k])); if(dup){ return {data:ignore?[]:[dup],error:null}; } const row={sent_at:new Date().toISOString(),...payload}; rows().push(row); return {data:[row],error:null}; }
+        return cnt?{count:r.length,data:head?null:r,error:null}:{data:r,error:null}; };
+      const b={ select(s,o){ if(op==='select'){ cnt=!!(o&&o.count); head=!!(o&&o.head);} return b; }, eq(k,v){f.push(x=>x[k]===v);return b;}, neq(k,v){f.push(x=>x[k]!==v);return b;}, is(k,v){f.push(x=>(x[k]??null)===v);return b;},
+        in(k,v){f.push(x=>v.includes(x[k]));return b;}, gt(k,v){f.push(x=>x[k]>v);return b;}, gte(k,v){f.push(x=>x[k]>=v);return b;}, contains(k,v){f.push(x=>v.every(y=>(x[k]||[]).includes(y)));return b;},
+        delete(){op='delete';return b;}, upsert(p,o){op='upsert';payload=p;conflict=o.onConflict;ignore=o.ignoreDuplicates;return b;}, then(res,rej){ return Promise.resolve(run()).then(res,rej); } }; return b; };
+    return { from:q, rpc:async(n,a)=>{ if(n!=='alert_claim') return {data:null,error:{message:'no'}}; if(claims.has(a.p_case)) return {data:[],error:null}; claims.add(a.p_case); return {data:(tables.cases||[]).filter(c=>c.id===a.p_case),error:null}; } }; };
+  const id=n=>'00000000-0000-0000-0000-'+String(n).padStart(12,'0'); const day=new Date().toISOString().slice(0,10), fut=new Date(Date.now()+30*864e5).toISOString();
+  const base={species:'cat',breed:'Persian',sex:'male',colors:'white',eye_color:'blue',markings:'',city:'riyadh',district:'Hittin',lat:24.76,lng:46.60,event_date:day,status:'open',held_for:null,created_at:new Date().toISOString()};
+  const T={ cases:[{...base,id:id(1),kind:'lost',owner_id:'A'},{...base,id:id(2),kind:'lost',owner_id:'B',eye_color:'green',sex:'female',breed:'Siamese',colors:'black'},{...base,id:id(3),kind:'found',owner_id:'C'}],
+    push_subscriptions:[{id:'s1',user_id:'A',kind:'match',case_id:id(1),endpoint:'https://fcm.googleapis.com/a',p256dh:'p',auth:'a',expires_at:fut},{id:'s2',user_id:'B',kind:'match',case_id:id(2),endpoint:'https://fcm.googleapis.com/b',p256dh:'p',auth:'a',expires_at:fut},
+      {id:'s3',user_id:'H',kind:'helper',case_id:null,endpoint:'https://fcm.googleapis.com/h',p256dh:'p',auth:'a',expires_at:fut},{id:'s4',user_id:'G',kind:'helper',case_id:null,endpoint:'https://fcm.googleapis.com/g',p256dh:'p',auth:'a',expires_at:fut}],
+    helper_choices:[{user_id:'H',districts:['hittin'],species:['cat'],expires_at:fut},{user_id:'G',districts:['olaya'],species:['cat'],expires_at:fut}], match_alerts:[], helper_alerts:[] };
+  const sentTo=[], claims=new Set(); const push=async(s,msg)=>{ sentTo.push({ep:s.endpoint,msg}); return {ok:s.endpoint!=='https://fcm.googleapis.com/a',status:s.endpoint==='https://fcm.googleapis.com/a'?410:201,gone:s.endpoint==='https://fcm.googleapis.com/a'}; };
+  const r1=await AL.runAlerts(fakeDb(T,claims),id(3),push);
+  R('v1.48 Function','a new found post alerts only the owner whose lost post scores 90%+ (not the 89%-or-less one)', sentTo.length===1 && sentTo[0].ep==='https://fcm.googleapis.com/a' && T.match_alerts.length===1 && T.match_alerts[0].score>=90, JSON.stringify(r1));
+  R('v1.48 Function','the alert has no phone, exact place or photo: only the kind of alert and the post link', sentTo.every(s=>!/\d{7,}|24\.7|46\.6|https?:|\.jpg|\.png|data:image/.test(JSON.stringify({t:s.msg.title,b:s.msg.body})) && s.msg.url==='/#case-'+id(1)));
+  R('v1.48 Function','an address the push service says is gone (410) is deleted', !T.push_subscriptions.some(s=>s.id==='s1') && r1.removed===1);
+  const n1=sentTo.length; const r2=await AL.runAlerts(fakeDb(T,claims),id(3),push);
+  R('v1.48 Function','the same post is never checked twice', sentTo.length===n1 && r2.skipped);
+  T.push_subscriptions.push({id:'s5',user_id:'A',kind:'match',case_id:id(1),endpoint:'https://fcm.googleapis.com/a2',p256dh:'p',auth:'a',expires_at:fut});
+  for(let i=4;i<=8;i++) T.cases.push({...base,id:id(i),kind:'found',owner_id:'F'+i});
+  for(let i=4;i<=8;i++) await AL.runAlerts(fakeDb(T,claims),id(i),push);
+  R('v1.48 Function','at most 3 match alerts a day for one post', T.match_alerts.filter(a=>a.case_id===id(1)).length===3, T.match_alerts.length+'');
+  const before=sentTo.length; T.cases.push({...base,id:id(20),kind:'lost',owner_id:'Z',district:'حطين'},{...base,id:id(21),kind:'lost',owner_id:'H'},{...base,id:id(22),kind:'lost',owner_id:'Z',species:'dog'});
+  for(const n of [20,21,22]) await AL.runAlerts(fakeDb(T,claims),id(n),push);
+  const hs=sentTo.slice(before).filter(s=>/\/(h|g)$/.test(s.ep));
+  R('v1.48 Helpers','a new lost cat in Hittin alerts the Hittin cat helper only (not the Olaya helper, not the helper\'s own post, not a dog)', hs.length===1 && hs[0].ep.endsWith('/h') && hs[0].msg.url==='/#case-'+id(20) && /Lost cat in Hittin · قطة مفقودة في حطين/.test(hs[0].msg.title), JSON.stringify(hs.map(s=>s.ep)));
+  for(let i=30;i<=36;i++){ T.cases.push({...base,id:id(i),kind:'lost',owner_id:'Y'+i}); await AL.runAlerts(fakeDb(T,claims),id(i),push); }
+  R('v1.48 Helpers','at most 5 helper alerts a day', T.helper_alerts.filter(a=>a.user_id==='H').length===5);
+  // Service worker
+  const sw=src('sw.js');
+  R('v1.48 Alerts','the service worker shows the alert and opens only a post on this site', /addEventListener\("push"/.test(sw) && /addEventListener\("notificationclick"/.test(sw) && /\^\\\/#case-/.test(sw) && /"\/push\.js"/.test(sw) && /lpf-v9/.test(sw));
+  for(const lang of ['en','ar']){ const q=await newPage({viewport:{width:390,height:900}});
+    await q.addInitScript(()=>{ window.__perm='denied'; window.__asked=0; window.PushManager=window.PushManager||function(){}; window.Notification=window.Notification||function(){}; Object.defineProperty(window.Notification,'permission',{get:()=>'default',configurable:true}); window.Notification.requestPermission=async()=>{ window.__asked++; return window.__perm; }; });
+    await fresh(q,lang); await signin(q);
+    const now=new Date().toISOString(); await q.evaluate(now=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.push({id:'al1',kind:'lost',species:'cat',colors:'grey',city:'riyadh',district:'Hittin',event_date:now.slice(0,10),photos:[],status:'open',held_for:null,created_at:now,owner_id:'demo-me'}); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },now);
+    await go(q,'#mine',200); await q.reload(); await q.waitForTimeout(1500);
+    R('v1.48 Alerts',lang+': My posts offers "Alert me about 90%+ matches" on an open post, and the browser is not asked before the tap', (await q.textContent('[data-alert="al1"]')).includes(S[lang].alertOn) && await q.evaluate(()=>window.__asked)===0);
+    await q.click('[data-alert="al1"]'); await q.waitForTimeout(700);
+    R('v1.48 Alerts',lang+': if notifications are blocked, nothing is saved and the person is told how to allow them', (await q.textContent('#toast')).includes(S[lang].alertDenied) && !(JSON.parse(await q.evaluate(()=>localStorage.getItem('lpf-demo-v1'))).pushSubs||[]).length && await q.evaluate(()=>window.__asked)===1);
+    await q.evaluate(()=>{ window.__perm='granted'; }); await q.click('[data-alert="al1"]'); await q.waitForTimeout(1200);
+    let ps=JSON.parse(await q.evaluate(()=>localStorage.getItem('lpf-demo-v1'))).pushSubs||[];
+    R('v1.48 Alerts',lang+': after the tap and the browser\'s yes, match alerts are on for this post (demo: nothing is sent)', ps.length===1 && ps[0].kind==='match' && ps[0].case_id==='al1' && /^https:\/\/fcm\.googleapis\.com\//.test(ps[0].endpoint) && (await q.textContent('[data-alert="al1"]')).includes(S[lang].alertOff));
+    const ah=await q.$eval('[data-alert="al1"]',e=>e.getBoundingClientRect().height); R('v1.48 Alerts',lang+': the alert button is 44 px', ah>=44, ah+'');
+    await q.click('[data-alert="al1"]'); await q.waitForTimeout(1200); ps=JSON.parse(await q.evaluate(()=>localStorage.getItem('lpf-demo-v1'))).pushSubs||[];
+    R('v1.48 Alerts',lang+': tapping again turns match alerts off', ps.length===0 && (await q.textContent('[data-alert="al1"]')).includes(S[lang].alertOn));
+    await go(q,'#account',1500);
+    R('v1.48 Helpers',lang+': My account offers "Neighbour helper" with the privacy promise and the iPhone note', (await q.textContent('#helperPanel h2')).includes(S[lang].helperTitle) && (await q.textContent('#helperPanel')).includes(S[lang].helperIntro) && (await q.textContent('#helperPanel')).includes(S[lang].alertIphone));
+    const boxes=await q.$$('#helperDistricts label'); for(const bx of boxes.slice(0,6)) { await bx.click(); await q.waitForTimeout(60); }
+    R('v1.48 Helpers',lang+': no more than 5 districts can be chosen', await q.$$eval('#helperDistricts input:checked',e=>e.length)===5 && (await q.textContent('#helperErr'))===S[lang].helperTooMany);
+    const th=await q.$$eval('#helperDistricts label span, #helperSave',e=>Math.min(...e.map(x=>x.getBoundingClientRect().height))); R('v1.48 Helpers',lang+': district choices and the button are 44 px', th>=44, th+'');
+    await q.click('#helperSave'); await q.waitForTimeout(1500);
+    let db=JSON.parse(await q.evaluate(()=>localStorage.getItem('lpf-demo-v1'))); const h=(db.helpers||{})['demo-me'];
+    R('v1.48 Helpers',lang+': saving turns helper alerts on for 90 days, with district codes only', h && h.districts.length===5 && h.districts.every(d=>/^[a-z0-9]+$/.test(d)) && Math.round((Date.parse(h.expires_at)-Date.now())/864e5)===90 && (db.pushSubs||[]).some(s=>s.kind==='helper') && await q.isVisible('#helperOn'), JSON.stringify(h));
+    await q.click('#alertsRenew'); await q.waitForTimeout(900); R('v1.48 Helpers',lang+': alerts can be kept on for 90 more days', (await q.textContent('#toast')).includes(S[lang].helperRenewed));
+    const dl=await q.evaluate(async()=>{ const m=await import('/demo-store.js'); const s=new m.DemoStore(); await s.init?.(); s.uid='demo-me'; s.db=JSON.parse(localStorage.getItem('lpf-demo-v1')); const x=await s.exportMyData(); return {a:x.alerts_on_devices,h:x.neighbour_helper}; }).catch(e=>({err:String(e)}));
+    R('v1.48 Helpers',lang+': "Download my data" includes the alert choices, with the push address shortened', dl.h && dl.h.districts.length===5 && dl.a && dl.a.length===1 && /…$/.test(dl.a[0].endpoint) && dl.a[0].endpoint.length<60, JSON.stringify(dl).slice(0,200));
+    await go(q,'#admin',1500); const cnt=await q.textContent('#alertCounts').catch(()=>'');
+    R('v1.48 Helpers',lang+': moderators see counts only, never districts', cnt===S[lang].alertCounts.replace('{m}',0).replace('{h}',1).replace('{s}',0), cnt);
+    await go(q,'#account',1500); await q.click('#helperOff'); await q.waitForTimeout(1200); db=JSON.parse(await q.evaluate(()=>localStorage.getItem('lpf-demo-v1')));
+    R('v1.48 Helpers',lang+': turning helper alerts off deletes the choices and this device\'s helper address', !(db.helpers||{})['demo-me'] && !(db.pushSubs||[]).some(s=>s.kind==='helper'));
+    const live=await q.evaluate(async()=>{ const m=await import('/push.js'); let opt=null; const k='B'+'x'.repeat(86);
+      const r=await m.subscribeDevice({demo:false,pushKey:async()=>k},{nav:{serviceWorker:{ready:Promise.resolve({pushManager:{getSubscription:async()=>null,subscribe:async o=>{opt=o;return {toJSON:()=>({endpoint:'https://fcm.googleapis.com/fcm/send/live',keys:{p256dh:'P',auth:'A'}})};}}})}},win:{Notification:{permission:'default',requestPermission:async()=>'granted'},PushManager:function(){}}});
+      let unsup=''; try { await m.subscribeDevice({demo:false},{nav:{},win:{}}); } catch(e){ unsup=e.message; }
+      return {ep:r.endpoint,len:opt&&opt.applicationServerKey.length,uv:opt&&opt.userVisibleOnly,unsup}; });
+    R('v1.48 Alerts',lang+': on the live site the browser makes the push address with the site key (user-visible alerts only); an unsupported browser is told so', live.ep==='https://fcm.googleapis.com/fcm/send/live' && live.len===65 && live.uv===true && live.unsup==='unsupported', JSON.stringify(live));
+    R('v1.48',lang+': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 }
 
 // ---------- 14. AI fallback for a fresh visitor ----------

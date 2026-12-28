@@ -3,6 +3,11 @@
 | Data | Kept for | How it is destroyed |
 | --- | --- | --- |
 | Open post | 120 days, then automatically closed | Daily database job (`lpf-retention`) |
+| Partner invite not used (since v1.47) | 7 days | Deleted when the owner next creates an invite (`create_partner_invite`) |
+| Partner status record after it ends (since v1.47) | 365 days | Cleared by `end_partner` |
+| Push subscriptions, match alerts and helper alerts (since v1.48) | 90 days, or until turned off, post closed/deleted, push address gone (404/410) or account deleted | Daily job (`lpf-alerts-retention`) + cascade + removed when the push service says the address is gone |
+| Neighbour helper choices (since v1.48) | 90 days unless renewed, or until turned off or account deleted | Daily job (`lpf-alerts-retention`) + cascade |
+| Alert logs (`match_alerts`, `helper_alerts`, `alert_runs`, since v1.48) | With the post, or 90 days | Daily job + cascade |
 | Closed, reunited or hidden post (with fingerprints and marks) | Deleted 365 days after it was created | Daily database job; its photo files go with it (see below) |
 | Private messages | 365 days | Daily database job |
 | Reports (flags) | 365 days | Daily database job |

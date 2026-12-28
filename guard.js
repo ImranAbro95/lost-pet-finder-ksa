@@ -194,3 +194,6 @@ const FEE_PAY_AR = "رسوم|ادفع|تدفع|يدفع|دفع|فاتوره|تك
 const FEE_RE = new RegExp(`(\\b(${FEE_WHO_EN})\\b[^.!?]{0,50}\\b(${FEE_PAY_EN})\\b)|(\\b(${FEE_PAY_EN})\\b[^.!?]{0,50}\\b(${FEE_WHO_EN})\\b)|((${FEE_WHO_AR})[^.!؟?]{0,50}(${FEE_PAY_AR}))|((${FEE_PAY_AR})[^.!؟?]{0,50}(${FEE_WHO_AR}))`);
 const normFee = s => normRed(s).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660));
 export function feeClaim(text) { return FEE_RE.test(normFee(text)); }
+
+// v1.48: a push address in "Download my data" shows only the push service and the start of the address.
+export const shortEndpoint = e => { try { const u = new URL(e); return u.origin + u.pathname.slice(0, 16) + "…"; } catch (x) { return ""; } };

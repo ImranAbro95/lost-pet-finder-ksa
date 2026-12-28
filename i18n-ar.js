@@ -59,8 +59,6 @@ const AR = {
     heldPill: "بانتظار المراجعة", heldToast: "تم الحفظ، لكن المنشور ليس عاماً بعد: سيراجعه المشرف أولاً. اقرأ الملاحظة في منشورك.",
     heldNote: "لا يرى هذا المنشور الآن أحد غيرك. سيراجعه المشرف أولاً، عادةً خلال 48 ساعة، لأنه يبدو أنه يتضمن: {r}. يُمنع بيع الحيوانات وطلب المال والإساءة وانتحال صفة فريق الموقع، ومكان بيانات التواصل هو خانة واتساب أو الرسائل الخاصة.",
     heldReason_sale: "بيع حيوان", heldReason_payment: "طلب دفع مبلغ", heldReason_insult: "كلمات مسيئة", heldReason_impersonation: "ادعاء أنه من فريق الموقع", heldReason_contact: "حسابات تواصل اجتماعي أو بريد إلكتروني",
-    adminHeld: "بانتظار المراجعة", adminHeldHelp: "منشورات أوقفها الموقع تلقائياً بسبب كلماتها. وافق لنشرها للعامة، أو أبقها مخفية.", adminHeldNone: "لا شيء بانتظار المراجعة.",
-    adminApprove: "الموافقة والنشر", adminKeepHidden: "إبقاء مخفياً", logHeld: "أُوقف للمراجعة",
     newsSightings: "{s} مشاهدات جديدة لحيوانك.", sightCount: "المشاهدات: {n}",
     sightTitle: "رأيت هذا الحيوان", sightIntro: "هل رأيت هذا الحيوان؟ أخبر صاحبه أين ومتى. يقرأ ذلك صاحب المنشور والمشرفون، وقد يعرض صاحب المنشور المنطقة والتاريخ في منشوره، دون ملاحظتك أو حسابك.", sightBtn: "رأيت هذا الحيوان",
     sightArea: "أين رأيته؟ (الحي أو الشارع أو معلم قريب)", sightWhen: "متى رأيته؟", sightNote: "ملاحظة قصيرة", sightNotePh: "مثال: كان يمشي باتجاه الحديقة ويبدو بصحة جيدة.",
@@ -70,7 +68,6 @@ const AR = {
     sightMine: "مشاهداتك لهذا الحيوان", sightDelete: "حذف", sightDeleted: "تم حذف المشاهدة.", sightSeen: "شوهد",
     sightingsTitle: "مشاهدات من أشخاص آخرين", sightingsNone: "لا توجد مشاهدات بعد. عندما يبلّغ أحد أنه رأى حيوانك، تظهر هنا وفي «منشوراتي».",
     sightHide: "إخفاء", sightHidden: "تم إخفاء المشاهدة.", sightMapPoint: "نقطة على الخريطة",
-    adminMsgFrom: "رسالة مبلّغ عنها من", adminBlockSender: "إيقاف المرسل",
     keepAccess: "منشوراتك مرتبطة بهذا المتصفح. لتصل إليها من أجهزة أخرى أضف بريدك الإلكتروني.", addEmail: "إضافة البريد",
     emailPh: "you@example.com", emailSent: "تحقق من بريدك لتأكيد العنوان.",
     back: "رجوع", loading: "جارٍ التحميل…", notFound: "هذا المنشور لم يعد موجوداً.",
@@ -140,10 +137,6 @@ const AR = {
     deleteAccountBtn: "حذف حسابي", deleteAccountConfirm: "اضغط مرة أخرى لحذف كل شيء نهائياً", accountDeleted: "تم حذف حسابك وبياناتك.",
     editTitle: "تعديل منشورك", waConsent: "أوافق على إظهار رقم واتساب هذا للعامة في منشوري.", waConsentNeed: "ضع علامة على المربع لإظهار رقم واتساب، أو اترك الرقم فارغاً.",
     saveChanges: "حفظ التغييرات", cancel: "إلغاء", saved2: "تم الحفظ",
-    adminTitle: "الإشراف", adminOnly: "هذه الصفحة للمشرفين فقط.", adminReports: "المنشورات المبلّغ عنها", adminReportsHelp: "راجع كل بلاغ، ثم أخفِ المنشور أو أوقف الحساب أو أغلق البلاغ.",
-    adminHide: "إخفاء المنشور", adminBlock: "إيقاف الناشر", adminClear: "إغلاق البلاغ", adminNoReports: "لا توجد بلاغات حالياً.", adminHidden: "منشورات مخفية", adminUnhide: "إظهار المنشور",
-    adminLog: "سجل الإزالة", adminLogHelp: "يُضاف سطر في كل مرة يُخفى فيها منشور أو يُعاد إظهاره. يُحفظ السجل 365 يوماً.", adminLogEmpty: "لم يُزل أي منشور بعد.",
-    logDate: "التاريخ", logPost: "المنشور", logAction: "الإجراء", logReason: "السبب", logHidden: "أُخفي", logRestored: "أُعيد إظهاره", logModDecision: "قرار المشرف", logShownAgain: "أعاد المشرف إظهاره",
     accountShort: "حسابي", signinShort: "دخول / تسجيل", newItems: "{n} جديد", newsLine: "منذ زيارتك الأخيرة: {m} رسائل جديدة و{p} منشورات جديدة قد تطابق منشورك."
 };
 Object.assign(AR, {
@@ -248,11 +241,6 @@ Object.assign(AR, {
   helpPopular: "أسئلة شائعة", helpContact: "ما زلت تحتاج مساعدة؟ راسلنا:",
   reportItem: "إبلاغ", reportItemPh: "ما المشكلة؟", open: "افتح", heldReason_wild: "حيوان بري أو غريب",
   heldNoteMore: "بانتظار المراجعة ({r}). لا يراه إلا أنت والمشرفون حتى يعتمده المشرف.",
-  modCareTitle: "الرعاية بانتظار المراجعة", modHeldHelp: "طلبات وعروض رعاية تذكر المال أو حيواناً برياً أو تبدو مسيئة.",
-  modAdoptTitle: "التبني بانتظار المراجعة", modAdoptHelp: "إعلانات وطلبات تذكر المال أو حيواناً برياً، وإعلانات صورها مستخدمة في إعلان آخر.",
-  modRatingsTitle: "تقييمات بانتظار المراجعة", modPlacesTitle: "أماكن مقترحة", modPlacesHelp: "تحقق من وجود المكان (افتح الخريطة) قبل الاعتماد.",
-  modPlaceApprove: "اعتمد المكان", modPlaceReject: "ارفض", modReportsTitle: "بلاغات عن الرعاية والتبني والمحادثات والتقييمات",
-  modPhotoOk: "الصورة سليمة", modRemove: "احذف التقييم",
   rk_care: "طلب رعاية", rk_offer: "عرض رعاية", rk_adoption: "إعلان تبنٍّ", rk_application: "طلب تبنٍّ", rk_chat: "رسالة محادثة", rk_rating: "تقييم", rk_vet_place: "مكان", rk_sighting: "مشاهدة (رأيت هذا الحيوان)"
 });
 Object.assign(AR, {
@@ -294,4 +282,11 @@ Object.assign(AR, {
   tagOnReport: "أُضيف رمز البطاقة {code}. سيرى صاحب الحيوان منشورك عندما يفتح «حيواناتي».", tagBad: "رمز البطاقة غير صحيح. تحقق من الأحرف على البطاقة.",
 });
 Object.assign(AR, { poster: "اصنع إعلاناً" }); // kept on every page (moved back from the extra file)
+// v1.46 (B20261227215405، وافق عليها عمران 28 ديسمبر بشروط الامتثال): خريطة بأسلوب Booking.com.
+Object.assign(AR, {
+  mapWillShow: "سيظهر دبوسك (بدقة 100 متر تقريباً) أيضاً على الخريطة العامة.", mapOptOut: "لا تُظهر منشوري على الخريطة", pinNotHome: "ضع الدبوس حيث شوهد حيوانك آخر مرة، لا عند بيتك.",
+});
+Object.assign(AR, { adminTitle: "الإشراف" }); // also on My account
+// v1.47 (B20261227215407): شارة الشريك الموثّق على منشورات الحيوانات الموجودة.
+Object.assign(AR, { partnerBadge: "شريك موثّق", partnerBadgeOrg: "شريك موثّق · {org}" });
 export default AR;

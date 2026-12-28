@@ -19,6 +19,7 @@ const needMore = once(() => Promise.all([import("./more.js"), needHelp()]).then(
   ({ routeMore, drawMoreAdmin } = m);
 }));
 const needPets = once(() => import("./pets.js")); // v1.42 pet profiles, kept only in this browser
+const needMapCode = once(() => import("./map.js")); // v1.46 Booking.com-style map, only when "Map" is tapped
 const needBoost = once(() => import("./boost.js")); // v1.39 price test, only when cfg.boostTest is true
 const needAdmin = once(() => import("./admin.js").then(m => {
   m.initAdmin({ get store() { return store; }, app, t, esc, icon, toast, requireAccount, route });
@@ -140,7 +141,10 @@ function setLang(l) {
   if (tb) { tb.hidden = !store || !!store.demo; tb.textContent = t("testBanner"); }
   if (help) help.refresh();
 }
-function killMap() { if (activeMap) { try { activeMap.remove(); } catch (e) { /* ignore */ } activeMap = null; } }
+// v1.46: what map.js needs from this page.
+const MAPX = { get L() { return window.L; }, t, esc, icon, shown: c => shown(c), safeImg: u => safeImg(u), titleOf: c => titleOf(c), ago: d => ago(d), placeLine: c => placeLine(c), plural: (k, n) => plural(k, n),
+  roundPin, countryById, getCountry, killMap: () => killMap(), setActiveMap: m => (activeMap = m), activeMap: () => activeMap };
+function killMap() { if (activeMap) { const m = activeMap; activeMap = null; try { m.stop && m.stop(); m.off(); m.remove(); } catch (e) { /* ignore */ } } }
 
 function thumbHtml(c) {
   const src = safeImg((c.photos || [])[0]);
@@ -166,8 +170,16 @@ function bandHtml(c) {
   return `<div class="band ${cls}" data-band="${esc(cls)}">${icon(open ? (c.kind === "lost" ? "search" : "heart") : "heart")}<span>${esc(txt)}</span></div>`;
 }
 // The extra pills a card shows over its photo (the status itself is in the band).
+// v1.47 (B20261227215407): found posts by invited, verified partners carry a badge (organisation name only if they gave one).
+let PARTNERS = new Map(), partnersAt = 0;
+async function loadPartners() {
+  if (Date.now() - partnersAt < 300000 || !store || !store.partnerBadges) return;
+  partnersAt = Date.now(); try { PARTNERS = new Map((await store.partnerBadges()).map(p => [p.user_id, p.partner_org || ""])); } catch (e) { /* no badges is fine */ }
+}
+const partnerPill = c => c && c.kind === "found" && PARTNERS.has(c.owner_id)
+  ? `<span class="pill partner">${icon("check")}${esc(PARTNERS.get(c.owner_id) ? t("partnerBadgeOrg").replace("{org}", PARTNERS.get(c.owner_id)) : t("partnerBadge"))}</span>` : "";
 function extraPills(c) {
-  return (c.example ? `<span class="pill example">${esc(t("exampleTag"))}</span>` : "")
+  return partnerPill(c) + (c.example ? `<span class="pill example">${esc(t("exampleTag"))}</span>` : "")
     + (c.held_for && c.status !== "hidden" ? ` <span class="pill held">${esc(t("heldPill"))}</span>` : "");
 }
 function cardHtml(c) {
@@ -272,6 +284,7 @@ async function viewLegal(which) {
 }
 
 async function viewAccount() {
+  await loadExtra(lang); // v1.47 partner status text
   if (!store.uid) { setNext("#account"); location.hash = "#signin"; return; }
   const [p, consents, mineAll] = await Promise.all([store.getProfile(), store.myConsents(), store.myCases()]);
   const purpose = k => t("purpose_" + k) || k;
@@ -282,6 +295,9 @@ async function viewAccount() {
     <div class="panel stack"><div class="row" style="justify-content:space-between"><div><b>${esc(t("signedInAs"))}</b><div class="muted"><bdi>${esc(store.email || "")}</bdi></div></div>
       <button class="btn sm" id="outBtn" type="button">${esc(t("signOut"))}</button></div>
       ${p && p.is_admin ? `<div class="row"><a class="btn sm" href="#dashboard" id="acctDash">${icon("sparkle")}${esc(t("dashTitle"))}</a><a class="btn sm" href="#admin">${icon("shield")}${esc(t("adminTitle"))}</a></div>` : ""}</div>
+    ${p && p.partner ? `<div class="panel stack" id="partnerStatus"><h2>${icon("check")} ${esc(t("partnerBadge"))}</h2><p class="muted">${esc(p.partner_org ? t("partnerYouOrg").replace("{org}", p.partner_org) : t("partnerYou"))}</p>
+      <div><button class="btn sm" type="button" id="partnerQuit">${esc(t("partnerQuit"))}</button></div></div>` : ""}
+    <div class="panel stack" id="helperPanel"></div>
     <div class="panel stack"><h2>${esc(t("yourRights"))}</h2><p class="muted">${esc(t("yourRightsText"))}</p>
       <div class="row"><button class="btn" id="dlBtn" type="button">${icon("poster")}${esc(t("downloadData"))}</button>
       <a class="btn" href="#mine">${icon("paw")}${esc(t("editPosts"))}</a></div></div>
@@ -295,6 +311,10 @@ async function viewAccount() {
       <div><button class="btn lost" id="delAcc" type="button">${esc(t("deleteAccountBtn"))}</button></div></div>
   </div>`;
   document.getElementById("outBtn").onclick = async () => { await store.signOut(); refreshHeader(); location.hash = "#home"; };
+  import("./push.js").then(m => m.drawHelper(document.getElementById("helperPanel"), { t, esc, icon, store, toast, route, lang, districts: RIYADH_DISTRICTS, fmtDay })).catch(e => console.error(e)); // v1.48
+  const pq = document.getElementById("partnerQuit"); // v1.47: partners can give up the badge themselves
+  if (pq) pq.onclick = async () => { if (pq.dataset.armed !== "1") { pq.dataset.armed = "1"; pq.textContent = t("partnerQuitConfirm"); pq.classList.add("lost"); return; }
+    try { await store.endPartner(store.uid); partnersAt = 0; toast(t("partnerRemoved")); route(); } catch (e) { console.error(e); toast(t("errSave")); } };
   document.getElementById("dlBtn").onclick = async () => {
     try {
       const data = await store.exportMyData();
@@ -355,49 +375,15 @@ async function viewEdit(id) {
   };
 }
 
+// The moderator page lives in modview.js (v1.48, speed budget).
 async function viewAdmin() {
-  if (!(await requireAccount("#admin"))) return;
-  const p = await store.getProfile();
-  if (!p || !p.is_admin) { app.innerHTML = emptyHtml(t("adminOnly")); return; }
-  const [flags, hidden, modlog, held] = await Promise.all([store.listFlags(), store.listHidden(), store.listRemovalLog().catch(e => { console.error(e); return []; }),
-    store.listHeld().catch(e => { console.error(e); return []; })]);
-  const cases = {};
-  for (const id of [...new Set(flags.map(f => f.case_id))].slice(0, 50)) { try { cases[id] = await store.getCase(id); } catch (e) { /* gone */ } }
-  app.innerHTML = `<h1>${esc(t("adminTitle"))}</h1>
-    <p><a class="link-arrow" href="#dashboard" id="modToDash">${icon("sparkle")} ${esc(t("dashTitle"))} ${icon("arrow", "ic flip")}</a></p>
-    <div class="section-head"><div><h2>${esc(t("adminReports"))}</h2><p>${esc(t("adminReportsHelp"))}</p></div></div>
-    <div class="list">${flags.length ? flags.map(f => { const c = cases[f.case_id]; return `<div class="msg"><div class="who"><bdi>${esc((f.created_at || "").slice(0, 16).replace("T", " "))}</bdi></div>
-      <p style="margin:.3em 0">${esc(f.reason)}</p>
-      ${f.message ? `<blockquote class="reported-msg"><div class="who">${esc(t("adminMsgFrom"))} ${esc(t("visitor"))} ${esc(shortId(f.message.from_id))}</div><p dir="auto" style="margin:.3em 0; white-space:pre-wrap">${esc(f.message.body)}</p></blockquote>` : ""}
-      ${c ? `<a href="#case-${esc(c.id)}">${esc(titleOf(c))}</a> <span class="pill soft">${esc(t(c.status))}</span>` : `<span class="muted">${esc(t("notFound"))}</span>`}
-      <div class="row" style="margin-top:8px">${f.message ? `<button class="btn sm lost" data-block="${esc(f.message.from_id)}" type="button">${esc(t("adminBlockSender"))}</button>` : `${c && c.status !== "hidden" ? `<button class="btn sm lost" data-hide="${esc(c.id)}" type="button">${esc(t("adminHide"))}</button>` : ""}
-      ${c ? `<button class="btn sm" data-block="${esc(c.owner_id)}" type="button">${esc(t("adminBlock"))}</button>` : ""}`}
-      <button class="btn sm" data-clear="${esc(f.id)}" type="button">${esc(t("adminClear"))}</button></div></div>`; }).join("") : emptyHtml(t("adminNoReports"))}</div>
-    <div class="section-head"><div><h2 id="heldTitle">${esc(t("adminHeld"))}</h2><p>${esc(t("adminHeldHelp"))}</p></div></div>
-    <div class="list" id="heldList">${held.length ? held.map(c => `<div class="msg" data-held="${esc(c.id)}"><a href="#case-${esc(c.id)}"><bdi>${esc(titleOf(c))}</bdi></a>
-      <span class="pill held">${esc(t("heldReason_" + c.held_for) || c.held_for)}</span>
-      ${c.description ? `<p dir="auto" class="clamp" style="margin:.3em 0">${esc(c.description)}</p>` : ""}
-      <div class="row" style="margin-top:8px"><button class="btn sm found" data-approve="${esc(c.id)}" type="button">${esc(t("adminApprove"))}</button>
-      <button class="btn sm lost" data-keephidden="${esc(c.id)}" type="button">${esc(t("adminKeepHidden"))}</button></div></div>`).join("") : `<p class="muted" id="heldNone">${esc(t("adminHeldNone"))}</p>`}</div>
-    <div class="section-head"><div><h2>${esc(t("adminHidden"))}</h2></div></div>
-    <div class="list">${hidden.length ? hidden.map(c => `<div class="msg"><a href="#case-${esc(c.id)}">${esc(titleOf(c))}</a>
-      <div class="row" style="margin-top:8px"><button class="btn sm" data-unhide="${esc(c.id)}" type="button">${esc(t("adminUnhide"))}</button></div></div>`).join("") : `<p class="muted">—</p>`}</div>
-    <div class="section-head"><div><h2 id="modLogTitle">${esc(t("adminLog"))}</h2><p>${esc(t("adminLogHelp"))}</p></div></div>
-    ${modlog.length ? `<table class="legal" id="modLog" aria-labelledby="modLogTitle"><thead><tr><th scope="col">${esc(t("logDate"))}</th><th scope="col">${esc(t("logPost"))}</th><th scope="col">${esc(t("logAction"))}</th><th scope="col">${esc(t("logReason"))}</th></tr></thead><tbody>
-      ${modlog.map(l => `<tr><td><bdi>${esc((l.at || "").slice(0, 16).replace("T", " "))}</bdi></td><td><a href="#case-${esc(l.case_id)}"><bdi>${esc(shortId(l.case_id))}</bdi></a></td>
-      <td>${esc(t(l.action === "hidden" ? "logHidden" : "logRestored"))}</td><td dir="auto">${esc(l.reason === "moderator decision" ? t("logModDecision") : l.reason === "shown again by a moderator" ? t("logShownAgain")
-        : String(l.reason).startsWith("held for review: ") ? t("logHeld") + ": " + (t("heldReason_" + l.reason.slice(17)) || l.reason.slice(17)) : l.reason)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted" id="modLogEmpty">${esc(t("adminLogEmpty"))}</p>`}
-    <div id="moreAdmin"></div>`;
-  const act = (sel, fn) => app.querySelectorAll(sel).forEach(b => b.onclick = async () => { try { await fn(b); toast(t("saved2")); route(); } catch (e) { console.error(e); toast(t("errSave")); } });
-  act("[data-hide]", b => store.updateCase(b.dataset.hide, { status: "hidden" }));
-  act("[data-unhide]", b => store.updateCase(b.dataset.unhide, { status: "open", held_for: null }));
-  act("[data-approve]", b => store.updateCase(b.dataset.approve, { held_for: null }));
-  act("[data-keephidden]", b => store.updateCase(b.dataset.keephidden, { status: "hidden" }));
-  act("[data-block]", b => store.setBlocked(b.dataset.block, true));
-  act("[data-clear]", b => store.clearFlag(b.dataset.clear));
-  await needMore();
-  await drawMoreAdmin(document.getElementById("moreAdmin")); // v1.18: held care and adoption items, photo reuse, ratings, suggested places, reports
+  return (await import("./modview.js")).viewAdmin({ app, drawPartnerAdmin, emptyHtml, esc, icon, lang, loadExtra, needMore, requireAccount, route, shortId, shown, store, t, titleOf, toast, drawMoreAdmin: (...a) => drawMoreAdmin(...a) });
 }
+
+/* ---------- v1.47 verified partners (B20261227215407): invite-only, only the owner invites (code in partners.js) ---------- */
+const partnerX = () => ({ app, store, t, esc, icon, toast, route, cfg, shortId, fmtDay, errKind, hasPhone, resetBadges: () => { partnersAt = 0; } });
+async function drawPartnerAdmin() { return (await import("./partners.js")).drawPartnerAdmin(partnerX()); }
+async function viewPartnerInvite(token) { await loadExtra(lang); return (await import("./partners.js")).viewPartnerInvite(token, partnerX()); }
 
 /* ---------- header account button + alert badge ---------- */
 function refreshHeader() {
@@ -454,6 +440,7 @@ async function route() {
   document.querySelectorAll("[data-nav]").forEach(a => a.classList.toggle("on", h === a.dataset.nav || (a.dataset.nav === "home" && h === "home") || (h.startsWith("report-") && a.dataset.nav === "browse-" + h.slice(7)) || (a.dataset.nav === "more" && isMoreRoute(h))));
   app.innerHTML = `<p class="muted">${esc(t("loading"))}</p>`;
   try {
+    await loadPartners(); // v1.47 badges (cached 5 minutes)
     if (h === "home" || h === "") await viewHome();
     else if (h === "browse-lost" || h === "browse-found") await viewBrowse(h.slice(7));
     else if (h.startsWith("report-found?tag=")) { // v1.44: a finder scanned a collar tag
@@ -466,6 +453,7 @@ async function route() {
     else if (h.startsWith("case-")) await viewCase(h.slice(5));
     else if (h.startsWith("edit-")) await viewEdit(h.slice(5));
     else if (h === "mine") { if (await requireAccount("#mine")) await viewMine(); }
+    else if (h.startsWith("partner-")) { if (await requireAccount("#" + h)) await viewPartnerInvite(h.slice(8)); } // v1.47 invite link
     else if (h === "pets" || h.startsWith("pets-")) { const [m] = await Promise.all([needPets(), loadExtra(lang)]); m.viewPets({ t, app, icon, toast, speciesWord, writeDraft, tagLink, foundPosts: () => store.listCases({ kind: "found", limit: 500 }) }, h.startsWith("pets-") ? h.slice(5) : null); }
     else if (h === "signin") viewSignin();
     else if (h === "consent") await viewConsent();
@@ -578,169 +566,9 @@ const readTag = () => { try { return sessionStorage.getItem("lpf-tag") || ""; } 
 const hasPets = () => { try { return (localStorage.getItem("lpf-pets-v1") || "[]").length > 2; } catch (e) { return false; } };
 const waLink = phone => { const dg = String(phone || "").replace(/[^\d]/g, "").replace(/^00/, "").replace(/^0/, countryById(getCountry()).dial); return dg.length >= 9 ? "https://wa.me/" + dg : ""; };
 
+// The poster maker page lives in posterview.js (v1.48, speed budget).
 async function viewPosterMaker(caseId) {
-  await needPoster();
-  const c = caseId ? await store.getCase(caseId) : null;
-  let draft = {};
-  if (!c) draft = readDraft(PM_KEY);
-  const st = c ? {
-    kind: c.kind, species: c.species, name: c.pet_name || "", breed: c.breed || "", sex: c.sex || "unknown", colors: c.colors || "",
-    eyes: c.eye_color || "", marks: c.markings || "", note: "", city: c.city || defaultCity(), district: c.district || "", date: c.event_date || today(),
-    reward: c.reward || "", phone: "", qr: "post", size: "a4", plang: "both", theme: "auto", tear: false, // v1.43 (B20261227215403): private by default, no phone unless the owner adds it
-  } : Object.assign({ kind: "lost", species: "cat", name: "", breed: "", sex: "unknown", colors: "", eyes: "", marks: "", note: "", city: defaultCity(),
-    district: "", date: today(), reward: "", phone: "", qr: "whatsapp", size: "a4", plang: "both", theme: "auto", tear: true }, draft);
-  let photos = c ? (c.photos || []).map(safeImg).filter(Boolean).slice(0, 3) : [];
-  const chip = (name, value, label, checked) => `<label class="chip"><input type="radio" name="${name}" value="${esc(value)}"${checked ? " checked" : ""}><span>${esc(label)}</span></label>`;
-  const optional = `<small class="opt">${esc(t("optional"))}</small>`;
-  const inp = (id, label, extra = "") => `<label><span class="lbl">${esc(t(label))} ${optional}</span><input id="pm_${id}" value="${esc(st[id])}" dir="auto" ${extra}></label>`;
-  const districts = districtOpts();
-
-  app.innerHTML = `<div class="pm">
-  <div class="form-intro ${esc(st.kind)}" id="pmIntro">${icon("poster")}<div><h1>${esc(t("pmTitle"))}</h1><p>${esc(t("pmSub"))}</p></div></div>
-  ${c ? `<p class="notice">${icon("check")}<span>${esc(t("pmFromPost"))}</span></p>` : ""}
-  <div class="pm-grid">
-  <form id="pmForm" class="stack" novalidate>
-    <fieldset class="panel"><legend>${esc(t("pmKind"))}</legend>
-      <div class="chips">${chip("kind", "lost", t("lost"), st.kind === "lost")}${chip("kind", "found", t("found"), st.kind === "found")}</div>
-      <div class="fieldset-q">${esc(t("fSpecies"))}</div>
-      <div class="chips">${SPECIES.map(x => chip("species", x, speciesWord(x), st.species === x)).join("")}</div>
-    </fieldset>
-    <fieldset class="panel"><legend>${esc(t("pmPhotos"))}</legend>
-      <label class="drop" for="pmPhotos">${icon("camera")}<b>${esc(t("addPhotos"))}</b><span>${esc(t("pmPhotosHelp"))}</span>
-        <input id="pmPhotos" type="file" accept="image/*" multiple></label>
-      <div class="previews" id="pmPrev"></div>
-    </fieldset>
-    <fieldset class="panel"><legend>${esc(t("pmDetails"))}</legend>
-      ${inp("name", "fName", 'maxlength="40" autocomplete="off"')}
-      ${inp("breed", "fBreed", `maxlength="60" list="breeds"`)}<datalist id="breeds">${BREEDS.map(b => `<option value="${esc(b)}">`).join("")}</datalist>
-      <div class="fieldset-q">${esc(t("fSex"))}</div>
-      <div class="chips">${["male", "female", "unknown"].map(x => chip("sex", x, t(x), st.sex === x)).join("")}</div>
-      ${inp("colors", "fColors", `maxlength="80" placeholder="${esc(t("fColorsPh"))}"`)}
-      ${inp("eyes", "fEyes", 'maxlength="40"')}
-      ${inp("marks", "fMarks", `maxlength="90" placeholder="${esc(t("fMarksPh"))}"`)}
-      <label><span class="lbl">${esc(t("pmNote"))} ${optional}</span><textarea id="pm_note" maxlength="160" rows="2" dir="auto" placeholder="${esc(t("pmNotePh"))}">${esc(st.note)}</textarea></label>
-    </fieldset>
-    <fieldset class="panel"><legend>${esc(t("pmWhere"))}</legend>
-      <label>${esc(t("fCity"))}<select id="pm_city">${citiesIn(countryOf(st.city)).map(x => `<option value="${x.id}"${x.id === st.city ? " selected" : ""}>${esc(x[lang])}</option>`).join("")}</select></label>
-      <label>${esc(t("fDistrict"))}<input id="pm_district" list="pmdl" maxlength="60" dir="auto" value="${esc(st.district)}" autocomplete="off"><datalist id="pmdl">${districts}</datalist></label>
-      <label>${esc(t("date"))}<input id="pm_date" type="date" value="${esc(st.date)}" max="${today()}"></label>
-    </fieldset>
-    <fieldset class="panel"><legend>${esc(t("pmContact"))}</legend>
-      ${c ? `<p class="notice" id="pmPrivate">${icon("shield")}<span>${esc(t("pmPrivateNote"))}</span></p>` : ""}
-      <details class="pm-phone" id="pmPhoneBox"${!c || st.phone ? " open" : ""}><summary>${esc(t(c ? "pmAddPhone" : "pmPhone"))}</summary>
-      <label><span class="lbl">${esc(t("pmPhone"))}</span><input id="pm_phone" type="tel" inputmode="tel" dir="ltr" maxlength="20" placeholder="05xxxxxxxx" value="${esc(st.phone)}" autocomplete="tel"></label>
-      <p class="notice warn">${icon("shield")}<span>${esc(t("pmPhoneWarn"))}</span></p></details>
-      ${inp("reward", "fReward", 'maxlength="40"')}
-      <div class="fieldset-q">${esc(t("pmQr"))}</div>
-      <div class="chips">${c ? chip("qr", "post", t("pmQrPost"), st.qr === "post") : ""}${chip("qr", "whatsapp", t("pmQrWa"), st.qr === "whatsapp")}${chip("qr", "none", t("pmQrNone"), st.qr === "none")}</div>
-    </fieldset>
-    <fieldset class="panel"><legend>${esc(t("pmDesign"))}</legend>
-      <div class="fieldset-q">${esc(t("pmSize"))}</div>
-      <div class="chips">${[["a4", "sizeA4"], ["a5", "sizeA5"], ["square", "sizeSquare"], ["story", "sizeStory"]].map(([v, k]) => chip("size", v, t(k), st.size === v)).join("")}</div>
-      <div class="fieldset-q">${esc(t("pmLang"))}</div>
-      <div class="chips">${[["both", "langBoth"], ["ar", "langAr"], ["en", "langEn"]].map(([v, k]) => chip("plang", v, t(k), st.plang === v)).join("")}</div>
-      <div class="fieldset-q">${esc(t("pmTheme"))}</div>
-      <div class="chips">${[["auto", "themeAuto"], ["teal", "themeTeal"], ["bold", "themeBold"]].map(([v, k]) => chip("theme", v, t(k), st.theme === v)).join("")}</div>
-      <label class="check" id="pmTearWrap"><input type="checkbox" id="pm_tear"${st.tear ? " checked" : ""}><span>${esc(t("pmTear"))}<small class="muted" style="display:block">${esc(t("pmTearHelp"))}</small></span></label>
-    </fieldset>
-    <button class="btn primary pm-jump" type="button" id="pmJump">${icon("poster")}${esc(t("pmPreview"))}</button>
-    <button class="btn ghost" type="button" id="pmReset">${esc(t("pmReset"))}</button>
-  </form>
-  <aside class="pm-side" aria-labelledby="pmPrevTitle">
-    <div class="panel pm-preview">
-      <h2 id="pmPrevTitle">${esc(t("pmPreview"))}</h2>
-      <div class="pm-canvas" id="pmCanvas" role="img" aria-label="${esc(t("pmPreview"))}"></div>
-      <p class="err" id="pmWarn" hidden></p>
-      <div class="pm-actions" id="pmActions">
-        <button class="btn primary" type="button" id="pmDl">${icon("download")}${esc(t("pmDownload"))}</button>
-        <button class="btn" type="button" id="pmPrint">${icon("printer")}${esc(t("pmPrint"))}</button>
-        <button class="btn" type="button" id="pmShare" hidden>${icon("share")}${esc(t("pmShare"))}</button>
-      </div>
-      <p class="muted small">${esc(t("pmPrintTip"))}</p>
-      <p class="muted small">${icon("shield")} ${esc(t("pmPrivacy"))}</p>
-      ${c ? "" : `<p class="small"><a href="#report-${esc(st.kind)}" id="pmAlso">${esc(t("pmAlsoPost"))}</a></p>`}
-    </div>
-  </aside>
-  </div></div>`;
-
-  const form = document.getElementById("pmForm");
-  const val = id => (document.getElementById("pm_" + id)?.value || "").trim();
-  const radio = n => (form.querySelector(`input[name="${n}"]:checked`) || {}).value;
-  const read = () => ({
-    kind: radio("kind"), species: radio("species"), sex: radio("sex"), qr: radio("qr"), size: radio("size"), plang: radio("plang"), theme: radio("theme"),
-    name: val("name"), breed: val("breed"), colors: val("colors"), eyes: val("eyes"), marks: val("marks"), note: val("note"),
-    city: val("city"), district: val("district"), date: val("date"), reward: val("reward"), phone: val("phone"), tear: document.getElementById("pm_tear").checked,
-  });
-  let current = null, seq = 0, timer = null;
-  const fileName = v => `poster-${v.kind}-${(v.name || speciesWord(v.species)).replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 30)}.png`.toLowerCase();
-
-  async function draw() {
-    const v = read(), my = ++seq;
-    if (!c) writeDraft(PM_KEY, v);
-    document.getElementById("pmIntro").className = "form-intro " + v.kind;
-    const also = document.getElementById("pmAlso"); if (also) also.href = "#report-" + v.kind;
-    const print = v.size === "a4" || v.size === "a5";
-    document.getElementById("pmTearWrap").hidden = !print;
-    const qrUrl = v.qr === "post" && c ? caseLink(c.id) : v.qr === "whatsapp" ? waLink(v.phone) : "";
-    const cityObj = city(v.city);
-    const d = { kind: v.kind, species: v.species, name: v.name, breed: v.breed, sex: v.sex, colors: v.colors, eyes: v.eyes, marks: v.marks, note: v.note,
-      district: v.district, cityEn: cityObj.en, cityAr: cityObj.ar, date: v.date, reward: v.reward, phone: v.phone, qrUrl, qrKind: v.qr, photos };
-    const cv = await renderPoster(d, { size: v.size, lang: v.plang, theme: v.theme, tear: v.tear }, STRINGS);
-    if (my !== seq) return; // a newer draw started
-    current = { cv, v };
-    const box = document.getElementById("pmCanvas"); box.replaceChildren(cv);
-    box.dataset.size = v.size;
-    // A poster without a photo is not recognised: Download, Print and Share wait for one (B20261203111807).
-    const warn = document.getElementById("pmWarn"), noPhoto = !photos.length;
-    ["pmDl", "pmPrint", "pmShare"].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = noPhoto; });
-    warn.textContent = noPhoto ? t("pmNeedPhoto") : t("pmNoContact"); warn.hidden = !noPhoto && !!(v.phone || qrUrl);
-  }
-  const later = () => { clearTimeout(timer); timer = setTimeout(draw, 200); };
-  form.addEventListener("input", later);
-  form.addEventListener("change", later);
-
-  function drawThumbs() {
-    const box = document.getElementById("pmPrev");
-    box.innerHTML = photos.map((p, i) => `<div class="pv${i === 0 ? " main" : ""}"><button type="button" class="pv-img" data-main="${i}" aria-label="${esc(t("pmMain"))} ${i + 1}"><img src="${esc(p)}" alt=""></button>
-      ${i === 0 ? `<span class="pv-tag">${esc(t("pmMain"))}</span>` : ""}<button type="button" class="pv-x" data-rm="${i}" aria-label="${esc(t("pmRemove"))}">${icon("x")}</button></div>`).join("");
-    box.querySelectorAll("[data-main]").forEach(b => b.onclick = () => { const i = +b.dataset.main; photos.unshift(...photos.splice(i, 1)); drawThumbs(); draw(); });
-    box.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { photos.splice(+b.dataset.rm, 1); drawThumbs(); draw(); });
-  }
-  document.getElementById("pmPhotos").onchange = async e => {
-    for (const file of [...e.target.files].slice(0, 3)) {
-      try { const blob = await shrink(file, 1600, 0.88); photos.push(await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); })); }
-      catch (err) { toast(t("errSave")); }
-    }
-    photos = photos.slice(-3); e.target.value = ""; drawThumbs(); draw();
-  };
-  document.getElementById("pmJump").onclick = () => document.getElementById("pmPrevTitle").scrollIntoView({ behavior: "smooth", block: "start" });
-  document.getElementById("pmReset").onclick = () => { try { localStorage.removeItem(PM_KEY); } catch (e) { /* optional */ } photos = []; viewPosterMaker(caseId); };
-
-  async function blobNow() { if (!current) await draw(); return canvasBlob(current.cv); }
-  document.getElementById("pmDl").onclick = async () => {
-    const blob = await blobNow(); if (!blob) { toast(t("errSave")); return; }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fileName(current.v);
-    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  };
-  document.getElementById("pmPrint").onclick = async () => {
-    if (!current) await draw();
-    const sz = SIZES[current.v.size] || SIZES.a4;
-    let area = document.getElementById("printArea");
-    if (!area) { area = document.createElement("div"); area.id = "printArea"; document.body.append(area); }
-    area.innerHTML = `<style>@page { size: ${sz.print || "auto"}; margin: ${sz.print ? "0" : "10mm"}; }</style><img alt="" src="${current.cv.toDataURL("image/png")}">`;
-    document.body.classList.add("printing");
-    const done = () => { document.body.classList.remove("printing"); window.removeEventListener("afterprint", done); };
-    window.addEventListener("afterprint", done);
-    setTimeout(() => { window.print(); setTimeout(done, 1500); }, 150);
-  };
-  const shareBtn = document.getElementById("pmShare");
-  try { shareBtn.hidden = !(navigator.canShare && navigator.canShare({ files: [new File([new Blob(["x"], { type: "image/png" })], "p.png", { type: "image/png" })] })); } catch (e) { shareBtn.hidden = true; }
-  shareBtn.onclick = async () => {
-    const blob = await blobNow(); if (!blob) return;
-    try { await navigator.share({ files: [new File([blob], fileName(current.v), { type: "image/png" })], text: c ? caseLink(c.id) : "" }); } catch (e) { /* cancelled */ }
-  };
-  drawThumbs();
-  await draw();
+  return (await import("./posterview.js")).viewPosterMaker(caseId, { BREEDS, PM_KEY, SPECIES, STRINGS, app, caseLink, citiesIn, city, countryOf, defaultCity, districtOpts, esc, icon, lang, needPoster, readDraft, safeImg, shrink, speciesWord, store, t, toast, today, waLink, writeDraft, poster: () => ({ renderPoster, canvasBlob, SIZES }) });
 }
 
 /* ---------- browse ---------- */
@@ -757,7 +585,7 @@ async function viewBrowse(kind) {
     <div class="seg" role="group" aria-label="${esc(t("viewAs"))}"><button class="on" id="vList" type="button" aria-pressed="true">${esc(t("listView"))}</button><button id="vMap" type="button" aria-pressed="false">${icon("pin")}${esc(t("mapView"))}</button></div>
   </div>
   <div class="count-row"><p class="count" id="count" aria-live="polite"></p>${countryLine("countryBrowse")}</div>
-  <div id="mapBox" class="map" hidden></div>
+  <div id="mapWrap" class="map-wrap" hidden></div>
   <div id="results" class="grid"></div>`;
   let mode = "list";
   const draw = () => {
@@ -776,38 +604,44 @@ async function viewBrowse(kind) {
       : emptyHtml(t(kind === "lost" ? "emptyLost" : "emptyFound"), `#report-${kind}`, t(kind === "lost" ? "iLost" : "iFound"), kind));
     const cf = document.getElementById("clearF");
     if (cf) cf.onclick = () => { ["fText", "fSpecies", "fCity"].forEach(id => { document.getElementById(id).value = ""; }); draw(); document.getElementById("fText").focus(); };
-    const box = document.getElementById("mapBox");
-    box.hidden = mode !== "map";
-    if (mode === "map") drawMap(box, rows);
+    const wrap = document.getElementById("mapWrap");
+    wrap.hidden = mode !== "map"; document.body.classList.toggle("map-mode", mode === "map");
+    if (mode === "map") {
+      // v1.46: the list shows what is in view, like Booking.com; posts without a pin stay in List view.
+      if (!wrap.firstChild) { wrap.innerHTML = `<div class="map-tools" role="search"><input id="mapQ" type="search" enterkeyhint="search" maxlength="120" autocomplete="off" placeholder="${esc(t("mapSearchPh"))}" aria-label="${esc(t("mapSearchPh"))}">
+      <button class="btn sm" type="button" id="mapGo">${icon("search")}${esc(t("mapGo"))}</button><button class="btn sm" type="button" id="nearMe">${icon("pin")}${esc(t("nearMe"))}</button></div>
+      <p class="map-hint" id="mapHint">${icon("shield")} ${esc(t("mapHint"))}</p><p class="err" id="mapMsg" role="status" hidden></p><div id="mapBox" class="map big"></div>`; wireTools(); }
+      mapApi = mapCode.drawMap(MAPX, document.getElementById("mapBox"), rows, (inView, noPin) => {
+        const res = document.getElementById("results");
+        res.innerHTML = inView.map(cardHtml).join("") || `<div class="empty" id="mapEmpty">${icon("pin")}<p>${esc(t("mapNone"))}</p></div>`;
+        document.getElementById("count").textContent = t("mapShowing").replace("{n}", inView.length).replace("{m}", noPin);
+        res.querySelectorAll("a.card").forEach(a => { const id = a.getAttribute("href").slice(6); a.addEventListener("mouseenter", () => mapApi && mapApi.mark(id, true)); a.addEventListener("mouseleave", () => mapApi && mapApi.mark(id, false)); });
+      });
+    }
   };
+  let mapApi = null;
+  const say = m => { const e = document.getElementById("mapMsg"); e.textContent = m || ""; e.hidden = !m; };
+  const goSearch = async () => {
+    const q = document.getElementById("mapQ").value.trim(); if (!q || !mapApi) return; say("");
+    try { const res = await searchPlaces(q, lang, getCountry()); if (res[0]) mapApi.go(res[0].lat, res[0].lng); else say(t("mapNotFound")); } catch (e) { say(t("mapNotFound")); }
+  };
+  const wireTools = () => {
+    document.getElementById("mapGo").onclick = goSearch;
+    document.getElementById("mapQ").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); goSearch(); } });
+    document.getElementById("nearMe").onclick = () => { // the position is used once, in this browser only
+      say(""); if (!navigator.geolocation) return say(t("nearMeFail"));
+      navigator.geolocation.getCurrentPosition(p => mapApi && mapApi.go(p.coords.latitude, p.coords.longitude), () => say(t("nearMeFail")), { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+    };
+  };
+  let mapCode = null;
   const setOn = () => [["vList", "list"], ["vMap", "map"]].forEach(([id, m]) => { const b = document.getElementById(id); b.classList.toggle("on", mode === m); b.setAttribute("aria-pressed", String(mode === m)); });
   ["fSpecies", "fCity", "fText"].forEach(id => document.getElementById(id).addEventListener("input", draw));
   document.getElementById("vList").onclick = () => { mode = "list"; setOn(); draw(); };
-  document.getElementById("vMap").onclick = () => { mode = "map"; setOn(); draw(); };
+  document.getElementById("vMap").onclick = async () => { [mapCode] = await Promise.all([needMapCode(), loadExtra(lang)]); mode = "map"; setOn(); draw(); };
   if (!window.L) document.querySelector(".seg").hidden = true;
   draw();
 }
 
-function drawMap(box, rows) {
-  if (!window.L) { box.hidden = true; return; }
-  killMap();
-  // v1.30: pins are public, so they are drawn as an area of about 150 m around a point rounded to ~100 m, never as an exact spot.
-  const withPin = rows.filter(c => typeof c.lat === "number" && typeof c.lng === "number").map(c => ({ ...c, lat: roundPin(c.lat), lng: roundPin(c.lng) }));
-  const center = withPin[0] ? [withPin[0].lat, withPin[0].lng] : [countryById(getCountry()).lat, countryById(getCountry()).lng];
-  activeMap = L.map(box).setView(center, 11);
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(activeMap);
-  const pts = [];
-  withPin.forEach(c => {
-    const col = c.kind === "lost" ? "#B4232A" : "#1F6F4A";
-    L.circle([c.lat, c.lng], { radius: 150, color: col, weight: 1, fillOpacity: .15, interactive: false, className: "pin-area" }).addTo(activeMap);
-    const m = L.circleMarker([c.lat, c.lng], { radius: 9, color: col, fillOpacity: .7 }).addTo(activeMap);
-    const div = document.createElement("div");
-    const a = document.createElement("a"); a.href = "#case-" + c.id; a.textContent = titleOf(c);
-    const p = document.createElement("div"); p.textContent = placeLine(c) + " · " + fmtDay(c.event_date);
-    div.append(a, p); m.bindPopup(div); pts.push([c.lat, c.lng]);
-  });
-  if (pts.length > 1) activeMap.fitBounds(pts, { padding: [30, 30], maxZoom: 14 });
-}
 
 /* ---------- report form: 4 short steps (photos → looks → where/when → contact & publish) ---------- */
 const COLOUR_CHIPS = ["cCream", "cWhite", "cBlack", "cGrey", "cBrown", "cOrange", "cTabby", "cPoint", "cCalico", "cGolden"];
@@ -881,7 +715,9 @@ function viewReport(kind) {
      <label>${esc(t(lost ? "fDateLost" : "fDateFound"))}<input id="event_date" type="date" value="${esc(d("event_date") || today())}" max="${today()}"></label>
      <div class="chips"><button type="button" class="chip-btn" data-date="${today()}">${esc(t("today"))}</button><button type="button" class="chip-btn" data-date="${yest}">${esc(t("yesterday"))}</button></div>
      <div id="pinWrap"><div class="fieldset-q">${esc(t("fPin"))} ${optional}</div><div id="pickMap" class="map small"></div>
-       <small class="muted" id="pinPrivacy">${icon("shield")} ${esc(t("fPinPrivacy"))}</small>
+       <small class="muted" id="pinPrivacy">${icon("shield")} ${esc(t("fPinPrivacy"))}${lost ? " " + esc(t("pinNotHome")) : ""}</small>
+       <p class="help" id="mapWillShow">${esc(t("mapWillShow"))}</p>
+       <label class="check" id="noMapWrap"><input type="checkbox" id="noMap"${draft.noMap ? " checked" : ""}><span>${esc(t("mapOptOut"))}</span></label>
        <button class="btn sm" type="button" id="clearPin" hidden>${esc(t("fPinClear"))}</button></div>
      <p class="err" data-err="3" hidden role="alert"></p>
    </fieldset>
@@ -915,7 +751,7 @@ function viewReport(kind) {
     const o = { species: radio("species"), pet_name: val("pet_name"), sex: radio("sex"), age_group: radio("age_group"), colourChips: checks("colour"),
       colors: val("colors"), eyes: radio("eyes"), breed: val("breed"), markings: val("markings"), city: val("city"), district: val("district"),
       event_date: val("event_date"), description: val("description"), reward: val("reward"), public_whatsapp: val("public_whatsapp"),
-      lat: pin ? pin.lat : null, lng: pin ? pin.lng : null };
+      lat: pin ? pin.lat : null, lng: pin ? pin.lng : null, noMap: !!(document.getElementById("noMap") || {}).checked };
     writeDraft(DKEY, o);
   };
   form.addEventListener("input", saveDraft);
@@ -1085,7 +921,8 @@ function viewReport(kind) {
         sex: radio("sex") || "unknown", age_group: radio("age_group") || "unknown",
         colors: colourText(), eye_color: radio("eyes") || null, markings: val("markings") || null, description: val("description") || null,
         city: val("city"), district: val("district") || null, lat: pin ? pin.lat : null, lng: pin ? pin.lng : null,
-        event_date: val("event_date"), photos, public_whatsapp: val("public_whatsapp").replace(/[^\d+]/g, "") || null, reward: val("reward") || null
+        event_date: val("event_date"), photos, public_whatsapp: val("public_whatsapp").replace(/[^\d+]/g, "") || null, reward: val("reward") || null,
+        on_map: !document.getElementById("noMap").checked // v1.46: new posts show on the public map unless the owner opts out
       };
       if (!lost && TAG_OK.test(readTag())) row.tag_hash = await (await needPets()).tagHash(readTag()); // v1.44: only the hash leaves the browser
       const id = await store.createCase(row);
@@ -1628,10 +1465,13 @@ function mineItem(c, sightings) {
     <a class="btn sm" target="_blank" rel="noopener" data-mine="share" href="https://wa.me/?text=${encodeURIComponent(shareTextOf(c))}">${icon("whatsapp")}${esc(t("shareWhatsapp"))}</a>
     <a class="btn sm" data-mine="poster" href="#poster-${esc(c.id)}">${icon("poster")}${esc(t("poster"))}</a>
     ${c.status === "open" ? `<a class="btn sm primary" data-mine="reunited" href="#case-${esc(c.id)}">${esc(t("markReunited"))}</a>` : ""}
-    ${sightings ? `<a class="btn sm" data-mine="sightings" href="#case-${esc(c.id)}">${icon("pin")}${esc(t("sightCount").replace("{n}", sightings))}</a>` : ""}</div></div>`;
+    ${sightings ? `<a class="btn sm" data-mine="sightings" href="#case-${esc(c.id)}">${icon("pin")}${esc(t("sightCount").replace("{n}", sightings))}</a>` : ""}
+    ${c.status === "open" && c.lat != null && c.lng != null ? `<button type="button" class="btn sm" data-onmap="${esc(c.id)}" aria-pressed="${c.on_map === true}">${icon("pin")}${esc(t(c.on_map === true ? "mapToggleOff" : "mapToggleOn"))}</button>` : ""}
+    ${c.status === "open" && !c.held_for ? `<button type="button" class="btn sm" data-alert="${esc(c.id)}" aria-pressed="false">${icon("alert")}<span>${esc(t("alertOn"))}</span></button>` : ""}</div></div>`;
 }
 
 async function viewMine() {
+  await loadExtra(lang); // v1.46: "Show on the map" text lives in the extra language file
   const [cases, msgs] = await Promise.all([store.myCases(), store.myMessages()]);
   const caseIds = [...new Set(msgs.map(m => m.case_id))].slice(0, 30);
   const known = {}; cases.forEach(c => { known[c.id] = c; });
@@ -1663,6 +1503,12 @@ async function viewMine() {
     const ta = app.querySelector(`[data-reply="${CSS.escape(b.dataset.send)}"]`); const body = ta.value.trim(); if (!body) return;
     try { await store.sendMessage(b.dataset.case, b.dataset.to, body); toast(t("msgSent")); route(); } catch (e) { toast(errMsg(e)); }
   });
+  // v1.46: the owner turns "on the map" on or off for a post with a pin (posts from before v1.46 start off).
+  app.querySelectorAll("[data-onmap]").forEach(b => b.onclick = async () => {
+    const c = cases.find(x => x.id === b.dataset.onmap); if (!c) return;
+    try { await store.updateCase(c.id, { on_map: c.on_map !== true }); toast(t(c.on_map !== true ? "mapNowOn" : "mapNowOff")); await route(); } catch (e) { console.error(e); toast(errMsg(e)); }
+  });
+  if (app.querySelector("[data-alert]")) import("./push.js").then(m => m.wireMatchAlerts(app, { t, store, toast, route })).catch(e => console.error(e)); // v1.48
   app.querySelectorAll("[data-flagmsg]").forEach(b => b.onclick = async () => {
     const ta = app.querySelector(`[data-flagtext="${CSS.escape(b.dataset.flagmsg)}"]`);
     const reason = (ta && ta.value.trim()) || "message";

@@ -14,6 +14,7 @@
 - [ ] On an Android phone, check that "Install" appears on the home page; on iPhone, Share → Add to Home Screen.
 
 ## Ask a Saudi lawyer (open questions)
+- v1.48 alerts: is a push address personal data under PDPL / UAE PDPL? Are browser push services (Google, Apple, Mozilla, Microsoft) our processors or the user's own providers, and does sending through them count as a transfer abroad needing its own basis? Is a helper's chosen district location data needing extra care?
 1. Must the operator register in SDAIA's National Register of Controllers? (Required today where the main activity is processing personal data or sensitive data is processed; a draft 2026 amendment would require it for any transfer outside the Kingdom.)
 2. Is a Data Protection Officer required? (Likely not: no sensitive data and no large-scale systematic monitoring; confirm.)
 3. Best transfer safeguard with Supabase: Saudi SCCs or another route.
