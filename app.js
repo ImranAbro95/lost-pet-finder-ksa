@@ -256,17 +256,28 @@ async function viewConsent() {
   await needLegal();
   const prof = await store.getProfile();
   const isNew = !prof || !prof.accepted_at;
-  app.innerHTML = `<div class="form-wrap"><div class="panel stack">
+  // v1.49 (owner feedback 28 Dec): the same points as three cards, the ticks in one box, the button always in reach.
+  const pts = t("consentPoints").split("|");
+  const card = (ic, title, lines, cls) => `<div class="consent-card ${cls}"><span class="cc-ic">${icon(ic)}</span><div><h2>${esc(t(title))}</h2>${lines.map(x => `<p>${esc(x)}</p>`).join("")}</div></div>`;
+  app.innerHTML = `<div class="form-wrap consent-page" id="consentPage">
     <h1>${esc(t(isNew ? "createTitle" : "consentTitle"))}</h1>
-    <p class="muted">${esc(t("consentIntro"))}</p>
-    <ul class="ticks">${t("consentPoints").split("|").map(x => `<li>${icon("check")}<span>${esc(x)}</span></li>`).join("")}</ul>
-    <p><a href="#privacy" target="_blank" rel="noopener">${esc(t("readPrivacy"))}</a> · <a href="#terms" target="_blank" rel="noopener">${esc(t("readTerms"))}</a></p>
-    <label class="check"><input type="checkbox" id="cPrivacy"><span>${esc(t("consentPrivacy"))}</span></label>
-    <label class="check"><input type="checkbox" id="cTerms"><span>${esc(t("consentTerms"))}</span></label>
-    <label class="check"><input type="checkbox" id="cAdult"><span>${esc(t("consentAdult"))}</span></label>
+    <p class="kicker">${esc(t("consentHead"))}</p>
+    <div class="consent-cards">
+      ${card("globe", "ccPublic", [pts[0]], "pub")}
+      ${card("shield", "ccPrivate", [pts[1], pts[2]], "priv")}
+      ${card("user", "ccControl", [pts[4]], "ctl")}
+    </div>
+    <p class="muted small consent-where">${esc(pts[3])} <a href="#privacy" target="_blank" rel="noopener">${esc(t("readPrivacy"))}</a> · <a href="#terms" target="_blank" rel="noopener">${esc(t("readTerms"))}</a></p>
+    <fieldset class="consent-box"><legend>${esc(t("consentConfirm"))}</legend>
+      <label class="check"><input type="checkbox" id="cPrivacy"><span>${esc(t("consentPrivacy"))}</span></label>
+      <label class="check"><input type="checkbox" id="cTerms"><span>${esc(t("consentTerms"))}</span></label>
+      <label class="check"><input type="checkbox" id="cAdult"><span>${esc(t("consentAdult"))}</span></label>
+    </fieldset>
     <p class="err" id="cErr" role="alert" hidden></p>
-    <div class="row"><button class="btn primary" id="cOk" type="button">${esc(t("consentAgree"))}</button><button class="btn" id="cNo" type="button">${esc(t("consentNo"))}</button></div>
-  </div></div>`;
+    <div class="consent-cta"><button class="btn primary" id="cOk" type="button">${icon("check")}${esc(t("consentAgree"))}</button><button class="btn ghost" id="cNo" type="button">${esc(t("consentNo"))}</button></div>
+  </div>`;
+  const sync = () => document.getElementById("cOk").classList.toggle("ready", ["cPrivacy", "cTerms", "cAdult"].every(id => document.getElementById(id).checked));
+  ["cPrivacy", "cTerms", "cAdult"].forEach(id => document.getElementById(id).addEventListener("change", sync));
   document.getElementById("cOk").onclick = async () => {
     const ok = ["cPrivacy", "cTerms", "cAdult"].every(id => document.getElementById(id).checked);
     const err = document.getElementById("cErr");
@@ -395,7 +406,7 @@ function refreshHeader() {
   const foot = document.querySelector(".foot");
   if (foot && !document.getElementById("legalLinks")) { const p = document.createElement("p"); p.id = "legalLinks"; foot.append(p); }
   const ll = document.getElementById("legalLinks");
-  if (ll) ll.innerHTML = `<a href="#poster">${esc(t("makePoster"))}</a> · <a href="#privacy">${esc(t("privacyTitle"))}</a> · <a href="#terms">${esc(t("termsTitle"))}</a>${cfg.contactEmail ? ` · <bdi>${esc(cfg.contactEmail)}</bdi>` : ""}`;
+  if (ll) ll.innerHTML = `<a href="#poster">${esc(t("makePoster"))}</a> · <a href="#privacy">${esc(t("privacyTitle"))}</a> · <a href="#terms">${esc(t("termsTitle"))}</a>`; // v1.49: no email in the footer (owner request)
 }
 
 // "New since your last visit": unread messages + new posts that match one of my open posts.
