@@ -71,8 +71,10 @@ export class DemoStore {
   }
   async deleteMyAccount() {
     const mine = new Set(this.db.cases.filter(c => c.owner_id === this.uid).map(c => c.id));
+    const gone = new Set((this.db.sightings || []).filter(x => x.reporter_id === this.uid).map(x => x.id));
     this.db.sightings = (this.db.sightings || []).filter(x => x.reporter_id !== this.uid && !mine.has(x.case_id));
     this.db.cases = this.db.cases.filter(c => c.owner_id !== this.uid);
+    this.db.cases.forEach(c => { if (gone.has(c.seen_again_sighting)) this._clearSeen(c); }); // v1.45, same as the database
     this.db.stories = (this.db.stories || []).filter(x => x.owner_id !== this.uid && !mine.has(x.case_id));
     this.db.boostMarks = (this.db.boostMarks || []).filter(x => !mine.has(x.case_id));
     this.db.messages = []; this.db.marks = {}; this.db.profile = null; this.db.consents = []; this.db.vectors = {};
@@ -224,7 +226,7 @@ export class DemoStore {
     if (rowHasPhone(row)) throw phoneError();
     // Same as the database (schema.sql v1.44): a tag code hash only on found posts; "seen again" only through useSighting().
     if (row.tag_hash != null && (row.kind !== "found" || !/^[0-9a-f]{64}$/.test(row.tag_hash))) throw new Error("not_allowed: tag code");
-    row = { ...row }; ["seen_again_area", "seen_again_at", "seen_again_lat", "seen_again_lng"].forEach(k => delete row[k]);
+    row = { ...row }; ["seen_again_area", "seen_again_at", "seen_again_lat", "seen_again_lng", "seen_again_sighting"].forEach(k => delete row[k]);
     if (await this.postsToday() >= LIMITS.posts) throw limitError("posts");
     const id = "d" + Math.random().toString(36).slice(2, 10);
     // Same as the database (schema.sql section 18): screened posts wait for a moderator. The demo user is also the demo
@@ -239,7 +241,7 @@ export class DemoStore {
   async updateCase(id, patch) {
     if (rowHasPhone(patch)) throw phoneError();
     // Same as the database (schema.sql v1.44): "seen again" only through useSighting(), for everyone; the tag hash only when posting.
-    if (["seen_again_area", "seen_again_at", "seen_again_lat", "seen_again_lng"].some(k => k in patch)) throw new Error("not_allowed: use_sighting only");
+    if (["seen_again_area", "seen_again_at", "seen_again_lat", "seen_again_lng", "seen_again_sighting"].some(k => k in patch)) throw new Error("not_allowed: use_sighting only");
     if ("tag_hash" in patch && !(this.db.profile && this.db.profile.is_admin)) throw new Error("not_allowed: tag code is set when posting");
     const c = this.db.cases.find(x => x.id === id);
     patch = roundRowPin(patch);
@@ -325,22 +327,24 @@ export class DemoStore {
     const s = this.db.sightings.find(x => x.id === id), c = s && this.db.cases.find(k => k.id === s.case_id);
     if (!c || c.owner_id !== this.uid || c.kind !== "lost" || c.status !== "open" || s.hidden) throw new Error("not_allowed: sighting");
     const r = v => (v == null ? null : Math.round(+v * 1000) / 1000);
-    Object.assign(c, { seen_again_area: String(s.area).trim(), seen_again_at: s.seen_at, seen_again_lat: r(s.lat), seen_again_lng: r(s.lng) }); this._save();
+    Object.assign(c, { seen_again_area: String(s.area).trim(), seen_again_at: s.seen_at, seen_again_lat: r(s.lat), seen_again_lng: r(s.lng), seen_again_sighting: s.id }); this._save();
   }
   async clearSeenAgain(caseId) {
     const c = this.db.cases.find(k => k.id === caseId); if (!c || c.owner_id !== this.uid) throw new Error("not_allowed: seen_again");
-    Object.assign(c, { seen_again_area: null, seen_again_at: null, seen_again_lat: null, seen_again_lng: null }); this._save();
+    this._clearSeen(c); this._save();
   }
   async hideSighting(id) {
     const x = this.db.sightings.find(s => s.id === id), c = x && this.db.cases.find(k => k.id === x.case_id);
     if (!c || !(c.owner_id === this.uid || (this.db.profile || {}).is_admin)) throw new Error("not_allowed: sighting");
-    x.hidden = true; this._save();
+    x.hidden = true; this.db.cases.forEach(k => { if (k.seen_again_sighting === id) this._clearSeen(k); }); this._save();
   }
   async deleteSighting(id) {
     const x = this.db.sightings.find(s => s.id === id);
     if (!x || !(x.reporter_id === this.uid || (this.db.profile || {}).is_admin)) throw new Error("not_allowed: sighting");
-    this.db.sightings = this.db.sightings.filter(s => s.id !== id); this._save();
+    this.db.sightings = this.db.sightings.filter(s => s.id !== id); this.db.cases.forEach(k => { if (k.seen_again_sighting === id) this._clearSeen(k); }); this._save();
   }
+  // v1.45 (B20261228121920): the "seen here again" copy goes with its sighting (schema.sql v1.45 trigger).
+  _clearSeen(c) { Object.assign(c, { seen_again_area: null, seen_again_at: null, seen_again_lat: null, seen_again_lng: null, seen_again_sighting: null }); }
   async sightingsForMe(caseIds) {
     if (!this.uid) return [];
     const ids = new Set(caseIds);

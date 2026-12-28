@@ -789,3 +789,36 @@ select t_no('v1.44 a sighting sent before this release cannot be shown (old noti
 select t_true('v1.44 visitors cannot call the functions', $q$select not has_function_privilege('anon','public.use_sighting(uuid)','execute') and not has_function_privilege('anon','public.clear_seen_again(uuid)','execute')$q$);
 reset role; select set_config('request.jwt.claim.sub','',false);
 delete from public.cases where id::text like '44000000-%';
+
+-- ===== v1.45 (B20261228121920): the post's "seen here again" copy goes when its sighting is deleted, hidden, or its sender's account goes
+insert into auth.users values ('45000000-0000-0000-0000-000000000001','v145a@example.test'), ('45000000-0000-0000-0000-000000000002','v145b@example.test');
+insert into public.profiles (user_id, privacy_version, accepted_at, is_adult) values ('45000000-0000-0000-0000-000000000001','2026-12-12',now(),true), ('45000000-0000-0000-0000-000000000002','2026-12-12',now(),true);
+insert into public.lpf_settings values ('seen_again_from', (now() - interval '1 minute')::text) on conflict (key) do update set value = excluded.value;
+set role authenticated; select set_config('request.jwt.claim.sub','45000000-0000-0000-0000-000000000001',false);
+select t_ok('v1.45 a lost post', $q$insert into public.cases (id,kind,species,colors,city,district,event_date) values ('45000000-0000-0000-0000-0000000000c1','lost','cat','grey','riyadh','Hittin',current_date)$q$);
+select set_config('request.jwt.claim.sub','45000000-0000-0000-0000-000000000002',false);
+select t_ok('v1.45 two sightings from another person', $q$insert into public.sightings (id,case_id,area,seen_at) values ('45000000-0000-0000-0000-0000000000e1','45000000-0000-0000-0000-0000000000c1','Al Yasmin',now() - interval '1 hour'), ('45000000-0000-0000-0000-0000000000e2','45000000-0000-0000-0000-0000000000c1','Al Malqa',now() - interval '2 hours')$q$);
+select set_config('request.jwt.claim.sub','45000000-0000-0000-0000-000000000001',false);
+select t_ok('v1.45 the owner shows sighting 1', $q$select public.use_sighting('45000000-0000-0000-0000-0000000000e1')$q$);
+select t_true('v1.45 the post remembers which sighting it came from', $q$select seen_again_sighting = '45000000-0000-0000-0000-0000000000e1' and seen_again_area = 'Al Yasmin' from public.cases where id = '45000000-0000-0000-0000-0000000000c1'$q$);
+select t_no('v1.45 the link cannot be changed directly', $q$update public.cases set seen_again_sighting = '45000000-0000-0000-0000-0000000000e2' where id = '45000000-0000-0000-0000-0000000000c1'$q$, 'use_sighting only');
+select t_ok('v1.45 the owner hides sighting 2 (not the one shown)', $q$update public.sightings set hidden = true where id = '45000000-0000-0000-0000-0000000000e2'$q$);
+select t_true('v1.45 hiding another sighting leaves the copy', $q$select seen_again_area = 'Al Yasmin' from public.cases where id = '45000000-0000-0000-0000-0000000000c1'$q$);
+select set_config('request.jwt.claim.sub','45000000-0000-0000-0000-000000000002',false);
+select t_ok('v1.45 the sender deletes sighting 1', $q$delete from public.sightings where id = '45000000-0000-0000-0000-0000000000e1'$q$);
+select set_config('request.jwt.claim.sub','45000000-0000-0000-0000-000000000001',false);
+select t_true('v1.45 ... and the copy on the post is gone', $q$select seen_again_area is null and seen_again_lat is null and seen_again_at is null and seen_again_sighting is null from public.cases where id = '45000000-0000-0000-0000-0000000000c1'$q$);
+select set_config('request.jwt.claim.sub','45000000-0000-0000-0000-000000000002',false);
+select t_ok('v1.45 a new sighting', $q$insert into public.sightings (id,case_id,area,seen_at) values ('45000000-0000-0000-0000-0000000000e3','45000000-0000-0000-0000-0000000000c1','Al Aqiq',now() - interval '30 minutes')$q$);
+select set_config('request.jwt.claim.sub','45000000-0000-0000-0000-000000000001',false);
+select t_ok('v1.45 shown on the post', $q$select public.use_sighting('45000000-0000-0000-0000-0000000000e3')$q$);
+select t_ok('v1.45 the owner hides the shown sighting', $q$update public.sightings set hidden = true where id = '45000000-0000-0000-0000-0000000000e3'$q$);
+select t_true('v1.45 ... and the copy is gone', $q$select seen_again_area is null from public.cases where id = '45000000-0000-0000-0000-0000000000c1'$q$);
+select set_config('request.jwt.claim.sub','45000000-0000-0000-0000-000000000002',false);
+select t_ok('v1.45 one more sighting', $q$insert into public.sightings (id,case_id,area,seen_at) values ('45000000-0000-0000-0000-0000000000e4','45000000-0000-0000-0000-0000000000c1','Olaya',now() - interval '20 minutes')$q$);
+select set_config('request.jwt.claim.sub','45000000-0000-0000-0000-000000000001',false);
+select t_ok('v1.45 shown on the post again', $q$select public.use_sighting('45000000-0000-0000-0000-0000000000e4')$q$);
+reset role; select set_config('request.jwt.claim.sub','',false);
+delete from auth.users where id = '45000000-0000-0000-0000-000000000002';
+select t_true('v1.45 deleting the sender''s account removes the copy too', $q$select seen_again_area is null and seen_again_sighting is null from public.cases where id = '45000000-0000-0000-0000-0000000000c1'$q$);
+delete from public.cases where id::text like '45000000-%';

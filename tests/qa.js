@@ -774,7 +774,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.19 Layout','360 px: the home page with the new section never scrolls sideways', !(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)));
   { const sch=src('repo/supabase/schema.sql'), mig=src('repo/supabase/migrations/20261204150000_v1_21_lock_internal_functions.sql').split('\n').slice(2).join('\n');
     const trig=[...sch.matchAll(/create or replace function public\.(\w+)\(\) returns trigger/g)].map(m=>m[1]);
-    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story|record_quota|mark|case_v144)|^round_case_pin$|^record_(case|more)_consent$/.test(f)&&!mig.includes('public.'+f+'()'));
+    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story|record_quota|mark|case_v144|case_v145)|^clear_seen_again_from_sighting$|^round_case_pin$|^record_(case|more)_consent$/.test(f)&&!mig.includes('public.'+f+'()'));
     R('v1.21 Database','every older trigger function is locked (not callable as an API endpoint), migration = schema section 20', sch.includes('-- 20. v1.21')&&sch.includes(mig.trim())&&!missing.length&&!/^\s*drop\b/im.test(mig), missing.join()); }
   // ---- v1.22: administrator dashboard
   { await q.setViewportSize({width:390,height:844}); await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); const wasIn=await q.evaluate(()=>{ try { return localStorage.getItem('lpf-demo-user'); } catch(e){ return null; } }); if(!wasIn) await signin(q); await reload(q,'#dashboard',900);
@@ -1728,6 +1728,23 @@ for(const lang of ['en','ar']) for(const w of [390,1280]){ const q=await newPage
     const lostTag=await q.evaluate(async()=>{ const m=await import('/data.js'); const s=await m.openStore({}); try{ await s.createCase({kind:'lost',species:'cat',colors:'grey',city:'riyadh',event_date:new Date().toISOString().slice(0,10),photos:[],tag_hash:'a'.repeat(64)}); return false; }catch(e){ return /not_allowed/.test(e.message); } });
     R('v1.44 Collar tag',lang+': a tag code is refused on a lost post (same rule as the database)', lostTag);
     R('v1.44',lang+': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+}
+
+// ---------- v1.45: "seen here again" copy goes with its sighting; sighting intro and collar-tag notice line (B20261228121920) ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const S=await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll(); const LG=await import('file://'+path.join(ROOT,'legal.js')+'?v145');
+  R('v1.45 Seen again','sighting intro (EN + AR) says the owner may show the area and date on the post, never the note or account', /may show the area and date on the post, never your note or account/.test(S.en.sightIntro) && /دون ملاحظتك أو حسابك/.test(S.ar.sightIntro));
+  R('v1.45 Privacy','notice (EN + AR, every country) says collar tags are stored only as a scrambled code', ['sa','ae','pk'].every(c=>/Collar tags: if a finder adds a tag code to a found post, we store only a scrambled form of the code/.test(LG.privacyHtml('en',{},c)) && /بطاقات الطوق:/.test(LG.privacyHtml('ar',{},c))));
+  const mig=src('repo/supabase/migrations/20261228130000_v1_45_seen_again_cleanup.sql');
+  R('v1.45 Database','migration + schema: a trigger clears the post copy when its sighting is deleted or hidden; no DROP', [mig,src('repo/supabase/schema.sql')].every(x=>/create trigger sightings_clear_seen_again after delete or update of hidden on public\.sightings/.test(x) && /seen_again_sighting/.test(x)) && !/\bdrop\b/i.test(mig.replace(/^--.*$/mg,'')));
+  for(const how of ['delete','hide','account']){ const q=await newPage(); await fresh(q,'en'); await signin(q); const id=await post(q,'lost',{colour:S.en.cCream});
+    const res=await q.evaluate(async([id,how])=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.sightings=d.sightings||[]; d.sightings.push({id:'s45',case_id:id,reporter_id:'demo-me-sender',area:'Al Yasmin',seen_at:new Date().toISOString(),note:null,lat:null,lng:null,hidden:false,created_at:new Date().toISOString()}); localStorage.setItem('lpf-demo-v1',JSON.stringify(d));
+      const m=await import('/data.js'); let s=await m.openStore({}); await s.useSighting('s45'); const before=(await s.getCase(id)).seen_again_area;
+      if(how==='hide') await s.hideSighting('s45');
+      if(how==='delete'){ const d2=JSON.parse(localStorage.getItem('lpf-demo-v1')); d2.profile.is_admin=true; localStorage.setItem('lpf-demo-v1',JSON.stringify(d2)); s=await m.openStore({}); await s.deleteSighting('s45'); }
+      if(how==='account'){ const d3=JSON.parse(localStorage.getItem('lpf-demo-v1')); d3.cases.find(c=>c.id===id).owner_id='someone-else'; d3.sightings.find(x=>x.id==='s45').reporter_id=d3.profile?localStorage.getItem('lpf-demo-user'):'x'; localStorage.setItem('lpf-demo-v1',JSON.stringify(d3)); s=await m.openStore({}); await s.deleteMyAccount(); }
+      const after=JSON.parse(localStorage.getItem('lpf-demo-v1')).cases.find(c=>c.id===id); return {before, after: after ? after.seen_again_area : 'post gone'}; },[id,how]);
+    R('v1.45 Seen again','demo store: when the sighting is '+(how==='account'?'removed with its sender\'s account':how==='hide'?'hidden':'deleted')+', the copy on the post goes', res.before==='Al Yasmin' && (res.after===null || res.after===undefined), JSON.stringify(res));
+    await q.context().close(); }
 }
 
 // ---------- 14. AI fallback for a fresh visitor ----------

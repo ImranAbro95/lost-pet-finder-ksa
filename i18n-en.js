@@ -62,7 +62,7 @@ const EN = {
     adminHeld: "Held for review", adminHeldHelp: "Posts the site held automatically because of their wording. Approve to make them public, or keep them hidden.", adminHeldNone: "Nothing is waiting.",
     adminApprove: "Approve and publish", adminKeepHidden: "Keep hidden", logHeld: "Held for review",
     newsSightings: "{s} new sightings of your pet.", sightCount: "Sightings: {n}",
-    sightTitle: "I saw this pet", sightIntro: "Have you seen this pet? Tell the owner where and when. Only the owner and moderators can read it.", sightBtn: "I saw this pet",
+    sightTitle: "I saw this pet", sightIntro: "Have you seen this pet? Tell the owner where and when. The owner and moderators read it; the owner may show the area and date on the post, never your note or account.", sightBtn: "I saw this pet",
     sightArea: "Where did you see it? (district, street or landmark)", sightWhen: "When did you see it?", sightNote: "Short note", sightNotePh: "e.g. Walking towards the park, looked healthy.",
     sightPin: "Tap the map where you saw it", sightSend: "Send sighting", sightSent: "Thank you! The owner can now see your sighting.",
     sightPrivacy: "The owner sees the area, time, note and map point, never your email. Sightings are deleted with the post or after 365 days, and you can delete yours at any time. No phone numbers: use private messages.",
