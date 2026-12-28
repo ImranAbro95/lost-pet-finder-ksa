@@ -774,7 +774,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.19 Layout','360 px: the home page with the new section never scrolls sideways', !(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)));
   { const sch=src('repo/supabase/schema.sql'), mig=src('repo/supabase/migrations/20261204150000_v1_21_lock_internal_functions.sql').split('\n').slice(2).join('\n');
     const trig=[...sch.matchAll(/create or replace function public\.(\w+)\(\) returns trigger/g)].map(m=>m[1]);
-    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story|record_quota|mark)|^round_case_pin$|^record_(case|more)_consent$/.test(f)&&!mig.includes('public.'+f+'()'));
+    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story|record_quota|mark|case_v144)|^round_case_pin$|^record_(case|more)_consent$/.test(f)&&!mig.includes('public.'+f+'()'));
     R('v1.21 Database','every older trigger function is locked (not callable as an API endpoint), migration = schema section 20', sch.includes('-- 20. v1.21')&&sch.includes(mig.trim())&&!missing.length&&!/^\s*drop\b/im.test(mig), missing.join()); }
   // ---- v1.22: administrator dashboard
   { await q.setViewportSize({width:390,height:844}); await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); const wasIn=await q.evaluate(()=>{ try { return localStorage.getItem('lpf-demo-user'); } catch(e){ return null; } }); if(!wasIn) await signin(q); await reload(q,'#dashboard',900);
@@ -1303,7 +1303,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
 { const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const LG=await import('file://'+path.join(ROOT,'legal.js')+'?v131'); const S=(await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll());
   const today=new Date().toISOString().slice(0,10);
   R('v1.31 Notice','the notice date is a real date, never in the future, and the version id starts with it (release rule)', /^\d{4}-\d{2}-\d{2}$/.test(LG.NOTICE_DATE) && LG.NOTICE_DATE<=today && LG.NOTICE_VERSION.startsWith(LG.NOTICE_DATE) && LG.NOTICE_VERSION>='2026-12-09b', LG.NOTICE_DATE+' '+LG.NOTICE_VERSION);
-  R('v1.31 Notice','privacy and terms show "Updated <date> (version id …)" in EN + AR, not a bare version', LG.noticeUpdated('en').startsWith('Updated 12 December 2026 (version id') && LG.noticeUpdated('ar').startsWith('آخر تحديث 12 ديسمبر 2026 (رقم الإصدار') && !/>Version \$\{NOTICE_VERSION\}|الإصدار \$\{NOTICE_VERSION\}/.test(src('legal.js')) && S.en.consentVersion==='version id' && S.ar.consentVersion==='رقم الإصدار');
+  R('v1.31 Notice','privacy and terms show "Updated <date> (version id …)" in EN + AR, not a bare version', /^Updated \d{1,2} [A-Z][a-z]+ 20\d\d \(version id/.test(LG.noticeUpdated('en')) && /^آخر تحديث \d{1,2} \S+ 20\d\d \(رقم الإصدار/.test(LG.noticeUpdated('ar')) && !/>Version \$\{NOTICE_VERSION\}|الإصدار \$\{NOTICE_VERSION\}/.test(src('legal.js')) && S.en.consentVersion==='version id' && S.ar.consentVersion==='رقم الإصدار');
   R('v1.31 Legal','UAE notice names the authority neutrally in EN + AR (no "Data Office" / "مكتب الإمارات للبيانات")', !/Data Office|مكتب الإمارات للبيانات/.test(src('legal.js')) && /competent UAE data protection authority/.test(src('legal.js')) && /الجهة المختصة بحماية البيانات في دولة الإمارات/.test(src('legal.js')));
   const pack=['README.md','ropa.md','transfer-assessment.md','breach-runbook.md','rights-requests.md'].map(f=>[f,src('repo/compliance/'+f)]);
   const miss=pack.filter(([f,t])=>!(/UAE|United Arab Emirates/.test(t) && /Pakistan/.test(t))).map(([f])=>f);
@@ -1311,7 +1311,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const dates=pack.flatMap(([f,t])=>[...t.matchAll(/Version (\d{4}-\d{2}-\d{2})/g)].map(m=>[f,m[1]])).filter(([f,d])=>d>today);
   R('v1.31 Compliance','no compliance file carries a future version date', !dates.length, JSON.stringify(dates));
   const q=await newPage(); await fresh(q); await go(q,'#privacy',500); const pv=await q.textContent('#noticeVer'); await go(q,'#terms',400); const tv=await q.textContent('#termsVer');
-  R('v1.31 Notice','the privacy and terms pages show the update date and version id', pv.includes('Updated 12 December 2026') && pv.includes(LG.NOTICE_VERSION) && tv.includes('Updated 12 December 2026'), pv.slice(0,80));
+  R('v1.31 Notice','the privacy and terms pages show the update date and version id', pv.includes(LG.noticeUpdated('en').split(' (')[0]) && pv.includes(LG.NOTICE_VERSION) && tv.includes(LG.noticeUpdated('en').split(' (')[0]), pv.slice(0,80));
   R('v1.31','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 
 // ---------- v1.32 Self-healing fixes (B20261210112038, B20261210112040) ----------
@@ -1394,7 +1394,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   await go(q,'#home',300); await go(q,'#poster',700); R('v1.36 Drafts','a recent poster draft is restored', (await q.inputValue('#pm_name').catch(()=>''))==='New poster');
   const pe=LG.privacyHtml('en',{},'sa'), pa=LG.privacyHtml('ar',{},'sa'), pp=LG.privacyHtml('en',{},'pk'), pu=LG.privacyHtml('ar',{},'ae');
   R('v1.36 Privacy','notice says unsent drafts stay in the browser for up to 7 days and lists the other browser-only items (EN + AR, every country)', [pe,pp].every(x=>/up to 7 days, then deleted/.test(x) && /when you last visited/.test(x)) && [pa,pu].every(x=>/7 أيام ثم يُحذف/.test(x) && /وقت آخر زيارة/.test(x)));
-  R('v1.36 Privacy','notice says consent records keep the notice version, country and the post (EN + AR); version id moved to 2026-12-12', /notice version and country, when, and which post/.test(pe) && /والمنشور الذي أُعطيت له موافقة النشر/.test(pa) && LG.NOTICE_VERSION==='2026-12-12');
+  R('v1.36 Privacy','notice says consent records keep the notice version, country and the post (EN + AR); version id moved to 2026-12-12', /notice version and country, when, and which post/.test(pe) && /والمنشور الذي أُعطيت له موافقة النشر/.test(pa) && LG.NOTICE_VERSION>='2026-12-12');
   R('v1.36 Compliance','ROPA lists the consent link fields and the 7-day draft limit', /notice_country/.test(src('repo/compliance/ropa.md')) && /7 days/.test(src('repo/compliance/ropa.md')));
   R('v1.36','no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 
@@ -1682,6 +1682,52 @@ for(const lang of ['en','ar']) for(const w of [390,1280]){ const q=await newPage
     await go(q,'#poster',900); R('v1.43 Private poster',lang+': a poster made without a post still shows the phone field (it is the only contact)', await q.isVisible('#pm_phone') && !(await q.$('#pmPrivate')));
     R('v1.43',lang+': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
   R('v1.43 Private poster','poster says "Message the owner safely: scan the code" in both languages when there is no phone', /posterSafe/.test(fs.readFileSync(path.join(ROOT,'poster.js'),'utf8')) && S.en.posterSafe==='Message the owner safely: scan the code' && S.ar.posterSafe==='راسل المالك بأمان: امسح الرمز' && /posterAskLostMsg/.test(fs.readFileSync(path.join(ROOT,'poster.js'),'utf8')) && !/call/i.test(S.en.posterAskLostMsg) && !/الاتصال/.test(S.ar.posterAskLostMsg));
+}
+
+// ---------- v1.44: "seen here again" with the owner's disclaimer (B20261227215404) and the collar tag (B20261227215408) ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const S=await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll(); const LG=await import('file://'+path.join(ROOT,'legal.js')+'?v144');
+  const crypto=require('crypto'); const sha=x=>crypto.createHash('sha256').update(x).digest('hex');
+  R('v1.44 Privacy','notice (EN + AR, every country) says the owner may show a sighting\'s area, date and rounded point, never the note or account; version 2026-12-28', LG.NOTICE_VERSION==='2026-12-28' && ['sa','ae','pk'].every(c=>/If the owner chooses "Use as last seen", the area, date and rounded map point \(never your note or account\) are shown on the post, marked as reported by a visitor/.test(LG.privacyHtml('en',{},c)) && /استخدمه كآخر مكان شوهد فيه/.test(LG.privacyHtml('ar',{},c))));
+  const mig=src('repo/supabase/migrations/20261228110000_v1_44_seen_again_tag.sql'), SQ=src('repo/supabase/schema.sql');
+  R('v1.44 Database','migration and schema: seen-again only through use_sighting (sightings sent after the release), tag hash only on found posts, no DROP', [mig,SQ].every(x=>/create or replace function public\.use_sighting/.test(x) && /seen_again_from/.test(x) && /tag_hash ~ '\^\[0-9a-f\]\{64\}\$'/.test(x) && /tag code only on found posts/.test(x)) && !/\bdrop\b/i.test(mig.replace(/^--.*$/mg,'')));
+  R('v1.44 Compliance','ROPA rows 2 and 14 list the seen-again fields and the tag hash', /seen_again_\*/.test(src('repo/compliance/ropa.md')) && /tag_hash/.test(src('repo/compliance/ropa.md')) && /notice 2026-12-28/.test(src('repo/compliance/ropa.md')));
+  for(const lang of ['en','ar']){ const q=await newPage(); await fresh(q,lang); await signin(q);
+    const id=await post(q,'lost',{colour:S[lang].cCream});
+    await q.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.sightings=d.sightings||[]; d.sightings.push({id:'s44a',case_id:id,reporter_id:'someone-else',area:'Al Yasmin',seen_at:new Date(Date.now()-36e5).toISOString(),note:'white cat by the bakery',lat:24.82345,lng:46.64567,hidden:false,created_at:new Date().toISOString()}); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },id);
+    await go(q,'#case-'+id,100); await q.reload(); await q.waitForTimeout(1200);
+    R('v1.44 Seen again',lang+': every sighting card says it was reported by a visitor and to ask for a photo or video', (await q.textContent('[data-sid="s44a"] .sight-unverified')).includes(S[lang].sightUnverified));
+    await q.click('[data-usesight="s44a"]'); await q.waitForTimeout(200);
+    R('v1.44 Seen again',lang+': "Use as last seen" first shows the owner\'s disclaimer', (await q.textContent('[data-confirm="s44a"]')).includes(S[lang].seenAgainConfirm));
+    await q.click('[data-confirm="s44a"] [data-useno]'); await q.waitForTimeout(150); R('v1.44 Seen again',lang+': Cancel closes it and changes nothing', !(await q.$('[data-confirm="s44a"]')) && !(await q.$('#seenAgain')));
+    await q.click('[data-usesight="s44a"]'); await q.waitForTimeout(150); await q.click('[data-confirm="s44a"] [data-useyes]'); await q.waitForTimeout(1200);
+    const sa=await q.textContent('#seenAgain').catch(()=>''); const st=await q.evaluate(id=>JSON.parse(localStorage.getItem('lpf-demo-v1')).cases.find(c=>c.id===id),id);
+    R('v1.44 Seen again',lang+': the post shows "Last seen again", marked "reported by a visitor, not checked"; first place, note and sender stay off the post', sa.includes(S[lang].seenAgainUnverified) && /Al Yasmin|الياسمين/.test(sa) && st.district==='Hittin' && st.seen_again_lat===24.823 && st.seen_again_lng===46.646 && !(await q.textContent('.case-head')).includes('bakery'), sa+' '+JSON.stringify({d:st.district,lat:st.seen_again_lat}));
+    const refused=await q.evaluate(async id=>{ const m=await import('/data.js'); const s=await m.openStore({}); try{ await s.updateCase(id,{seen_again_area:'call me 0551234567'}); return false; }catch(e){ return /not_allowed/.test(e.message); } },id);
+    R('v1.44 Seen again',lang+': the place cannot be typed in directly, only taken from a sighting', refused);
+    await q.click('#seenAgainUndo'); await q.waitForTimeout(1000); R('v1.44 Seen again',lang+': Undo removes it', !(await q.$('#seenAgain')));
+    await q.click('[data-usesight="s44a"]'); await q.waitForTimeout(150); await q.click('[data-confirm="s44a"] [data-useyes]'); await q.waitForTimeout(1000);
+    await q.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.find(c=>c.id===id).owner_id='someone-else'; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },id); await q.reload(); await q.waitForTimeout(1000);
+    R('v1.44 Seen again',lang+': visitors see the line with the "not checked" label and no Undo', (await q.textContent('#seenAgain')).includes(S[lang].seenAgainUnverified) && !(await q.$('#seenAgainUndo')));
+    await q.click('#sightOpen'); await q.waitForTimeout(400); R('v1.44 Seen again',lang+': the sighting form tells senders the owner may show the area and date (not the note)', (await q.textContent('#sightPrivacy')).includes(S[lang].sightShown));
+    // collar tag
+    await go(q,'#pets-new',600); await q.setInputFiles('#petPhotos','cat.jpg'); await q.waitForTimeout(900); await q.fill('#petName','Mishmish'); await q.click('#petSave'); await q.waitForTimeout(700);
+    const pet=await q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-pets-v1'))[0]);
+    R('v1.44 Collar tag',lang+': each saved pet gets an easy-to-read tag code', /^LPF-[A-HJKMNP-Z2-9]{6}$/.test(pet.tagCode), pet.tagCode);
+    await q.click('a[href="#pets-tag-'+pet.id+'"]'); await q.waitForTimeout(1500);
+    const tg=await q.evaluate(()=>({ img:(document.getElementById('tagImg')||{}).src||'', code:(document.getElementById('tagCode')||{}).textContent, dl:(document.getElementById('tagDl')||{}).getAttribute&&document.getElementById('tagDl').getAttribute('download'), txt:document.querySelector('.tag-sheet').innerText }));
+    R('v1.44 Collar tag',lang+': "Print a collar tag" shows a downloadable tag with the code and no name, phone or address', tg.img.startsWith('data:image/png') && tg.code===pet.tagCode && tg.dl==='collar-tag-'+pet.tagCode+'.png' && tg.txt.includes(S[lang].tagNoContact), JSON.stringify({code:tg.code,dl:tg.dl}));
+    await go(q,'#report-found?tag='+pet.tagCode,1200);
+    R('v1.44 Collar tag',lang+': scanning the tag opens "I found a pet" with the code noted', (await H(q))==='#report-found' && (await q.textContent('#tagNote')).includes(pet.tagCode));
+    const fid=await (async()=>{ await q.setInputFiles('#photos','c2.jpg'); await q.click('#nextBtn'); await q.waitForTimeout(150); await q.click(`label.chip:has-text("${S[lang].cCream}")`); await q.click('#nextBtn'); await q.waitForTimeout(150); await q.fill('#district','Hittin'); await q.click('#nextBtn'); await q.waitForTimeout(150); await q.check('#consent'); await q.click('#nextBtn'); await q.waitForTimeout(2400); return (await H(q)).slice(6); })();
+    const db=await q.evaluate(()=>localStorage.getItem('lpf-demo-v1')); const fc=JSON.parse(db).cases.find(c=>c.id===fid)||{};
+    R('v1.44 Collar tag',lang+': the found post carries only the sha256 of the code; the code itself is stored nowhere', fc.tag_hash===sha(pet.tagCode) && !db.includes(pet.tagCode), JSON.stringify({h:fc.tag_hash&&fc.tag_hash.slice(0,8)}));
+    await q.evaluate(fid=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.cases.find(c=>c.id===fid).owner_id='finder-x'; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },fid);
+    await go(q,'#pets',100); await q.reload(); await q.waitForTimeout(1400);
+    R('v1.44 Collar tag',lang+': the owner\'s My pets says a finder used the tag code and links to the post', (await q.getAttribute('[data-taghit="'+pet.id+'"] a','href').catch(()=>''))==='#case-'+fid && (await q.textContent('[data-taghit="'+pet.id+'"]')).includes(S[lang].tagFound));
+    await go(q,'#report-found?tag=LPF-0O1IL0',1000); R('v1.44 Collar tag',lang+': a mistyped code is flagged and not attached', (await q.textContent('#tagNote')).includes(S[lang].tagBad));
+    const lostTag=await q.evaluate(async()=>{ const m=await import('/data.js'); const s=await m.openStore({}); try{ await s.createCase({kind:'lost',species:'cat',colors:'grey',city:'riyadh',event_date:new Date().toISOString().slice(0,10),photos:[],tag_hash:'a'.repeat(64)}); return false; }catch(e){ return /not_allowed/.test(e.message); } });
+    R('v1.44 Collar tag',lang+': a tag code is refused on a lost post (same rule as the database)', lostTag);
+    R('v1.44',lang+': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 }
 
 // ---------- 14. AI fallback for a fresh visitor ----------

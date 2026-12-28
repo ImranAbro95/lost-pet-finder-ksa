@@ -5,8 +5,8 @@
 // Rule (v1.31, B20261207112016): NOTICE_DATE is the real release date of the wording, never a future date, and NOTICE_VERSION
 // starts with it (add a letter when the wording changes twice on one day). The pages show "Updated <date> (version id ...)".
 import { getCountry } from "./i18n.js";
-export const NOTICE_DATE = "2026-12-12";
-export const NOTICE_VERSION = "2026-12-12"; // v1.25 reunion stories; v1.30 map pins ~100 m; v1.31 neutral UAE authority wording; v1.36 consent records + unsent drafts
+export const NOTICE_DATE = "2026-12-28";
+export const NOTICE_VERSION = "2026-12-28"; // v1.44 sightings may be shown on the post as "seen here again"; v1.25 reunion stories; v1.30 map pins ~100 m; v1.31 neutral UAE authority wording; v1.36 consent records + unsent drafts
 export function noticeUpdated(lang) {
   let d = NOTICE_DATE;
   try { d = new Intl.DateTimeFormat(lang === "ar" ? "ar-u-ca-gregory-nu-latn" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(NOTICE_DATE + "T12:00:00Z")); } catch (e) { /* keep ISO date */ }
@@ -86,7 +86,7 @@ export function privacyHtml(lang, cfg, country = getCountry()) {
   <tr><td>رقم واتساب</td><td>يظهر على منشورك فقط إذا أضفته</td><td>اختياري</td></tr>
   <tr><td>قصة العودة</td><td>نص قصير تكتبه بعد عودة حيوانك، والصورة الأولى للمنشور إن اخترتها، ووقت موافقتك وإصدار نصها. تظهر للجميع في الصفحة الرئيسية وفي المنشور ما دام بحالة «عاد لأهله»، بدون بريدك أو رقمك</td><td>اختيارية، بموافقة منفصلة</td></tr>
   <tr><td>الرسائل الخاصة</td><td>تمكين التواصل بين الطرفين</td><td>اختيارية</td></tr>
-  <tr><td>المشاهدات التي ترسلها («رأيت هذا الحيوان»)</td><td>المنطقة والوقت والملاحظة القصيرة ونقطة الخريطة الاختيارية التي تضيفها إلى منشور فقدان، ليتابعها صاحب المنشور. لا يراها إلا أنت وصاحب المنشور والمشرفون</td><td>اختيارية</td></tr>
+  <tr><td>المشاهدات التي ترسلها («رأيت هذا الحيوان»)</td><td>المنطقة والوقت والملاحظة القصيرة ونقطة الخريطة الاختيارية التي تضيفها إلى منشور فقدان، ليتابعها صاحب المنشور. لا يراها إلا أنت وصاحب المنشور والمشرفون. وإذا اختار صاحب المنشور «استخدمه كآخر مكان شوهد فيه»، تُعرض المنطقة والتاريخ ونقطة الخريطة المقرّبة (دون ملاحظتك أو حسابك) في المنشور، مع توضيح أنها بلاغ من زائر</td><td>اختيارية</td></tr>
   <tr><td>البلاغات التي ترسلها</td><td>السبب الذي تكتبه ووقته والمنشور أو الرسالة التي أبلغت عنها، ليتحقق منها المشرفون</td><td>اختيارية</td></tr>
   <tr><td>«بصمات» الصور</td><td>أرقام يصنعها الذكاء الاصطناعي على جهازك من صور الحيوان لمطابقة الصور</td><td>تُصنع تلقائياً من صور الحيوان</td></tr>
   <tr><td>سجل الموافقات (رقم إصدار الإشعار والدولة والوقت، والمنشور الذي أُعطيت له موافقة النشر) وطلبات الخصوصية</td><td>إثبات موافقتك وتنفيذ طلباتك</td><td>نعم</td></tr>
@@ -124,7 +124,7 @@ export function privacyHtml(lang, cfg, country = getCountry()) {
   <tr><td>WhatsApp number</td><td>Shown on your post only if you add it</td><td>Optional</td></tr>
   <tr><td>Reunion story</td><td>A short text you write after your pet is back, the post's first photo if you choose, and when you agreed and to which wording. Shown to everyone on the home page and on the post while it is marked reunited, never with your email or number</td><td>Optional, with a separate consent</td></tr>
   <tr><td>Private messages</td><td>So people can contact each other</td><td>Optional</td></tr>
-  <tr><td>Sightings you send ("I saw this pet")</td><td>The area, time, short note and optional map point you add to a lost post, so its owner can follow the lead. Only you, the post's owner and moderators can see them</td><td>Optional</td></tr>
+  <tr><td>Sightings you send ("I saw this pet")</td><td>The area, time, short note and optional map point you add to a lost post, so its owner can follow the lead. Only you, the post's owner and moderators can see them. If the owner chooses "Use as last seen", the area, date and rounded map point (never your note or account) are shown on the post, marked as reported by a visitor</td><td>Optional</td></tr>
   <tr><td>Reports you send</td><td>The reason you write, the time, and the post or message you report, so moderators can check it</td><td>Optional</td></tr>
   <tr><td>Photo "fingerprints"</td><td>Numbers that AI makes on your device from the pet photos, used to match photos</td><td>Made automatically from pet photos</td></tr>
   <tr><td>Consent records (notice version and country, when, and which post a publishing consent was for) and privacy requests</td><td>To prove your consent and carry out your requests</td><td>Yes</td></tr>

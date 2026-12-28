@@ -82,7 +82,7 @@ function drawPhoto(g, img, x, y, w, h, bg) {
   g.restore();
 }
 
-function drawQR(g, text, x, y, size) {
+export function drawQR(g, text, x, y, size) { // v1.44: also used by the collar tag (pets.js)
   if (!window.qrcode || !text) return false;
   try {
     const q = window.qrcode(0, "M"); q.addData(text); q.make();

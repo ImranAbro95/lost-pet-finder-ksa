@@ -915,3 +915,11 @@ html[lang="ar"] .hero h1#heroTitle { line-height: 1.3; }
 .todo .search-guide li { display: list-item; counter-increment: none; }
 .todo .search-guide li::before { content: none; }
 .todo .search-guide li::marker { color: var(--brand); }
+/* v1.44 "seen here again" */
+.seen-again { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 0; padding: 8px 12px; border-radius: var(--r-input); background: var(--warn-soft); color: var(--ink); font-size: var(--fs-sm); }
+.seen-again .ic { width: 18px; height: 18px; color: var(--warn); flex: none; }
+.sight-unverified { display: flex; align-items: center; gap: 6px; }
+.sight-unverified .ic { width: 16px; height: 16px; }
+.seen-confirm { display: grid; gap: 8px; margin-top: 8px; }
+.tag-sheet canvas, .tag-sheet img { width: 100%; max-width: 520px; height: auto; border: 1px solid var(--line); border-radius: var(--r-input); background: #fff; }
+.pet-tag-alert { display: flex; gap: 8px; align-items: center; }

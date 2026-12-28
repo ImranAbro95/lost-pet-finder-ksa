@@ -5,6 +5,12 @@
 import { shrink } from "./data.js";
 
 const KEY = "lpf-pets-v1", POST_KEY = "lpf-pet-to-post";
+// v1.44 (B20261227215408): collar-tag codes. Easy-to-read letters (no I, L, O, 0, 1). The code stays in this browser and on the
+// printed tag; a finder's post carries only its sha256 hash, which this page compares with the codes of the saved pets.
+const TAG_ABC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export const TAG_RE = /^LPF-[A-HJKMNP-Z2-9]{6}$/;
+export const newTagCode = () => { const a = new Uint8Array(6); crypto.getRandomValues(a); return "LPF-" + Array.from(a, x => TAG_ABC[x % TAG_ABC.length]).join(""); };
+export async function tagHash(code) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code)); return Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, "0")).join(""); }
 export const PET_LIMITS = { pets: 5, photos: 3, side: 800, quality: 0.75 };
 const SPECIES = ["cat", "dog", "bird", "other"];
 const COLOURS = ["cCream", "cWhite", "cBlack", "cGrey", "cBrown", "cOrange", "cTabby", "cPoint", "cCalico", "cGolden"];
@@ -27,9 +33,10 @@ export function takePetForReport() {
   return { pet: p, files: (p.photos || []).map((u, i) => dataUrlToFile(u, `pet-${i + 1}.jpg`)) };
 }
 
-// X: { t, lang, app, icon, toast, speciesWord, writeDraft, go }
+// X: { t, lang, app, icon, toast, speciesWord, writeDraft, tagLink, foundPosts }
 export function viewPets(X, editId) {
   const { t, app, icon } = X; const pets = listPets();
+  if (editId && editId.startsWith("tag-")) return petTag(X, pets.find(p => p.id === editId.slice(4)));
   if (editId) return petForm(X, editId === "new" ? null : pets.find(p => p.id === editId));
   app.innerHTML = `<div class="pets">
     <h1>${esc(t("petsTitle"))}</h1>
@@ -39,8 +46,9 @@ export function viewPets(X, editId) {
       <div class="thumb">${p.photos && p.photos[0] ? `<img src="${esc(p.photos[0])}" alt="">` : icon("paw")}</div>
       <div class="body"><h2 class="pet-name"><bdi>${esc(p.name || X.speciesWord(p.species))}</bdi></h2>
         <p class="meta">${esc(X.speciesWord(p.species))}${p.breed ? " · " + esc(p.breed) : ""} · ${esc(t((p.photos || []).length === 1 ? "petsPhotoCount_one" : "petsPhotoCount").replace("{n}", (p.photos || []).length))}</p>
+        <div class="pet-tag-hit" data-taghit="${esc(p.id)}" hidden></div>
         <button type="button" class="btn lost block" data-lostnow="${esc(p.id)}">${icon("search")}${esc(t("petsLostNow"))}</button>
-        <div class="row"><a class="btn sm" href="#pets-${esc(p.id)}">${esc(t("petsEdit"))}</a>
+        <div class="row"><a class="btn sm" href="#pets-tag-${esc(p.id)}">${icon("poster")}${esc(t("tagPrint"))}</a><a class="btn sm" href="#pets-${esc(p.id)}">${esc(t("petsEdit"))}</a>
           <button type="button" class="btn sm" data-del="${esc(p.id)}">${esc(t("petsDelete"))}</button></div></div></article>`).join("")
       || `<div class="empty" id="petsEmpty">${icon("paw")}<p>${esc(t("petsEmpty"))}</p></div>`}</div>
     ${pets.length < PET_LIMITS.pets ? `<a class="btn primary" id="petsAdd" href="#pets-new">${icon("paw")}${esc(t("petsAdd"))}</a>` : `<p class="muted">${esc(t("petsMax").replace("{n}", PET_LIMITS.pets))}</p>`}
@@ -52,6 +60,14 @@ export function viewPets(X, editId) {
     try { sessionStorage.setItem(POST_KEY, p.id); } catch (e) { /* the details still come through the draft */ }
     location.hash = "#report-lost";
   });
+  // v1.44: did a finder report a pet with one of these tag codes? (found posts carry only the hash)
+  if (X.foundPosts && pets.some(p => p.tagCode)) (async () => {
+    try {
+      const hashes = {}; for (const p of pets) if (p.tagCode) hashes[await tagHash(p.tagCode)] = p.id;
+      for (const c of await X.foundPosts()) { const pid = c.tag_hash && hashes[c.tag_hash]; const box = pid && app.querySelector(`[data-taghit="${pid}"]`);
+        if (box) { box.hidden = false; box.innerHTML = `<a class="notice warn pet-tag-alert" href="#case-${esc(c.id)}">${icon("alert")}<span>${esc(t("tagFound"))}</span></a>`; } }
+    } catch (e) { /* the list still works without the check */ }
+  })();
   app.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
     if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = t("petsDeleteConfirm"); b.classList.add("lost"); return; }
     try { savePets(listPets().filter(x => x.id !== b.dataset.del)); } catch (e) { /* removing never needs more space */ }
@@ -108,9 +124,53 @@ function petForm(X, p) {
     const row = { id: p.id || newId(), species: SPECIES.includes(radio("species")) ? radio("species") : "cat", name: clean(val("petName"), 60), sex: radio("sex") || "unknown",
       age_group: radio("age") || "unknown", colourKeys: Array.from(form.querySelectorAll('input[name="colour"]:checked')).map(x => x.value).filter(k => COLOURS.includes(k)),
       colors: clean(val("petColors"), 160), eyeKey: EYES.includes(radio("eyes")) ? radio("eyes") : "", breed: clean(val("petBreed"), 80), markings: clean(val("petMarks"), 300),
-      photos: photos.slice(0, PET_LIMITS.photos), savedAt: new Date().toISOString() };
+      photos: photos.slice(0, PET_LIMITS.photos), tagCode: p.tagCode && TAG_RE.test(p.tagCode) ? p.tagCode : newTagCode(), savedAt: new Date().toISOString() };
     const list = listPets().filter(x => x.id !== row.id); list.push(row);
     try { savePets(list.slice(-PET_LIMITS.pets)); } catch (e) { return fail(t("petsFull")); }
     X.toast(t("petsSaved")); location.hash = "#pets";
+  };
+}
+
+// v1.44 (B20261227215408): printable collar tag in three sizes (3, 4 and 6 cm at 300 dpi): QR to "Found a pet? Report it here"
+// with the code filled in, the code in letters, and "If found, scan me". No name, phone or address.
+async function petTag(X, p) {
+  const { t, app, icon } = X;
+  if (!p) { location.hash = "#pets"; return; }
+  if (!p.tagCode || !TAG_RE.test(p.tagCode)) { p.tagCode = newTagCode(); try { savePets(listPets().map(x => x.id === p.id ? { ...x, tagCode: p.tagCode } : x)); } catch (e) { /* the tag still prints */ } }
+  const { drawQR } = await import("./poster.js");
+  const I = await import("./i18n.js"); const S = await I.loadAll();
+  const link = X.tagLink(p.tagCode);
+  const cm = 118.11, sizes = [3, 4, 6].map(n => Math.round(n * cm)), gap = Math.round(0.6 * cm);
+  const W = sizes.reduce((a, b) => a + b, 0) + gap * 4, H = sizes[2] + gap * 2;
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d");
+  g.fillStyle = "#FFFFFF"; g.fillRect(0, 0, W, H);
+  let x = gap;
+  for (const s of sizes) {
+    const y = gap + (sizes[2] - s), r = s * 0.12;
+    g.save(); g.setLineDash([12, 10]); g.strokeStyle = "#9AA5AD"; g.lineWidth = 3; g.beginPath(); g.roundRect(x, y, s, s, r); g.stroke(); g.restore();
+    const big = s >= sizes[2], mid = s >= sizes[1];
+    const top = Math.round(s * (big ? 0.2 : mid ? 0.15 : 0.12)), bottom = Math.round(s * 0.16), q = s - top - bottom - Math.round(s * 0.08);
+    g.fillStyle = "#0E3B36"; g.textAlign = "center"; g.direction = "ltr";
+    g.font = `700 ${Math.round(s * (big ? 0.075 : 0.085))}px system-ui, sans-serif`; g.fillText(big || mid ? S.en.tagScan : "SCAN ME", x + s / 2, y + Math.round(s * (big ? 0.1 : 0.1)));
+    if (big) { g.direction = "rtl"; g.font = `700 ${Math.round(s * 0.07)}px system-ui, sans-serif`; g.fillText(S.ar.tagScan, x + s / 2, y + Math.round(s * 0.18)); g.direction = "ltr"; }
+    drawQR(g, link, x + (s - q) / 2, y + top, q);
+    g.fillStyle = "#0E3B36"; g.font = `800 ${Math.round(s * 0.1)}px ui-monospace, monospace`; g.fillText(p.tagCode, x + s / 2, y + s - Math.round(s * 0.06));
+    x += s + gap;
+  }
+  const url = cv.toDataURL("image/png");
+  app.innerHTML = `<div class="pets tag-sheet">
+    <h1>${esc(t("tagTitle").replace("{name}", p.name || X.speciesWord(p.species)))}</h1>
+    <p class="lead">${esc(t("tagIntro"))}</p>
+    <p class="notice">${icon("shield")}<span>${esc(t("tagNoContact"))}</span></p>
+    <img id="tagImg" src="${url}" alt="${esc(t("tagScan"))}: ${esc(p.tagCode)}">
+    <p class="muted">${esc(t("tagSizes"))} ${esc(t("tagCodeLabel"))}: <b><bdi id="tagCode">${esc(p.tagCode)}</bdi></b></p>
+    <div class="row"><a class="btn primary" id="tagDl" download="collar-tag-${esc(p.tagCode)}.png" href="${url}">${icon("download")}${esc(t("tagDownload"))}</a>
+      <button class="btn" type="button" id="tagPrint">${icon("printer")}${esc(t("tagPrintBtn"))}</button><a class="btn" href="#pets">${esc(t("back"))}</a></div></div>`;
+  document.getElementById("tagPrint").onclick = () => {
+    let area = document.getElementById("printArea"); if (!area) { area = document.createElement("div"); area.id = "printArea"; document.body.append(area); }
+    area.innerHTML = `<style>@page { size: A4 portrait; margin: 15mm; } #printArea img { width: ${(W / cm).toFixed(2)}cm !important; }</style><img alt="" src="${url}">`;
+    document.body.classList.add("printing");
+    const done = () => { document.body.classList.remove("printing"); window.removeEventListener("afterprint", done); };
+    window.addEventListener("afterprint", done); setTimeout(() => { window.print(); setTimeout(done, 1500); }, 150);
   };
 }

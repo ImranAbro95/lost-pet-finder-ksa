@@ -762,3 +762,30 @@ select t_ok('v1.41 removing marks is allowed', $q$delete from public.marks where
 select t_true('v1.41 none left after removal', $q$select not exists (select 1 from public.marks where case_id = '41000000-0000-0000-0000-0000000000c1')$q$);
 reset role; select set_config('request.jwt.claim.sub','',false);
 delete from public.cases where id::text like '41000000-%';
+
+-- ===== v1.44 (B20261227215404 + B20261227215408): "seen here again" only through use_sighting(); tag codes only on found posts
+insert into auth.users values ('44000000-0000-0000-0000-000000000001','v144a@example.test'), ('44000000-0000-0000-0000-000000000002','v144b@example.test');
+insert into public.profiles (user_id, privacy_version, accepted_at, is_adult) values ('44000000-0000-0000-0000-000000000001','2026-12-12',now(),true), ('44000000-0000-0000-0000-000000000002','2026-12-12',now(),true);
+insert into public.lpf_settings values ('seen_again_from', (now() - interval '1 minute')::text) on conflict (key) do update set value = excluded.value; -- an earlier check empties lpf_settings
+set role authenticated; select set_config('request.jwt.claim.sub','44000000-0000-0000-0000-000000000001',false);
+select t_ok('v1.44 a lost post for the checks', $q$insert into public.cases (id,kind,species,colors,city,district,event_date) values ('44000000-0000-0000-0000-0000000000c1','lost','cat','grey','riyadh','Hittin',current_date)$q$);
+select t_no('v1.44 the owner cannot write the seen-again area directly', $q$update public.cases set seen_again_area = 'call 0551234567' where id = '44000000-0000-0000-0000-0000000000c1'$q$, 'use_sighting only');
+select t_no('v1.44 a tag code is refused on a lost post', $q$insert into public.cases (id,kind,species,colors,city,event_date,tag_hash) values ('44000000-0000-0000-0000-0000000000c9','lost','cat','grey','riyadh',current_date,repeat('a',64))$q$, 'only on found posts');
+select t_no('v1.44 a tag code must be a sha256 hex string', $q$insert into public.cases (id,kind,species,colors,city,event_date,tag_hash) values ('44000000-0000-0000-0000-0000000000c8','found','cat','grey','riyadh',current_date,'LPF-ABC123')$q$, 'violates check');
+select set_config('request.jwt.claim.sub','44000000-0000-0000-0000-000000000002',false);
+select t_ok('v1.44 a finder posts a found pet with a tag code hash', $q$insert into public.cases (id,kind,species,colors,city,event_date,tag_hash) values ('44000000-0000-0000-0000-0000000000c2','found','cat','grey','riyadh',current_date,encode(sha256('LPF-ABC234'::bytea),'hex'))$q$);
+select t_no('v1.44 the tag code cannot be changed after posting', $q$update public.cases set tag_hash = repeat('b',64) where id = '44000000-0000-0000-0000-0000000000c2'$q$, 'set when posting');
+select t_true('v1.44 anyone can read the hash (for the owner''s browser to compare), never the code', $q$select tag_hash = encode(sha256('LPF-ABC234'::bytea),'hex') from public.cases where id = '44000000-0000-0000-0000-0000000000c2'$q$);
+select t_ok('v1.44 someone sends a sighting with a note and a map point', $q$insert into public.sightings (id,case_id,area,seen_at,note,lat,lng) values ('44000000-0000-0000-0000-0000000000e1','44000000-0000-0000-0000-0000000000c1','Al Yasmin',now() - interval '1 hour','white cat near the bakery',24.82345,46.64567)$q$);
+select t_no('v1.44 the sender cannot use the sighting on someone else''s post', $q$select public.use_sighting('44000000-0000-0000-0000-0000000000e1')$q$, 'not_allowed');
+select set_config('request.jwt.claim.sub','44000000-0000-0000-0000-000000000001',false);
+select t_ok('v1.44 the post owner uses the sighting as last seen', $q$select public.use_sighting('44000000-0000-0000-0000-0000000000e1')$q$);
+select t_true('v1.44 the post shows the area, date and a rounded point; first place and note untouched', $q$select seen_again_area = 'Al Yasmin' and seen_again_lat = 24.823 and seen_again_lng = 46.646 and seen_again_at is not null and district = 'Hittin' and description is null from public.cases where id = '44000000-0000-0000-0000-0000000000c1'$q$);
+select t_ok('v1.44 undo clears it', $q$select public.clear_seen_again('44000000-0000-0000-0000-0000000000c1')$q$);
+select t_true('v1.44 after undo nothing is shown', $q$select seen_again_area is null and seen_again_lat is null and seen_again_at is null from public.cases where id = '44000000-0000-0000-0000-0000000000c1'$q$);
+reset role; update public.lpf_settings set value = (now() + interval '1 minute')::text where key = 'seen_again_from'; -- as if this sighting came before the release
+set role authenticated; select set_config('request.jwt.claim.sub','44000000-0000-0000-0000-000000000001',false);
+select t_no('v1.44 a sighting sent before this release cannot be shown (old notice)', $q$select public.use_sighting('44000000-0000-0000-0000-0000000000e1')$q$, 'not_allowed');
+select t_true('v1.44 visitors cannot call the functions', $q$select not has_function_privilege('anon','public.use_sighting(uuid)','execute') and not has_function_privilege('anon','public.clear_seen_again(uuid)','execute')$q$);
+reset role; select set_config('request.jwt.claim.sub','',false);
+delete from public.cases where id::text like '44000000-%';

@@ -46,7 +46,15 @@ export function loadLang(l) {
   if (STRINGS[l]) return Promise.resolve(STRINGS[l]);
   return pending[l] || (pending[l] = LOADERS[l]().then(m => (STRINGS[l] = Object.assign({}, m.default, CHIP_WORDS[l]))));
 }
-export const loadAll = () => Promise.all([loadLang("en"), loadLang("ar")]).then(() => STRINGS);
+// v1.44: text for pages off the home page (My pets, collar tags, the owner's guide, poster maker, admin dashboard) is in
+// i18n-en-more.js / i18n-ar-more.js; those pages call loadExtra(lang) first.
+const EXTRA = { en: () => import("./i18n-en-more.js"), ar: () => import("./i18n-ar-more.js") };
+const pendingX = {};
+export function loadExtra(l) {
+  l = l === "ar" ? "ar" : "en";
+  return pendingX[l] || (pendingX[l] = Promise.all([loadLang(l), EXTRA[l]()]).then(([S, m]) => { Object.assign(S, m.default); return S; }));
+}
+export const loadAll = () => Promise.all([loadExtra("en"), loadExtra("ar")]).then(() => STRINGS);
 
 // v1.24 Countries (owner request 2026-12-05: Saudi Arabia, UAE, Pakistan). Each city belongs to one country; posts are
 // listed and matched only within the visitor's chosen country. "tz" lets us guess the country from the device's time zone
