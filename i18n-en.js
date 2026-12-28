@@ -59,8 +59,6 @@ const EN = {
     heldPill: "Waiting for review", heldToast: "Saved, but not public yet: a moderator checks this post first. See the note on your post.",
     heldNote: "Only you can see this post for now. A moderator will check it first, usually within 48 hours, because it seems to include: {r}. Selling animals, asking for money, insults and pretending to be the site team are not allowed, and contact details belong in the WhatsApp field or private messages.",
     heldReason_sale: "selling an animal", heldReason_payment: "asking for a payment", heldReason_insult: "insulting words", heldReason_impersonation: "a claim to be the site team", heldReason_contact: "social media accounts or an email address",
-    adminHeld: "Held for review", adminHeldHelp: "Posts the site held automatically because of their wording. Approve to make them public, or keep them hidden.", adminHeldNone: "Nothing is waiting.",
-    adminApprove: "Approve and publish", adminKeepHidden: "Keep hidden", logHeld: "Held for review",
     newsSightings: "{s} new sightings of your pet.", sightCount: "Sightings: {n}",
     sightTitle: "I saw this pet", sightIntro: "Have you seen this pet? Tell the owner where and when. The owner and moderators read it; the owner may show the area and date on the post, never your note or account.", sightBtn: "I saw this pet",
     sightArea: "Where did you see it? (district, street or landmark)", sightWhen: "When did you see it?", sightNote: "Short note", sightNotePh: "e.g. Walking towards the park, looked healthy.",
@@ -70,7 +68,6 @@ const EN = {
     sightMine: "Your sightings of this pet", sightDelete: "Delete", sightDeleted: "Sighting deleted.", sightSeen: "Seen",
     sightingsTitle: "Sightings from other people", sightingsNone: "No sightings yet. When someone reports seeing your pet, it appears here and in My posts.",
     sightHide: "Hide", sightHidden: "Sighting hidden.", sightMapPoint: "Map point",
-    adminMsgFrom: "Reported message from", adminBlockSender: "Block sender",
     keepAccess: "Your posts are linked to this browser. To keep access on other devices, add your email.", addEmail: "Add email",
     emailPh: "you@example.com", emailSent: "Check your inbox to confirm the email.",
     back: "Back", loading: "Loading…", notFound: "This post no longer exists.",
@@ -140,10 +137,6 @@ const EN = {
     deleteAccountBtn: "Delete my account", deleteAccountConfirm: "Tap again to delete everything for good", accountDeleted: "Your account and data were deleted.",
     editTitle: "Edit your post", waConsent: "I agree that this WhatsApp number is shown publicly on my post.", waConsentNeed: "Tick the box to show your WhatsApp number, or leave the number empty.",
     saveChanges: "Save changes", cancel: "Cancel", saved2: "Saved",
-    adminTitle: "Moderation", adminOnly: "Only moderators can open this page.", adminReports: "Reported posts", adminReportsHelp: "Check each report, then hide the post, block the person, or clear the report.",
-    adminHide: "Hide post", adminBlock: "Block poster", adminClear: "Clear report", adminNoReports: "No reports right now.", adminHidden: "Hidden posts", adminUnhide: "Show post again",
-    adminLog: "Removal log", adminLogHelp: "A line is added every time a post is hidden or shown again. Kept for 365 days.", adminLogEmpty: "Nothing has been removed yet.",
-    logDate: "Date", logPost: "Post", logAction: "Action", logReason: "Reason", logHidden: "Hidden", logRestored: "Shown again", logModDecision: "Moderator decision", logShownAgain: "Shown again by a moderator",
     accountShort: "Account", signinShort: "Sign in / Sign up", newItems: "{n} new", newsLine: "Since your last visit: {m} new messages and {p} new posts that may match yours."
 };
 // v1.18: "Services", formerly "More" (Pet care, Adopt, Vets & health, Help). Same keys in both languages.
@@ -249,11 +242,6 @@ Object.assign(EN, {
   helpPopular: "Common questions", helpContact: "Still need help? Email us:",
   reportItem: "Report", reportItemPh: "What is wrong?", open: "Open", heldReason_wild: "a wild or exotic animal",
   heldNoteMore: "Waiting for review ({r}). Only you and moderators can see it until a moderator approves it.",
-  modCareTitle: "Pet care held for review", modHeldHelp: "Care requests and offers that mention money or a wild animal, or look abusive.",
-  modAdoptTitle: "Adoption held for review", modAdoptHelp: "Listings and applications that mention money or a wild animal, and listings whose photo another listing already uses.",
-  modRatingsTitle: "Ratings held for review", modPlacesTitle: "Suggested places", modPlacesHelp: "Check the place exists (open the map) before approving.",
-  modPlaceApprove: "Approve place", modPlaceReject: "Reject", modReportsTitle: "Reports about care, adoption, chats and ratings",
-  modPhotoOk: "Photo is fine", modRemove: "Remove rating",
   rk_care: "Care request", rk_offer: "Care offer", rk_adoption: "Adoption listing", rk_application: "Adoption application", rk_chat: "Chat message", rk_rating: "Rating", rk_vet_place: "Place", rk_sighting: "Sighting (I saw this pet)"
 });
 // v1.22: administrator dashboard (#dashboard). Same keys in both languages.
@@ -297,4 +285,11 @@ Object.assign(EN, {
   tagOnReport: "Tag code {code} added. The pet's owner will see your post when they open My pets.", tagBad: "This tag code does not look right. Check the letters on the tag.",
 });
 Object.assign(EN, { poster: "Make a poster" }); // kept on every page (moved back from the extra file)
+// v1.46 (B20261227215405, approved by Imran 28 Dec with Compliance's conditions): Booking.com-style map.
+Object.assign(EN, {
+  mapWillShow: "Your pin (about 100 m) will also show on the public map.", mapOptOut: "Don't show my post on the map", pinNotHome: "Put the pin where your pet was last seen, not at your home.",
+});
+Object.assign(EN, { adminTitle: "Moderation" }); // also on My account
+// v1.47 (B20261227215407): verified partner badge, shown on found posts.
+Object.assign(EN, { partnerBadge: "Verified partner", partnerBadgeOrg: "Verified partner · {org}" });
 export default EN;

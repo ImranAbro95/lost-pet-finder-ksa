@@ -1,6 +1,6 @@
 // Demo store (v1.41, moved out of data.js for B20261214195307): saves everything in this browser only, so the site can be
 // tried before going live. data.js loads this file only when config.js has no Supabase keys, so the live site never downloads it.
-import { LIMITS, limitError, phoneError, dupError, rowHasPhone, hasPhone, edgeDigits, screenRow, SCREEN_FIELDS, screenMore, screenText, textsHavePhone, MORE_SPECIES, MORE_LIMITS, roundRowPin } from "./guard.js";
+import { LIMITS, limitError, phoneError, dupError, rowHasPhone, hasPhone, edgeDigits, screenRow, SCREEN_FIELDS, screenMore, screenText, textsHavePhone, MORE_SPECIES, MORE_LIMITS, roundRowPin, shortEndpoint } from "./guard.js";
 import { STORY_CONSENT, STORY_LIMITS, loginError, shrink } from "./data.js";
 /* ---------------- Demo (this browser only) ---------------- */
 const KEY = "lpf-demo-v1";
@@ -20,7 +20,7 @@ export class DemoStore {
     this.db.stories = this.db.stories || []; // v1.25
     // Browsers that saved the example posts before v1.17 get their Arabic wording too.
     const ex = exampleCases();
-    this.db.cases.forEach(c => { const e = c.example && ex.find(x => x.id === c.id); if (e && !c.ar) c.ar = e.ar; });
+    this.db.cases.forEach(c => { const e = c.example && ex.find(x => x.id === c.id); if (e && !c.ar) c.ar = e.ar; if (e && c.on_map === undefined) c.on_map = true; });
   }
   // Today's creation counters (number and date only), like the profile counters in schema.sql section 18.
   _quota() {
@@ -38,7 +38,7 @@ export class DemoStore {
   async acceptPrivacy(version, adult, country) {
     if (!adult) throw new Error("adult");
     const at = new Date().toISOString(), c = ["sa", "ae", "pk"].includes(country) ? country : null;
-    this.db.profile = { user_id: this.uid, privacy_version: version, accepted_at: at, is_adult: true, is_admin: true, blocked: false, notice_country: c };
+    this.db.profile = { ...(this.db.profile || {}), user_id: this.uid, privacy_version: version, accepted_at: at, is_adult: true, is_admin: true, is_owner: true, blocked: false, notice_country: c }; // v1.47: demo user = demo owner
     this.db.consents = (this.db.consents || []).concat(["privacy_notice", "terms", "adult"].map(p => ({ purpose: p, version, given_at: at, withdrawn_at: null, notice_country: c })));
     this._save(); return this.db.profile;
   }
@@ -67,7 +67,9 @@ export class DemoStore {
       reports_sent: (this.db.flags || []).filter(f => f.reporter_id === this.uid).map(({ case_id, message_id, reason, created_at }) => ({ case_id, message_id: message_id || null, reason, created_at })),
       sightings_sent, photo_fingerprints: posts.flatMap(c => ((this.db.vectors || {})[c.id] || []).map(v => ({ case_id: c.id, ...v }))),
       reunion_stories: (this.db.stories || []).filter(x => x.owner_id === this.uid).map(({ case_id, story, show_photo, consent_version, created_at }) => ({ case_id, story, show_photo, consent_version, created_at })),
-      boost_test: (this.db.boostMarks || []).filter(m => posts.some(c => c.id === m.case_id)), ...this._exportMore() };
+      boost_test: (this.db.boostMarks || []).filter(m => posts.some(c => c.id === m.case_id)), ...this._exportMore(),
+      alerts_on_devices: (this.db.pushSubs || []).filter(s => s.user_id === this.uid).map(({ kind, case_id, endpoint, created_at, expires_at }) => ({ kind, case_id, endpoint: shortEndpoint(endpoint), created_at, expires_at })),
+      neighbour_helper: (this.db.helpers || {})[this.uid] || null };
   }
   async deleteMyAccount() {
     const mine = new Set(this.db.cases.filter(c => c.owner_id === this.uid).map(c => c.id));
@@ -82,6 +84,58 @@ export class DemoStore {
     this._deleteMore(); // v1.18: care requests and offers, adoption listings and applications, chats, ratings, reports, pending suggestions
     this._save(); await this.signOut();
   }
+  /* ---- v1.47 verified partners, same rules as schema.sql v1.47: only the owner invites, only a hash is kept, one use, 7 days ---- */
+  async _hash(s) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(s))); return Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, "0")).join(""); }
+  async partnerBadges() { return Object.entries(this.db.partners || {}).filter(([, p]) => p.partner).map(([user_id, p]) => ({ user_id, partner_org: p.org || null })); }
+  async createPartnerInvite() {
+    if (!(this.db.profile || {}).is_owner) throw new Error("not_allowed: only the owner invites partners");
+    const now = Date.now(); this.db.partnerInvites = (this.db.partnerInvites || []).filter(i => i.used_at || i.expires_at > now);
+    if (this.db.partnerInvites.filter(i => !i.used_at).length >= 20) throw limitError("invites");
+    const a = new Uint8Array(24); crypto.getRandomValues(a); const tok = Array.from(a, x => x.toString(16).padStart(2, "0")).join("");
+    this.db.partnerInvites.push({ token_hash: await this._hash(tok), created_at: now, expires_at: now + 7 * 864e5, used_by: null, used_at: null }); this._save(); return tok;
+  }
+  async acceptPartnerInvite(token, org) {
+    await this.ensureUser(); org = String(org || "").trim() || null;
+    if (org && (hasPhone(org) || org.length < 2 || org.length > 80)) throw new Error("not_allowed: organisation name");
+    const h = await this._hash(token || ""), inv = (this.db.partnerInvites || []).find(i => i.token_hash === h && !i.used_at && i.expires_at > Date.now());
+    if (!inv) throw new Error("not_allowed: invite used or expired");
+    inv.used_by = this.uid; inv.used_at = Date.now();
+    (this.db.partners = this.db.partners || {})[this.uid] = { partner: true, org, since: new Date().toISOString(), removed_at: null };
+    this.db.profile = { ...(this.db.profile || {}), partner: true, partner_org: org }; this._save();
+  }
+  async endPartner(uid) {
+    if (!((this.db.profile || {}).is_owner || uid === this.uid)) throw new Error("not_allowed: partner");
+    const p = (this.db.partners || {})[uid]; if (p) { p.partner = false; p.removed_at = new Date().toISOString(); }
+    if (uid === this.uid && this.db.profile) this.db.profile = { ...this.db.profile, partner: false }; this._save();
+  }
+  async listPartners() { if (!(this.db.profile || {}).is_owner) return []; return Object.entries(this.db.partners || {}).filter(([, p]) => p.partner).map(([user_id, p]) => ({ user_id, partner_org: p.org, partner_since: p.since })); }
+  /* ---- v1.48 match alerts and neighbour helpers, same rules as schema.sql v1.48; in the demo nothing is sent ---- */
+  async pushKey() { return ""; }
+  async myPushSubs() {
+    const open = new Set(this.db.cases.filter(c => c.status === "open").map(c => c.id)); // condition d: a closed or deleted post loses its alerts
+    const keep = (this.db.pushSubs || []).filter(s => s.kind !== "match" || open.has(s.case_id)); if (keep.length !== (this.db.pushSubs || []).length) { this.db.pushSubs = keep; this._save(); }
+    return keep.filter(s => s.user_id === this.uid).map(({ id, kind, case_id, created_at, expires_at }) => ({ id, kind, case_id, created_at, expires_at })); }
+  async addPushSub(kind, caseId, s) {
+    await this.ensureUser();
+    if (kind === "match" && !this.db.cases.some(c => c.id === caseId && c.owner_id === this.uid && c.status === "open")) throw new Error("not_allowed: alerts only for your own open post");
+    const mine = (this.db.pushSubs = this.db.pushSubs || []).filter(x => !(x.user_id === this.uid && x.kind === kind && (x.case_id || null) === (caseId || null) && x.endpoint === s.endpoint));
+    if (mine.filter(x => x.user_id === this.uid).length >= 10) throw limitError("alerts");
+    const now = Date.now(); mine.push({ id: "ps" + now.toString(36) + Math.random().toString(36).slice(2, 6), user_id: this.uid, kind, case_id: caseId || null, endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth,
+      created_at: new Date(now).toISOString(), expires_at: new Date(now + 90 * 864e5).toISOString() });
+    this.db.pushSubs = mine; this._save();
+  }
+  async removePushSubs(kind, caseId) { this.db.pushSubs = (this.db.pushSubs || []).filter(x => !(x.user_id === this.uid && x.kind === kind && (!caseId || x.case_id === caseId))); this._save(); }
+  async getHelper() { const h = (this.db.helpers || {})[this.uid]; return h && Date.parse(h.expires_at) > Date.now() ? h : null; }
+  async saveHelper({ districts, species }) {
+    await this.ensureUser();
+    if (!Array.isArray(districts) || districts.length < 1 || districts.length > 5 || !districts.every(d => /^[a-z0-9]{2,40}$/.test(d))) throw new Error("not_allowed: districts");
+    if (!Array.isArray(species) || !species.length || !species.every(x => ["cat", "dog", "bird", "other"].includes(x))) throw new Error("not_allowed: species");
+    const old = (this.db.helpers || {})[this.uid], now = Date.now();
+    (this.db.helpers = this.db.helpers || {})[this.uid] = { city: "riyadh", districts, species, created_at: old ? old.created_at : new Date(now).toISOString(), expires_at: new Date(now + 90 * 864e5).toISOString() }; this._save();
+  }
+  async removeHelper() { if (this.db.helpers) delete this.db.helpers[this.uid]; await this.removePushSubs("helper", null); }
+  async renewAlerts() { const exp = new Date(Date.now() + 90 * 864e5).toISOString(); (this.db.pushSubs || []).forEach(s => { if (s.user_id === this.uid) s.expires_at = exp; }); const h = (this.db.helpers || {})[this.uid]; if (h) h.expires_at = exp; this._save(); }
+  async alertCounts() { if (!(this.db.profile || {}).is_admin) throw new Error("not_allowed: moderators only"); return { match_devices: (this.db.pushSubs || []).filter(s => s.kind === "match").length, helpers: Object.keys(this.db.helpers || {}).length, sent_7d: 0 }; }
   async listFlags() {
     return (this.db.flags || []).map((f, i) => {
       const m = f.message_id ? this.db.messages.find(x => x.id === f.message_id) : null;
@@ -633,7 +687,7 @@ function exampleCases() {
   const now = Date.now(), day = 864e5;
   const iso = d => new Date(now - d * day).toISOString();
   const date = d => iso(d).slice(0, 10);
-  const base = { owner_id: "example", status: "open", example: true, photos: [], public_whatsapp: null };
+  const base = { owner_id: "example", status: "open", example: true, photos: [], public_whatsapp: null, on_map: true }; // v1.46: invented examples show on the map
   return [
     { ...base, id: "ex1", kind: "lost", species: "cat", pet_name: "Example: Luna", breed: "Persian", sex: "female", age_group: "adult",
       colors: "white long hair", eye_color: "yellow", markings: "pink collar", description: "Example post to show how a lost report looks.",
