@@ -1,7 +1,8 @@
 // Web Push sender (v1.48, B006 + B20261227215406). Plain JavaScript with Web Crypto only, so it runs in the Supabase Edge
 // Function (Deno) and in the QA suite (Node) with no outside package. Follows RFC 8291 (message encryption, aes128gcm)
 // and RFC 8292 (VAPID). The browser's push service only ever sees the encrypted message (Compliance condition b).
-// The VAPID private key comes from the Supabase function secret VAPID_PRIVATE_KEY; it is never in this repository.
+// The VAPID key pair is made by the function itself (index.ts) and kept only in the private database schema lpf_private;
+// it is never in this repository.
 const enc = new TextEncoder();
 const subtle = () => globalThis.crypto.subtle;
 

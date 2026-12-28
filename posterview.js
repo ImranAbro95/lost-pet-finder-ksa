@@ -14,6 +14,10 @@ export async function viewPosterMaker(caseId, X) {
   let photos = c ? (c.photos || []).map(safeImg).filter(Boolean).slice(0, 3) : [];
   const chip = (name, value, label, checked) => `<label class="chip"><input type="radio" name="${name}" value="${esc(value)}"${checked ? " checked" : ""}><span>${esc(label)}</span></label>`;
   const optional = `<small class="opt">${esc(t("optional"))}</small>`;
+  // v1.49 (owner feedback 28 Dec): several sizes can be ticked; the preview shows the last one ticked, Download and Share give all of them.
+  const SIZE_ORDER = ["a4", "a5", "square", "story"];
+  const sizesOf = s => { const l = (Array.isArray(s.sizes) ? s.sizes : [s.size]).filter(x => SIZE_ORDER.includes(x)); return l.length ? l : ["a4"]; };
+  let previewSize = sizesOf(st).includes(st.size) ? st.size : sizesOf(st)[0];
   const inp = (id, label, extra = "") => `<label><span class="lbl">${esc(t(label))} ${optional}</span><input id="pm_${id}" value="${esc(st[id])}" dir="auto" ${extra}></label>`;
   const districts = districtOpts();
 
@@ -58,7 +62,8 @@ export async function viewPosterMaker(caseId, X) {
     </fieldset>
     <fieldset class="panel"><legend>${esc(t("pmDesign"))}</legend>
       <div class="fieldset-q">${esc(t("pmSize"))}</div>
-      <div class="chips">${[["a4", "sizeA4"], ["a5", "sizeA5"], ["square", "sizeSquare"], ["story", "sizeStory"]].map(([v, k]) => chip("size", v, t(k), st.size === v)).join("")}</div>
+      <p class="help" id="pmSizeHelp">${esc(t("pmSizeHelp"))}</p>
+      <div class="chips" id="pmSizes">${[["a4", "sizeA4"], ["a5", "sizeA5"], ["square", "sizeSquare"], ["story", "sizeStory"]].map(([v, k]) => `<label class="chip"><input type="checkbox" name="size" value="${v}"${sizesOf(st).includes(v) ? " checked" : ""}><span>${esc(t(k))}</span></label>`).join("")}</div>
       <div class="fieldset-q">${esc(t("pmLang"))}</div>
       <div class="chips">${[["both", "langBoth"], ["ar", "langAr"], ["en", "langEn"]].map(([v, k]) => chip("plang", v, t(k), st.plang === v)).join("")}</div>
       <div class="fieldset-q">${esc(t("pmTheme"))}</div>
@@ -89,12 +94,17 @@ export async function viewPosterMaker(caseId, X) {
   const val = id => (document.getElementById("pm_" + id)?.value || "").trim();
   const radio = n => (form.querySelector(`input[name="${n}"]:checked`) || {}).value;
   const read = () => ({
-    kind: radio("kind"), species: radio("species"), sex: radio("sex"), qr: radio("qr"), size: radio("size"), plang: radio("plang"), theme: radio("theme"),
+    kind: radio("kind"), species: radio("species"), sex: radio("sex"), qr: radio("qr"), size: previewSize, sizes: [...form.querySelectorAll('input[name="size"]:checked')].map(i => i.value), plang: radio("plang"), theme: radio("theme"),
     name: val("name"), breed: val("breed"), colors: val("colors"), eyes: val("eyes"), marks: val("marks"), note: val("note"),
     city: val("city"), district: val("district"), date: val("date"), reward: val("reward"), phone: val("phone"), tear: document.getElementById("pm_tear").checked,
   });
   let current = null, seq = 0, timer = null;
-  const fileName = v => `poster-${v.kind}-${(v.name || speciesWord(v.species)).replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 30)}.png`.toLowerCase();
+  const fileName = (v, size) => `poster-${v.kind}-${(v.name || speciesWord(v.species)).replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 30)}${size ? "-" + size : ""}.png`.toLowerCase();
+  form.querySelectorAll('input[name="size"]').forEach(i => i.addEventListener("change", () => {
+    const on = [...form.querySelectorAll('input[name="size"]:checked')].map(x => x.value);
+    if (!on.length) { i.checked = true; previewSize = i.value; return; } // at least one size stays ticked
+    previewSize = i.checked ? i.value : (on.includes(previewSize) ? previewSize : on[0]);
+  }));
 
   async function draw() {
     const v = read(), my = ++seq;
@@ -109,7 +119,9 @@ export async function viewPosterMaker(caseId, X) {
       district: v.district, cityEn: cityObj.en, cityAr: cityObj.ar, date: v.date, reward: v.reward, phone: v.phone, qrUrl, qrKind: v.qr, photos };
     const cv = await renderPoster(d, { size: v.size, lang: v.plang, theme: v.theme, tear: v.tear }, STRINGS);
     if (my !== seq) return; // a newer draw started
-    current = { cv, v };
+    current = { cv, v, d };
+    const n = v.sizes.length, dl = document.getElementById("pmDl");
+    dl.lastChild.textContent = n > 1 ? t("pmDownloadN").replace("{n}", n) : t("pmDownload");
     const box = document.getElementById("pmCanvas"); box.replaceChildren(cv);
     box.dataset.size = v.size;
     // A poster without a photo is not recognised: Download, Print and Share wait for one (B20261203111807).
@@ -138,11 +150,24 @@ export async function viewPosterMaker(caseId, X) {
   document.getElementById("pmJump").onclick = () => document.getElementById("pmPrevTitle").scrollIntoView({ behavior: "smooth", block: "start" });
   document.getElementById("pmReset").onclick = () => { try { localStorage.removeItem(PM_KEY); } catch (e) { /* optional */ } photos = []; viewPosterMaker(caseId, X); };
 
-  async function blobNow() { if (!current) await draw(); return canvasBlob(current.cv); }
+  // Every ticked size as {name, blob}; the previewed one is reused, the others are drawn now.
+  async function allBlobs() {
+    if (!current) await draw();
+    const { v, d } = current, out = [];
+    for (const size of SIZE_ORDER.filter(s => v.sizes.includes(s))) {
+      const cv = size === v.size ? current.cv : await renderPoster(d, { size, lang: v.plang, theme: v.theme, tear: v.tear && (size === "a4" || size === "a5") }, STRINGS);
+      const blob = await canvasBlob(cv); if (blob) out.push({ name: fileName(v, v.sizes.length > 1 ? size : ""), blob });
+    }
+    return out;
+  }
   document.getElementById("pmDl").onclick = async () => {
-    const blob = await blobNow(); if (!blob) { toast(t("errSave")); return; }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fileName(current.v);
-    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    const files = await allBlobs(); if (!files.length) { toast(t("errSave")); return; }
+    for (const [i, f] of files.entries()) {
+      if (i) await new Promise(r => setTimeout(r, 400)); // browsers allow several downloads when they are a moment apart
+      const a = document.createElement("a"); a.href = URL.createObjectURL(f.blob); a.download = f.name;
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }
+    if (files.length > 1) toast(t("pmDownloadedN").replace("{n}", files.length));
   };
   document.getElementById("pmPrint").onclick = async () => {
     if (!current) await draw();
@@ -158,8 +183,10 @@ export async function viewPosterMaker(caseId, X) {
   const shareBtn = document.getElementById("pmShare");
   try { shareBtn.hidden = !(navigator.canShare && navigator.canShare({ files: [new File([new Blob(["x"], { type: "image/png" })], "p.png", { type: "image/png" })] })); } catch (e) { shareBtn.hidden = true; }
   shareBtn.onclick = async () => {
-    const blob = await blobNow(); if (!blob) return;
-    try { await navigator.share({ files: [new File([blob], fileName(current.v), { type: "image/png" })], text: c ? caseLink(c.id) : "" }); } catch (e) { /* cancelled */ }
+    const files = (await allBlobs()).map(f => new File([f.blob], f.name, { type: "image/png" })); if (!files.length) return;
+    // Share all sizes when the phone allows several files, otherwise the previewed one.
+    const pick = files.length > 1 && navigator.canShare && navigator.canShare({ files }) ? files : [files.find(f => f.name.includes("-" + current.v.size + ".")) || files[0]];
+    try { await navigator.share({ files: pick, text: c ? caseLink(c.id) : "" }); } catch (e) { /* cancelled */ }
   };
   drawThumbs();
   await draw();

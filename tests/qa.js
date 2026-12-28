@@ -294,7 +294,14 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   await q.check('input[name=size][value=square]',{force:true}); R('Poster','square size', (await dims())==='1080x1080' && !(await q.isVisible('#pm_tear')));
   await q.check('input[name=size][value=story]',{force:true}); R('Poster','status/story size', (await dims())==='1080x1920');
   await q.check('input[name=size][value=a4]',{force:true}); await dims();
+  // v1.49 (owner feedback): several sizes ticked -> one download per size
+  R('Poster','several sizes can be ticked; Download says how many images it gives', await q.$$eval('input[name=size]:checked',e=>e.length)===3 && (await q.textContent('#pmDl')).includes('Download 3 images'), await q.textContent('#pmDl'));
+  const dls=[]; const onDl=d=>dls.push(d.suggestedFilename()); q.on('download',onDl);
   const [d1]=await Promise.all([q.waitForEvent('download',{timeout:8000}).catch(()=>null), q.click('#pmDl')]);
+  await q.waitForTimeout(2500); q.off('download',onDl);
+  R('Poster','Download gives one PNG per ticked size (A4, square, story)', dls.length===3 && ['-a4.png','-square.png','-story.png'].every(x=>dls.some(n=>n.endsWith(x))), dls.join());
+  for(const v of ['square','story','a4']) await q.$eval('input[name=size][value='+v+']',e=>e.click()); await q.waitForTimeout(500);
+  R('Poster','at least one size always stays ticked', await q.$$eval('input[name=size]:checked',e=>e.length)===1 && (await q.textContent('#pmDl')).includes('Download image'));
   let ok=false, nm=''; if(d1){ nm=d1.suggestedFilename(); await d1.saveAs('qa_pm.png'); ok=fs.statSync('qa_pm.png').size>50000; } R('Poster','download gives a PNG image', ok && nm.endsWith('.png'), nm);
   await q.reload(); await q.waitForTimeout(1200); R('Poster','details kept after reload (photos are not stored)', (await q.inputValue('#pm_name'))==='Coco' && (await q.$$('#pmPrev .pv')).length===0);
   await q.setInputFiles('#pmPhotos','cat.jpg'); await q.waitForTimeout(900); // v1.17: printing waits for a photo
@@ -1929,6 +1936,22 @@ for(const lang of ['en','ar']) for(const w of [390,1280]){ const q=await newPage
       return {ep:r.endpoint,len:opt&&opt.applicationServerKey.length,uv:opt&&opt.userVisibleOnly,unsup}; });
     R('v1.48 Alerts',lang+': on the live site the browser makes the push address with the site key (user-visible alerts only); an unsupported browser is told so', live.ep==='https://fcm.googleapis.com/fcm/send/live' && live.len===65 && live.uv===true && live.unsup==='unsupported', JSON.stringify(live));
     R('v1.48',lang+': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+}
+
+// ---------- v1.49 (owner feedback 28 Dec): no email in the footer; consent page as three cards with the button in reach ----------
+{ const S=await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll();
+  for(const lang of ['en','ar']){ const q=await newPage({viewport:{width:390,height:844}});
+    await fresh(q,lang); await go(q,'#home',800);
+    const foot=await q.textContent('#legalLinks').catch(()=>''); R('v1.49 Footer',lang+': the footer shows no email address', !/@/.test(await q.evaluate(()=>document.querySelector('footer')?.textContent||'')), foot);
+    await go(q,'#signin',300); await q.click('#gBtn'); await q.waitForTimeout(700);
+    R('v1.49 Consent',lang+': the consent page shows three cards (public, private, in your control) and the same three ticks', (await q.$$('#consentPage .consent-card')).length===3 && (await q.textContent('#consentPage .kicker'))===S[lang].consentHead && (await q.$$('#consentPage .consent-box input[type=checkbox]')).length===3 && (await q.textContent('#consentPage')).includes(S[lang].consentPoints.split('|')[3]));
+    const box=await q.$eval('#cOk',e=>{ const r=e.getBoundingClientRect(); return {top:r.top,h:r.height}; });
+    R('v1.49 Consent',lang+': "Agree and continue" is visible on the first screen and 44 px tall', box.top<844 && box.h>=44, JSON.stringify(box));
+    await q.click('#cOk'); await q.waitForTimeout(300); R('v1.49 Consent',lang+': agreeing without the ticks still asks for them', !(await q.isHidden('#cErr')));
+    for(const id of ['#cPrivacy','#cTerms','#cAdult']) await q.check(id); await q.click('#cOk'); await q.waitForTimeout(700);
+    R('v1.49 Consent',lang+': with all three ticks the account is created', !/#consent/.test(q.url()));
+    R('v1.49',lang+': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+  R('v1.49 Footer','the app never prints the contact email in the footer', !/legalLinks[\s\S]{0,400}contactEmail/.test(fs.readFileSync(path.join(ROOT,'app.js'),'utf8').match(/if \(ll\) ll\.innerHTML[^\n]*/)[0]));
 }
 
 // ---------- 14. AI fallback for a fresh visitor ----------

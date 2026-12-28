@@ -120,7 +120,7 @@ const EN = {
     signinTitle: "Sign in or create an account", signinWhy: "An account stops fake posts and scams, and keeps your posts and messages safe if you change phones. Looking around doesn't need an account.",
     signinGoogle: "Continue with Google", signinNew: "New here? The same button creates your free account in a few seconds. No new password needed.", createTitle: "Create your account", signinShort2: "Sign in / Sign up", signinBrowse: "We only use your Google email to sign you in. It is never shown to anyone.", signinPrivacyPre: "Before signing in, you can read our",
     terms: "Terms", errSignin: "Sign-in didn't work. Please try again.",
-    consentTitle: "Before you post", consentIntro: "In short, here is how we handle your data:",
+    consentTitle: "Before you post", consentHead: "Your privacy in 30 seconds", ccPublic: "Public", ccPrivate: "Private", ccControl: "In your control", consentConfirm: "To continue, please confirm:", consentIntro: "In short, here is how we handle your data:",
     consentPoints: "Your posts (photos, area, date) are public so people can help.|Your email is never shown. Messages are private.|We never sell your data or use it for adverts.|Data is stored on servers outside your country, with the safeguards the law requires.|You can download, edit or delete your data at any time.",
     readPrivacy: "Read the full Privacy notice", readTerms: "Read the Terms",
     consentPrivacy: "I have read the Privacy notice and agree to my data being used as it describes.", consentTerms: "I agree to the Terms.", consentAdult: "I am 18 or older.",
