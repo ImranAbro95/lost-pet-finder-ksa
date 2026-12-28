@@ -1,7 +1,7 @@
-import { STRINGS, CHIP_WORDS, loadLang, loadAll, CITIES, RIYADH_DISTRICTS, COUNTRIES, countryById, countryOf, citiesIn, getCountry, setCountry, defaultCity } from "./i18n.js";
+import { STRINGS, CHIP_WORDS, loadLang, loadAll, loadExtra, CITIES, RIYADH_DISTRICTS, COUNTRIES, countryById, countryOf, citiesIn, getCountry, setCountry, defaultCity } from "./i18n.js";
 import { openStore, shrink } from "./data.js";
 import { icon } from "./icons.js";
-import { hasPhone, rowHasPhone, edgeDigits, errKind, LIMITS, roundPin, redFlag } from "./guard.js";
+import { hasPhone, rowHasPhone, edgeDigits, errKind, LIMITS, roundPin, redFlag, feeClaim } from "./guard.js";
 import { searchPlaces, reversePlace, matchCity, myLocation } from "./geo.js";
 
 // v1.37 (B20261208050243): the home page loads only what it needs. Everything else is fetched the first time a page or
@@ -426,7 +426,7 @@ async function computeNews() {
   const fresh = new Set();
   for (const c of mine.filter(x => x.status === "open")) {
     const others = inCountry(await store.listCases({ kind: c.kind === "lost" ? "found" : "lost", species: c.species, limit: 200 }), countryOf(c.city));
-    others.filter(o => (o.created_at || "") > seen).forEach(o => { const r = c.kind === "lost" ? scoreMatch(c, o) : scoreMatch(o, c); if (r && r.score >= 40) fresh.add(o.id); });
+    others.filter(o => (o.created_at || "") > seen).forEach(o => { const r = c.kind === "lost" ? scoreMatch(eff(c), eff(o)) : scoreMatch(eff(o), eff(c)); if (r && r.score >= 40) fresh.add(o.id); });
   }
   return { msgs: unread, posts: fresh.size, sightings: sights.filter(x => (x.created_at || "") > seen).length, sightsByCase: countBy(sights, "case_id") };
 }
@@ -456,17 +456,23 @@ async function route() {
   try {
     if (h === "home" || h === "") await viewHome();
     else if (h === "browse-lost" || h === "browse-found") await viewBrowse(h.slice(7));
+    else if (h.startsWith("report-found?tag=")) { // v1.44: a finder scanned a collar tag
+      const code = decodeURIComponent(h.slice(17)).toUpperCase().trim();
+      try { sessionStorage.setItem("lpf-tag", code); } catch (e) { /* the post still works without the code */ }
+      try { history.replaceState(null, "", location.pathname + location.search + "#report-found"); } catch (e) { /* fine */ }
+      if (await requireAccount("#report-found")) viewReport("found");
+    }
     else if (h === "report-lost" || h === "report-found") { if (await requireAccount("#" + h)) viewReport(h.slice(7)); }
     else if (h.startsWith("case-")) await viewCase(h.slice(5));
     else if (h.startsWith("edit-")) await viewEdit(h.slice(5));
     else if (h === "mine") { if (await requireAccount("#mine")) await viewMine(); }
-    else if (h === "pets" || h.startsWith("pets-")) { const m = await needPets(); m.viewPets({ t, app, icon, toast, speciesWord, writeDraft }, h.startsWith("pets-") ? h.slice(5) : null); }
+    else if (h === "pets" || h.startsWith("pets-")) { const [m] = await Promise.all([needPets(), loadExtra(lang)]); m.viewPets({ t, app, icon, toast, speciesWord, writeDraft, tagLink, foundPosts: () => store.listCases({ kind: "found", limit: 500 }) }, h.startsWith("pets-") ? h.slice(5) : null); }
     else if (h === "signin") viewSignin();
     else if (h === "consent") await viewConsent();
     else if (h === "account") await viewAccount();
     else if (h === "privacy" || h === "terms") await viewLegal(h);
     else if (h === "admin") await viewAdmin();
-    else if (isDashRoute(h)) { await needAdmin(); await routeDash(h); } // v1.22: administrator dashboard
+    else if (isDashRoute(h)) { await Promise.all([needAdmin(), loadExtra(lang)]); await routeDash(h); } // v1.22: administrator dashboard
     else if (h === "poster" || h.startsWith("poster-")) await viewPosterMaker(h.startsWith("poster-") ? h.slice(7) : null);
     else if (isMoreRoute(h)) { await needMore(); await routeMore(h); } // v1.18: More, Pet care, Adopt, Vets & health, Emergency, Health tips, Help
     else await viewHome();
@@ -565,6 +571,10 @@ const readDraft = key => {
   return {};
 };
 const writeDraft = (key, o) => { try { localStorage.setItem(key, JSON.stringify({ ...o, _at: Date.now() })); } catch (e) { /* optional */ } };
+// v1.44: the address a collar tag's QR opens (the live site's address when set, else this page).
+const tagLink = code => (cfg.siteUrl ? cfg.siteUrl.replace(/\/$/, "") + "/" : location.origin + location.pathname) + "#report-found?tag=" + encodeURIComponent(code);
+const TAG_OK = /^LPF-[A-HJKMNP-Z2-9]{6}$/;
+const readTag = () => { try { return sessionStorage.getItem("lpf-tag") || ""; } catch (e) { return ""; } };
 const hasPets = () => { try { return (localStorage.getItem("lpf-pets-v1") || "[]").length > 2; } catch (e) { return false; } };
 const waLink = phone => { const dg = String(phone || "").replace(/[^\d]/g, "").replace(/^00/, "").replace(/^0/, countryById(getCountry()).dial); return dg.length >= 9 ? "https://wa.me/" + dg : ""; };
 
@@ -576,7 +586,7 @@ async function viewPosterMaker(caseId) {
   const st = c ? {
     kind: c.kind, species: c.species, name: c.pet_name || "", breed: c.breed || "", sex: c.sex || "unknown", colors: c.colors || "",
     eyes: c.eye_color || "", marks: c.markings || "", note: "", city: c.city || defaultCity(), district: c.district || "", date: c.event_date || today(),
-    reward: c.reward || "", phone: c.public_whatsapp || "", qr: "post", size: "a4", plang: "both", theme: "auto", tear: !!c.public_whatsapp,
+    reward: c.reward || "", phone: "", qr: "post", size: "a4", plang: "both", theme: "auto", tear: false, // v1.43 (B20261227215403): private by default, no phone unless the owner adds it
   } : Object.assign({ kind: "lost", species: "cat", name: "", breed: "", sex: "unknown", colors: "", eyes: "", marks: "", note: "", city: defaultCity(),
     district: "", date: today(), reward: "", phone: "", qr: "whatsapp", size: "a4", plang: "both", theme: "auto", tear: true }, draft);
   let photos = c ? (c.photos || []).map(safeImg).filter(Boolean).slice(0, 3) : [];
@@ -616,8 +626,10 @@ async function viewPosterMaker(caseId) {
       <label>${esc(t("date"))}<input id="pm_date" type="date" value="${esc(st.date)}" max="${today()}"></label>
     </fieldset>
     <fieldset class="panel"><legend>${esc(t("pmContact"))}</legend>
+      ${c ? `<p class="notice" id="pmPrivate">${icon("shield")}<span>${esc(t("pmPrivateNote"))}</span></p>` : ""}
+      <details class="pm-phone" id="pmPhoneBox"${!c || st.phone ? " open" : ""}><summary>${esc(t(c ? "pmAddPhone" : "pmPhone"))}</summary>
       <label><span class="lbl">${esc(t("pmPhone"))}</span><input id="pm_phone" type="tel" inputmode="tel" dir="ltr" maxlength="20" placeholder="05xxxxxxxx" value="${esc(st.phone)}" autocomplete="tel"></label>
-      <p class="notice warn">${icon("shield")}<span>${esc(t("pmPhoneWarn"))}</span></p>
+      <p class="notice warn">${icon("shield")}<span>${esc(t("pmPhoneWarn"))}</span></p></details>
       ${inp("reward", "fReward", 'maxlength="40"')}
       <div class="fieldset-q">${esc(t("pmQr"))}</div>
       <div class="chips">${c ? chip("qr", "post", t("pmQrPost"), st.qr === "post") : ""}${chip("qr", "whatsapp", t("pmQrWa"), st.qr === "whatsapp")}${chip("qr", "none", t("pmQrNone"), st.qr === "none")}</div>
@@ -820,6 +832,7 @@ function viewReport(kind) {
   <div class="form-intro ${kind}">${icon(lost ? "search" : "heart")}<div><h1>${esc(t(lost ? "reportLostTitle" : "reportFoundTitle"))}</h1><p>${esc(t(lost ? "reportLostSub" : "reportFoundSub"))}</p></div></div>
   ${restored ? `<p class="notice" id="draftNote">${esc(t(lost && draft.fromPet ? "petsFromProfile" : "draftRestored"))}</p>` : ""}
   ${lost && !draft.fromPet && hasPets() ? `<a class="btn sm" id="usePet" href="#pets">${icon("paw")}${esc(t("petsUseSaved"))}</a>` : ""}
+  ${!lost && readTag() ? `<p class="notice${TAG_OK.test(readTag()) ? "" : " warn"}" id="tagNote">${icon("check")}<span>${esc(TAG_OK.test(readTag()) ? t("tagOnReport").replace("{code}", readTag()) : t("tagBad"))}</span></p>` : ""}
   <ol class="progress" aria-label="${esc(t("stepOf").replace("{n}", "1").replace("{total}", "4"))}">
     ${["stepPhotos", "stepLooks", "stepWhere", "stepPublish"].map((k, i) => `<li data-p="${i + 1}"><span>${i + 1}</span>${esc(t(k))}</li>`).join("")}
   </ol>
@@ -1074,7 +1087,9 @@ function viewReport(kind) {
         city: val("city"), district: val("district") || null, lat: pin ? pin.lat : null, lng: pin ? pin.lng : null,
         event_date: val("event_date"), photos, public_whatsapp: val("public_whatsapp").replace(/[^\d+]/g, "") || null, reward: val("reward") || null
       };
+      if (!lost && TAG_OK.test(readTag())) row.tag_hash = await (await needPets()).tagHash(readTag()); // v1.44: only the hash leaves the browser
       const id = await store.createCase(row);
+      try { if (!lost) sessionStorage.removeItem("lpf-tag"); } catch (e) { /* optional */ }
       // v1.36 (B20261128184948): the consent rows are written by the database in the same step as the post (schema.sql
       // section 28), so a post can never exist without them; the page no longer writes them itself.
       try { localStorage.removeItem(DKEY); } catch (e) { /* optional */ }
@@ -1098,7 +1113,14 @@ const BREEDS = ["Persian / شيرازي", "Himalayan / هملايا", "Scottish 
 // Checklist shown to the owner of an open post: the first things to do.
 function todoPanel(c) {
   const items = (t(c.kind === "lost" ? "todoLost" : "todoFound") || "").split("|").filter(Boolean);
-  return `<div class="panel todo"><h3>${icon("check")}${esc(t("todoTitle"))}</h3><ol>${items.map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>`;
+  const list = k => (t(k) || "").split("|").filter(Boolean).map(x => `<li>${esc(x)}</li>`).join("");
+  // v1.43 (B20261227215401): where to look first, by species, and what to do in hot weather (lost posts only).
+  const sp = ["cat", "dog", "bird"].includes(c.species) ? c.species : "other";
+  const guide = c.kind === "lost" ? `<div class="search-guide" id="searchGuide"><h4>${icon("search")}${esc(t("guideTitle"))}</h4><ul>${list("guide_" + sp)}</ul>
+    <h4>${icon("sparkle")}${esc(t("guideHeatTitle"))}</h4><ul>${list("guideHeat")}</ul></div>` : "";
+  // v1.43 (B20261227215402): scam shield.
+  return `<div class="panel todo"><h3>${icon("check")}${esc(t("todoTitle"))}</h3><ol>${items.map(x => `<li>${esc(x)}</li>`).join("")}</ol>${guide}
+    <p class="notice warn" id="scamShield">${icon("shield")}<span>${esc(t("scamShield"))}</span></p></div>`;
 }
 
 /* ---------- case page ---------- */
@@ -1108,6 +1130,7 @@ function shareTextOf(c) { const v = shown(c); return `${t(c.kind)}: ${titleOf(v)
 async function viewCase(id) {
   const c = await store.getCase(id);
   if (!c) { app.innerHTML = emptyHtml(t("notFound"), "#home", t("back")); return; }
+  if (store.uid && c.owner_id === store.uid) await loadExtra(lang); // v1.44: the owner's guide and "seen here again" steps
   const v = shown(c); // what is shown on screen (Arabic wording of the example posts); matching uses c
   const mine = !!store.uid && c.owner_id === store.uid;
   const photos = (c.photos || []).map(safeImg).filter(Boolean);
@@ -1117,6 +1140,8 @@ async function viewCase(id) {
   const shareText = shareTextOf(c);
   const sub = `${c.kind === "lost" ? t("lostIn") : t("foundIn")} ${placeLine(v)} · ${ago(c.event_date)}`;
   const canSight = c.kind === "lost" && c.status === "open" && !c.held_for && !c.example && !mine;
+  // v1.44 (B20261227215404, owner condition 28 Dec): a place the owner took from a sighting is always marked as not checked.
+  const seenAgain = c.seen_again_area ? `<p class="seen-again" id="seenAgain">${icon("pin")}<span><b>${esc(t("seenAgain").replace("{area}", swapWord(c.seen_again_area)).replace("{date}", fmtDay(c.seen_again_at)))}</b> · ${esc(t("seenAgainUnverified"))}</span>${mine ? ` <button type="button" class="btn sm" id="seenAgainUndo">${esc(t("seenAgainUndo"))}</button>` : ""}</p>` : "";
 
   app.innerHTML = `
   <a class="crumb" href="#browse-${c.kind}">${icon("arrow", "ic flip-back")} ${esc(t(c.kind === "lost" ? "navLost" : "navFound"))}</a>
@@ -1126,7 +1151,7 @@ async function viewCase(id) {
       ${photos.length > 1 ? `<div class="thumbs">${photos.map((p, i) => `<button type="button" data-i="${i}" class="${i === 0 ? "on" : ""}" aria-label="${esc(t("photo"))} ${i + 1}"><img src="${esc(p)}" alt=""></button>`).join("")}</div>` : ""}
     </div>
     <div class="stack">
-      <div class="case-head"><div class="row">${pills(c)}</div><h1><bdi>${esc(titleOf(v))}</bdi></h1><p class="muted" style="margin:0">${esc(sub)}</p></div>
+      <div class="case-head"><div class="row">${pills(c)}</div><h1><bdi>${esc(titleOf(v))}</bdi></h1><p class="muted" style="margin:0">${esc(sub)}</p>${seenAgain}</div>
       ${mine && c.held_for && c.status !== "hidden" ? `<p class="notice" id="heldNote" role="note">${icon("shield")}<span>${esc(t("heldNote").replace("{r}", t("heldReason_" + c.held_for)))}</span></p>` : ""}
       ${v.reward ? `<p class="notice">${icon("sparkle")}<span><b>${esc(t("reward"))}:</b> <bdi>${esc(v.reward)}</bdi></span></p>` : ""}
       <div class="action-row">
@@ -1175,6 +1200,8 @@ async function viewCase(id) {
   };
   if (mine) wireOwner(c); else if (!c.example) wireContact(c);
   if (mine && c.kind === "lost") drawOwnerSightings(c);
+  const undo = document.getElementById("seenAgainUndo");
+  if (undo) undo.onclick = async () => { try { await store.clearSeenAgain(c.id); toast(t("seenAgainUndone")); await route(); } catch (e) { console.error(e); toast(t("errSave")); } };
   if (canSight) wireSighting(c);
   const bb = document.getElementById("boostBox");
   if (bb) needBoost().then(m => m.mountBoost(bb, c, { store, lang, esc, icon, needLogin })).catch(() => { /* optional */ });
@@ -1190,6 +1217,7 @@ function sightingHtml(x, actions, warn) {
     <p style="margin:.2em 0"><b>${icon("pin")} <bdi>${esc(x.area)}</bdi></b></p>
     ${x.note ? `<p dir="auto" style="margin:.2em 0;white-space:pre-wrap">${esc(x.note)}</p>` : ""}
     ${x.lat != null && x.lng != null ? `<p class="meta">${esc(t("sightMapPoint"))}: <bdi>${(+x.lat).toFixed(4)}, ${(+x.lng).toFixed(4)}</bdi></p>` : ""}
+    <p class="meta sight-unverified">${icon("shield")} ${esc(t("sightUnverified"))}</p>
     ${actions ? `<div class="row">${actions}</div>` : ""}</div>`;
 }
 function sightPanel(c) {
@@ -1203,7 +1231,7 @@ function sightPanel(c) {
       <label><span class="lbl">${esc(t("sightNote"))} <small class="opt">${esc(t("optional"))}</small></span><textarea id="s_note" maxlength="500" dir="auto" rows="3" placeholder="${esc(t("sightNotePh"))}"></textarea></label>
       <div id="sightMapWrap"><div class="fieldset-q">${esc(t("sightPin"))} <small class="opt">${esc(t("optional"))}</small></div><div id="sightMap" class="map small"></div>
         <button class="btn sm" type="button" id="sightClearPin" hidden>${esc(t("fPinClear"))}</button></div>
-      <p class="help" id="sightPrivacy">${icon("shield")} ${esc(t("sightPrivacy"))}</p>
+      <p class="help" id="sightPrivacy">${icon("shield")} ${esc(t("sightPrivacy"))} ${esc(t("sightShown"))}</p>
       <p class="err" id="sightErr" role="alert" hidden></p>
       <div><button class="btn primary" type="submit" id="sightSend">${esc(t("sightSend"))}</button></div>
     </form>
@@ -1259,12 +1287,26 @@ async function drawOwnerSightings(c) {
   const box = document.getElementById("sightList"); if (!box) return;
   const list = (await store.listSightings(c.id).catch(() => [])).filter(x => !x.hidden && x.reporter_id !== store.uid);
   // v1.40 (B20261216093808): the same warning pills as the inbox, the safety line, and Report next to Hide (moderators see it).
-  box.innerHTML = list.length ? `<p class="notice" id="sightSafety">${icon("shield")} ${esc(t("msgSafety"))}</p>` + list.map(x => sightingHtml(x, `<button class="btn sm" type="button" data-hidesight="${esc(x.id)}">${esc(t("sightHide"))}</button>
+  const canUse = c.status === "open" && !c.example;
+  box.innerHTML = list.length ? `<p class="notice" id="sightSafety">${icon("shield")} ${esc(t("msgSafety"))}</p>` + list.map(x => sightingHtml(x, `${canUse ? `<button class="btn sm" type="button" data-usesight="${esc(x.id)}">${icon("pin")}${esc(t("seenAgainUse"))}</button>` : ""}<button class="btn sm" type="button" data-hidesight="${esc(x.id)}">${esc(t("sightHide"))}</button>
       <details class="msg-report"><summary>${esc(t("reportItem"))}</summary><div class="stack"><textarea data-srtext="${esc(x.id)}" maxlength="300" placeholder="${esc(t("reportItemPh"))}" aria-label="${esc(t("reportItemPh"))}"></textarea>
       <button class="btn sm" type="button" data-sreport="${esc(x.id)}">${esc(t("reportItem"))}</button></div></details>`, true)).join("")
     : `<p class="muted" style="margin:0" id="sightNone">${esc(t("sightingsNone"))}</p>`;
   box.querySelectorAll("[data-hidesight]").forEach(b => b.onclick = async () => {
     try { await store.hideSighting(b.dataset.hidesight); toast(t("sightHidden")); drawOwnerSightings(c); } catch (e) { console.error(e); toast(t("errSave")); }
+  });
+  // v1.44: "Use as last seen" asks first, with the owner's disclaimer, then shows the place on the post (Undo on the post).
+  box.querySelectorAll("[data-usesight]").forEach(b => b.onclick = () => {
+    const id = b.dataset.usesight, row = b.closest(".row");
+    row.insertAdjacentHTML("afterend", `<div class="seen-confirm notice warn" role="group" aria-label="${esc(t("seenAgainUse"))}" data-confirm="${esc(id)}"><p style="margin:0">${icon("shield")} ${esc(t("seenAgainConfirm"))}</p>
+      <div class="row"><button class="btn sm primary" type="button" data-useyes>${esc(t("seenAgainYes"))}</button><button class="btn sm" type="button" data-useno>${esc(t("petsCancel"))}</button></div></div>`);
+    b.disabled = true;
+    const box2 = row.nextElementSibling;
+    box2.querySelector("[data-useno]").onclick = () => { box2.remove(); b.disabled = false; };
+    box2.querySelector("[data-useyes]").onclick = async () => {
+      try { await store.useSighting(id); toast(t("seenAgainDone")); await route(); }
+      catch (e) { console.error(e); toast(/not_allowed/.test(String(e && e.message)) ? t("seenAgainOld") : t("errSave")); box2.remove(); b.disabled = false; }
+    };
   });
   box.querySelectorAll("[data-sreport]").forEach(b => b.onclick = async () => {
     const ta = box.querySelector(`[data-srtext="${CSS.escape(b.dataset.sreport)}"]`);
@@ -1516,11 +1558,13 @@ function banner(ranked) {
 function spinner() { return `<span class="spin" aria-hidden="true"></span>`; }
 
 // Merge rule scores with photo scores into one ranked list.
+// v1.44 (B20261227215404): a post with "seen here again" is matched on that newer place.
+const eff = c => c && c.seen_again_area ? { ...c, district: c.seen_again_area, lat: c.seen_again_lat ?? null, lng: c.seen_again_lng ?? null } : c;
 function combine(c, cands, visual) {
   const out = [];
   for (const o of cands) {
     if (o.id === c.id) continue;
-    const r = c.kind === "lost" ? scoreMatch(c, o) : scoreMatch(o, c);
+    const r = c.kind === "lost" ? scoreMatch(eff(c), eff(o)) : scoreMatch(eff(o), eff(c));
     if (!r) continue; // different animal, or found before it was lost
     const v = visual[o.id];
     // Photos only ever raise a match: different angles or light can make the same pet look different.
@@ -1573,7 +1617,7 @@ const NOVIDEO_RE = /(camera|cam) (is )?(broken|not working)|(can'?t|cannot|won'?
 function msgWarns(text) {
   const n = normMsg(text);
   return [MONEY_RE.test(n) ? ["money-warn", "moneyWarn"] : null, CODE_RE.test(n) ? ["code-warn", "codeWarn"] : null, LINK_RE.test(n) ? ["link-warn", "linkWarn"] : null,
-    NOVIDEO_RE.test(n) ? ["video-warn", "videoWarn"] : null, redFlag(text) ? ["red-warn", "redWarn"] : null]
+    NOVIDEO_RE.test(n) ? ["video-warn", "videoWarn"] : null, redFlag(text) ? ["red-warn", "redWarn"] : null, feeClaim(text) ? ["fee-warn", "feeWarn"] : null]
     .filter(Boolean).map(([c, k]) => `<span class="pill lost ${c}">${esc(t(k))}</span>`).join(" ");
 }
 
@@ -1601,7 +1645,7 @@ async function viewMine() {
   <div class="grid" id="mineGrid" style="margin-top:14px">${cases.map(c => mineItem(c, (news.sightsByCase || {})[c.id] || 0)).join("") ||
     `<div class="empty" id="mineEmpty">${icon("paw")}<p>${esc(t("mineEmpty"))}</p><div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap"><a class="btn lost" href="#report-lost">${esc(t("iLost"))}</a><a class="btn found" href="#report-found">${esc(t("iFound"))}</a></div></div>`}</div>
   <div class="section-head"><h2>${esc(t("inbox"))}</h2></div>
-  <div class="list" id="inbox"><p class="notice" id="msgSafety">${icon("shield")} ${esc(t("msgSafety"))}</p>${msgs.length ? msgs.map(m => {
+  <div class="list" id="inbox"><p class="notice" id="msgSafety">${icon("shield")} ${esc(t("msgSafety"))} ${esc(t("scamShield"))}</p>${msgs.length ? msgs.map(m => {
     const fromMe = m.from_id === store.uid, c = known[m.case_id];
     const otherParty = fromMe ? m.to_id : m.from_id;
     return `<div class="msg ${fromMe ? "mine" : ""}"><div class="who">${esc(fromMe ? t("you") : t("visitor") + " " + shortId(m.from_id))} · ${esc((m.created_at || "").slice(0, 16).replace("T", " "))}

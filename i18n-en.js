@@ -2,7 +2,6 @@
 // Add every key in BOTH i18n-en.js and i18n-ar.js. Colour and eye chip words live in i18n.js (CHIP_WORDS), shared by both.
 const EN = {
     appName: "Lost Pet Finder", appShort: "Pet Finder", countryLabel: "Country", countrySet: "Showing posts in {c}", countryIn: "Pets in {c}", countryChange: "Change", countryTitle: "Choose your country", countryHelp: "We picked this from your phone's time zone. Posts, cities and the privacy notice follow it.", countryOther: "Different country…", countryCancel: "Cancel",
-    tagline: "Lost or found a pet in Saudi Arabia, the UAE or Pakistan? Post it here and we search for matches every hour.",
     navHome: "Home", navLost: "Lost pets", navFound: "Found pets", navMine: "My posts",
     iLost: "I lost a pet", iFound: "I found a pet",
     lostSub: "Post photos and where you last saw them", foundSub: "Post a photo; the owner may be searching now",
@@ -45,7 +44,6 @@ const EN = {
     caseLostTitle: "Lost", caseFoundTitle: "Found",
     details: "Details", posted: "Posted", area: "Area", date: "Date", reward: "Reward",
     share: "Share", copyLink: "Copy link", copied: "Link copied", shareWhatsapp: "Share on WhatsApp",
-    poster: "Make a poster", posterNote: "Printable poster or social image in Arabic and English, with a QR code to this page.",
     contactTitle: "Contact the person who posted", sendMsg: "Send private message", msgPh: "Write a message. Do not send money to anyone before seeing the pet.",
     msgSent: "Message sent. Check “My posts” for replies.", whatsappDirect: "WhatsApp",
     report: "Report this post", reportPh: "What is wrong with this post?", reported: "Thank you. We review reports within 48 hours.", reportTime: "We review reports within 48 hours.",
@@ -78,27 +76,14 @@ const EN = {
     back: "Back", loading: "Loading…", notFound: "This post no longer exists.",
     safety: "Safety: meet in a public place, never pay a “finder” before seeing the pet, and ask for a live video first.",
     lang: "العربية", km: "km",
-    posterLost: "LOST", posterFound: "FOUND", posterContact: "Scan to see photos and contact privately",
-    posterLastSeen: "Last seen", posterFoundAt: "Found in", posterMarks: "Marks",
-    posterAskLost: "Have you seen this pet? Please call", posterAskFound: "Is this your pet? Please call",
-    posterScan: "Scan for more photos", posterScanWa: "Scan to message on WhatsApp",
     errLimit: "You have reached today's limit for this (5 posts, 20 photos, 40 messages with at most 10 to the same person, 10 reports or 10 sightings a day; deleted posts still count). It keeps the site free of spam. Please try again tomorrow.",
     errDuplicate: "You sent this same message a few minutes ago. Please wait for a reply before writing again.", errPhoneIn: "Remove the phone number from “{f}”. To show a number, use the WhatsApp field and tick its box. This protects you from scammers.", errPhoneText: "Please remove the phone number from this text. To show a number, use the separate WhatsApp field: it appears only if you tick the box. This protects you from scammers.",
     installTitle: "Add to your home screen", installSub: "Open it like an app, even with a weak connection.", installBtn: "Install", installLater: "Not now", installIOS: "In Safari tap Share, then \"Add to Home Screen\".",
     shareOn: "Share on", shareNative: "More apps",
-    makePoster: "Make a poster", pmHomeSub: "print or share in a minute, no sign-in", pmTitle: "Poster maker", pmSub: "Fill in your pet's details and get a poster to print or share. Free, no sign-in needed. Your photos stay on your phone.",
-    pmKind: "Lost or found?", pmPhotos: "Photos (up to 3)", pmPhotosHelp: "The first photo is the big one. Tap a photo to make it the main one.", pmMain: "Main", pmRemove: "Remove photo",
-    pmDetails: "About your pet", pmNote: "Short note", pmNotePh: "e.g. Very shy, may hide under cars. Needs daily medicine.", pmWhere: "Where and when",
-    pmContact: "Contact on the poster", pmPhone: "Phone number to print", pmPhoneWarn: "This number will be printed for anyone to see. Scammers sometimes call owners: never pay before you see your pet on a live video.",
-    pmQr: "QR code opens", pmQrPost: "This post's page", pmQrWa: "WhatsApp chat with this number", pmQrNone: "No QR code",
-    pmDesign: "Poster design", pmSize: "Size", sizeA4: "A4 print", sizeA5: "A5 flyer", sizeSquare: "Square post", sizeStory: "Status / Story",
-    pmLang: "Language", langBoth: "Arabic + English", langAr: "Arabic only", langEn: "English only",
-    pmTheme: "Colours", themeAuto: "Red / green", themeTeal: "Teal", themeBold: "Black & yellow",
-    pmTear: "Tear-off phone strips at the bottom", pmTearHelp: "People can tear off your number. Needs a phone number.",
-    pmPreview: "Preview", pmDownload: "Download image", pmPrint: "Print or save PDF", pmShare: "Share", pmReset: "Start again",
-    pmNoContact: "Add a phone number or a QR code so people can reach you.", pmNeedPhoto: "Add a photo of your pet first. People recognise a pet by its photo, not its name.", pmFromPost: "Details filled in from your post. Changes here only change the poster.",
-    pmPrintTip: "Tip: print in colour and put posters at eye level near where your pet was last seen. Ask before putting them up.",
-    pmPrivacy: "Nothing here is uploaded or saved on our servers.", pmAlsoPost: "Also post it on the site so people can find it and AI can match it.",
+    makePoster: "Make a poster", pmHomeSub: "print or share in a minute, no sign-in", 
+    sizeA4: "A4 print", sizeA5: "A5 flyer", sizeSquare: "Square post", sizeStory: "Status / Story",
+    langBoth: "Arabic + English", langAr: "Arabic only", langEn: "English only",
+    themeAuto: "Red / green", themeTeal: "Teal", themeBold: "Black & yellow",
     privacy: "Privacy", privacyText: "We show only what you post. Private messages are visible only to the two people in them. You can close or delete your posts at any time.",
     deletePost: "Delete post", confirmDelete: "Tap again to delete for good",
     stepPhotos: "Photos", stepLooks: "Looks", stepWhere: "Where and when", stepPublish: "Publish",
@@ -107,9 +92,6 @@ const EN = {
     colourChips: "Colours (tap all that apply)", today: "Today", yesterday: "Yesterday", reviewTitle: "Check your post before publishing",
     draftRestored: "We kept your unfinished post. Add the photos again and carry on.", errColours: "Tap at least one colour, or describe the colours.",
     errConsent: "Tick the box to agree that the post is shown publicly.",
-    
-    
-    
     navHomeShort: "Home", navLostShort: "Lost pets", navFoundShort: "Found pets",
     todoTitle: "What to do now",
     todoLost: "Share this page in your WhatsApp, Telegram and neighbourhood groups.|Print the poster and put it up near where your pet was last seen: mosques, supermarkets, vet clinics, building entrances.|Call or visit nearby vet clinics and pet shops and show them the photo.|Search at quiet times (early morning, late night), call softly, and check under cars and in stairwells.|Leave water and something that smells of you outside your door.|Come back every day: new found-pet posts are matched with yours automatically.|Never pay anyone before you see your pet on a live video.",
@@ -276,29 +258,7 @@ Object.assign(EN, {
 });
 // v1.22: administrator dashboard (#dashboard). Same keys in both languages.
 Object.assign(EN, {
-  dashTitle: "Dashboard", dashSub: "Only administrators see this page. It shows what happens on the site and what each account has done. Message text is never shown here.",
-  dashOnly: "Only administrators can open this page.", dashLoadErr: "The dashboard could not load. Try again in a moment.",
-  dashAccounts: "Accounts", dashNew7: "this week", dashActive7: "Signed in this week", dashActive30: "in 30 days",
-  dashLostOpen: "Open lost posts", dashFoundOpen: "Open found posts", dashReunited: "Reunited", dashMessages: "Messages", dashSightings: "Sightings",
-  dashCare: "Open pet-care requests", dashAdopt: "Open adoptions", dashAdopted: "adopted", dashRatings: "Vet ratings",
-  dashWaiting: "Waiting for you", dashWaitingSub: "reports, held items and suggested places", dashOpenMod: "open Moderation",
-  dashChartTitle: "Last 30 days", dashSignups: "New accounts", dashSignins: "Sign-ins (latest per account)", dashPosts: "Posts",
-  dashTable: "Show the numbers as a table", dashDay: "Day",
-  dashUsers: "Accounts", dashSearch: "Search by email", dashEmail: "Email", dashJoined: "Joined", dashLastIn: "Last sign-in", dashDid: "Activity",
-  dashStatus: "Status", dashAdmin: "Administrator", dashBlocked: "Blocked", dashActiveSt: "Active", dashNoConsent: "Has not accepted the notice",
-  dashRecent: "Recent activity", dashMsgNote: "Messages show who sent them and when, never what they say.",
-  dashUserTitle: "Account details", dashBack: "Back to the dashboard", dashProvider: "Signs in with", dashNotice: "Privacy notice accepted",
-  dashBlock: "Block this account", dashUnblock: "Unblock this account", dashNoActivity: "No activity yet.",
-  dashWhen: "When", dashWho: "Who", dashWhat: "What", dashDetail: "Details", dashOpen: "Open", dashDeleted: "(deleted account)",
-  dashC_posts: "Posts", dashC_messages_sent: "Messages sent", dashC_messages_received: "Messages received", dashC_sightings: "Sightings",
-  dashC_reports_made: "Reports sent", dashC_reports_against: "Reports on their posts", dashC_care: "Care requests", dashC_offers: "Care offers",
-  dashC_listings: "Adoption listings", dashC_applications: "Adoption applications", dashC_ratings: "Vet ratings",
-  act_signup: "Created the account", act_signin: "Signed in (latest)", act_post_lost: "Posted a lost pet", act_post_found: "Posted a found pet",
-  act_message: "Sent a message", act_chat: "Sent a chat message", act_sighting: "Added a sighting", act_report: "Reported a post", act_report_item: "Reported an item",
-  act_care_request: "Asked for pet care", act_care_offer: "Offered pet care", act_adoption_listing: "Listed a pet for adoption",
-  act_adoption_application: "Applied to adopt", act_rating: "Rated a vet", act_place_suggested: "Suggested a place",
-  act_privacy_accept: "Accepted the privacy notice", act_privacy_export: "Downloaded their data", act_privacy_delete_post: "Deleted a post",
-  act_privacy_delete_account: "Deleted the account", act_privacy_withdraw: "Withdrew a consent"
+  dashTitle: "Dashboard", 
 });
 // v1.25 reunion stories (B008, owner decision 2026-11-27): opt-in, own consent, shown on Home while the post is reunited.
 Object.assign(EN, {
@@ -320,13 +280,21 @@ Object.assign(EN, {
 // v1.42 (B20261219001504, owner decision 27-28 Dec): pet profiles saved before a loss, kept only in this browser.
 Object.assign(EN, {
   petsTitle: "My pets", petsCardSub: "Save photos and details now; one tap posts if they go missing",
-  petsIntro: "Save your pet's photos and details while they are safe at home. If they ever go missing, one tap fills in the lost post for you.",
-  petsPrivacy: "Saved only in this browser on this device. Nothing is sent to us until you choose to post. Clearing your browser deletes it.",
-  petsEmpty: "No saved pets yet.", petsAdd: "Add a pet", petsEditTitle: "Edit pet profile", petsEdit: "Edit", petsDelete: "Delete",
-  petsDeleteConfirm: "Tap again to delete", petsDeleted: "Pet profile deleted", petsSave: "Save pet profile", petsSaved: "Pet profile saved in this browser",
-  petsCancel: "Cancel", petsLostNow: "My pet is lost: post now", petsPhotosHelp: "Up to {n} clear photos: face, side and any special marks.",
-  petsNeedPhoto: "Add at least one photo of your pet.", petsFull: "This browser has no room left. Remove a photo or another pet and try again.",
-  petsPhotoCount: "{n} photos", petsPhotoCount_one: "1 photo", petsMax: "You can save up to {n} pets in this browser.", petsUseSaved: "Use a saved pet profile",
+  petsUseSaved: "Use a saved pet profile",
   petsFromProfile: "Filled in from your pet profile. Check the details, then add where and when you last saw them.",
 });
+// v1.43 (B20261227215401/402/403, approved by Imran 28 Dec): search guide, scam shield, private poster by default.
+Object.assign(EN, {
+  scamShield: "Never pay anyone in advance: no real clinic, lawyer or finder asks for money before you see your pet.",
+  feeWarn: "Claims a clinic, vet, lawyer or office fee: real ones never ask you to pay before you see your pet",
+});
+// v1.44 (B20261227215404 + B20261227215408, approved by Imran 28 Dec): "seen here again" with its disclaimer, and the collar tag.
+Object.assign(EN, {
+  seenAgain: "Last seen again: {area}, {date}", seenAgainUnverified: "reported by a visitor, not checked", seenAgainUse: "Use as last seen",
+  seenAgainUndo: "Undo", 
+  sightUnverified: "Reported by a visitor. Ask for a photo or video before you go.",
+  sightShown: "The owner may show the area and date (not your note) on the post as \"seen here again\".",
+  tagOnReport: "Tag code {code} added. The pet's owner will see your post when they open My pets.", tagBad: "This tag code does not look right. Check the letters on the tag.",
+});
+Object.assign(EN, { poster: "Make a poster" }); // kept on every page (moved back from the extra file)
 export default EN;

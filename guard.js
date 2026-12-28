@@ -184,3 +184,13 @@ export const MORE_LIMITS = { careOpen: 3, careDays: 30, offersPerDay: 5, listing
 const RED_RE = /(courier|shipping|ship (it|him|her|them)|cargo|deliver(y|ed)? (only|to you|to your)|send (it|him|her) by|(can'?t|cannot|won'?t|will not|unable to|no need to) meet|no meeting|without meeting|not possible to meet|مندوب|شحن|كارجو|توصيل فقط|بالتوصيل|(ما|لا) (اقدر|استطيع|يمكن|يمكنني|ابي|ابغى|اريد) (اقابل|نتقابل|نلتقي|اللقاء|المقابله)|بدون مقابله|بدون ما نتقابل|ما فيه مقابله|لا داعي للمقابله)/i;
 const normRed = s => String(s || "").normalize("NFKC").replace(/[\u064B-\u065F\u0670]/g, "").replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").toLowerCase();
 export function redFlag(text) { return RED_RE.test(normRed(text)); }
+// v1.43 (B20261227215402, from TASSO / FINDEFIX scam warnings): a message that claims a clinic, vet, lawyer, police,
+// municipality, shelter or customs fee ("pay the 300 SAR treatment fee first", "البلدية مسكت قطتك، ادفع غرامة") gets its own pill.
+// Needs both a "who" word and a money word within one sentence (about 50 characters), in either order.
+const FEE_WHO_EN = "clinic|vet|vets|veterinar[a-z]*|hospital|lawyer|attorney|municipality|baladiya|balady|police|shelter|customs|quarantine|registry";
+const FEE_PAY_EN = "fee|fees|pay|paid|payment|charge|charges|bill|invoice|deposit|fine|costs?|sar|riyals?|aed|dirhams?|money|transfer";
+const FEE_WHO_AR = "عياده|بيطري|الطبيب|طبيب|الدكتور|دكتور|مستشفي|محامي|البلديه|بلديه|الشرطه|شرطه|الجمارك|جمارك|الحجر|ملجا|مركز ايواء";
+const FEE_PAY_AR = "رسوم|ادفع|تدفع|يدفع|دفع|فاتوره|تكلفه|غرامه|مبلغ|حول|تحويل|ريال|درهم|فلوس";
+const FEE_RE = new RegExp(`(\\b(${FEE_WHO_EN})\\b[^.!?]{0,50}\\b(${FEE_PAY_EN})\\b)|(\\b(${FEE_PAY_EN})\\b[^.!?]{0,50}\\b(${FEE_WHO_EN})\\b)|((${FEE_WHO_AR})[^.!؟?]{0,50}(${FEE_PAY_AR}))|((${FEE_PAY_AR})[^.!؟?]{0,50}(${FEE_WHO_AR}))`);
+const normFee = s => normRed(s).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660));
+export function feeClaim(text) { return FEE_RE.test(normFee(text)); }

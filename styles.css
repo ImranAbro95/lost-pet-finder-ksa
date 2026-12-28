@@ -903,3 +903,23 @@ html[lang="ar"] .hero h1#heroTitle { line-height: 1.3; }
 .pet-card .meta { margin: 0; }
 .pet-card .btn.block { width: 100%; justify-content: center; }
 .pets #petsAdd { margin-top: 16px; }
+/* v1.43: search guide inside "What to do now", and the optional phone on posters */
+.search-guide { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.search-guide h4 { display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; font-size: var(--fs-md); }
+.search-guide h4 .ic { width: 18px; height: 18px; color: var(--brand); }
+.search-guide ul { margin: 0; padding-inline-start: 1.2em; display: grid; gap: 4px; }
+.todo #scamShield { margin-top: 12px; }
+.pm-phone summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--brand); }
+.pm-phone[open] summary { margin-bottom: 8px; }
+.todo .search-guide ul { list-style: disc; padding-inline-start: 1.3em; }
+.todo .search-guide li { display: list-item; counter-increment: none; }
+.todo .search-guide li::before { content: none; }
+.todo .search-guide li::marker { color: var(--brand); }
+/* v1.44 "seen here again" */
+.seen-again { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 0; padding: 8px 12px; border-radius: var(--r-input); background: var(--warn-soft); color: var(--ink); font-size: var(--fs-sm); }
+.seen-again .ic { width: 18px; height: 18px; color: var(--warn); flex: none; }
+.sight-unverified { display: flex; align-items: center; gap: 6px; }
+.sight-unverified .ic { width: 16px; height: 16px; }
+.seen-confirm { display: grid; gap: 8px; margin-top: 8px; }
+.tag-sheet canvas, .tag-sheet img { width: 100%; max-width: 520px; height: auto; border: 1px solid var(--line); border-radius: var(--r-input); background: #fff; }
+.pet-tag-alert { display: flex; gap: 8px; align-items: center; }

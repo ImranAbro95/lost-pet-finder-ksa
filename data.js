@@ -319,6 +319,9 @@ class SupabaseStore {
     if (error) throw error;
     return data || [];
   }
+  // v1.44 (B20261227215404): the owner shows one sighting's area, date and rounded point on the post (database checks it all).
+  async useSighting(id) { const { error } = await this.sb.rpc("use_sighting", { p_sighting: id }); if (error) throw error; }
+  async clearSeenAgain(caseId) { const { error } = await this.sb.rpc("clear_seen_again", { p_case: caseId }); if (error) throw error; }
   async hideSighting(id) { const { error } = await this.sb.from("sightings").update({ hidden: true }).eq("id", id); if (error) throw error; }
   async deleteSighting(id) { const { error } = await this.sb.from("sightings").delete().eq("id", id); if (error) throw error; }
   // Sightings other people sent about my posts (for the "new since your last visit" badge).
