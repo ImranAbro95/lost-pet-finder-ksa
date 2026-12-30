@@ -19,6 +19,14 @@ const NUM_WORDS = [
   ["صفر", "0"], ["واحد|واحده", "1"], ["اثنين|اثنان|اثنتين|اثنتان", "2"], ["ثلاثه|ثلاث", "3"], ["اربعه|اربع", "4"], ["خمسه|خمس", "5"],
   ["سته|ست", "6"], ["سبعه|سبع", "7"], ["ثمانيه|ثماني|ثمان", "8"], ["تسعه|تسع", "9"]
 ];
+// v1.50 (B20261230092400): teens and tens ("055 twelve thirty four 567", "fifty five", Arabic "خمسة وخمسين" = 55, unit first),
+// and English number words written as one word ("onetwothree"). A tens word followed by a unit word becomes its first digit only.
+const TEEN_WORDS = [["ten", "10"], ["eleven", "11"], ["twelve", "12"], ["thirteen", "13"], ["fourteen", "14"], ["fifteen", "15"], ["sixteen", "16"], ["seventeen", "17"], ["eighteen", "18"], ["nineteen", "19"]];
+const TENS_EN = [["twenty", "2"], ["thirty", "3"], ["forty|fourty", "4"], ["fifty", "5"], ["sixty", "6"], ["seventy", "7"], ["eighty", "8"], ["ninety", "9"]];
+const TENS_AR = [["عشرين|عشرون", "2"], ["ثلاثين|ثلاثون", "3"], ["اربعين|اربعون", "4"], ["خمسين|خمسون", "5"], ["ستين|ستون", "6"], ["سبعين|سبعون", "7"], ["ثمانين|ثمانون", "8"], ["تسعين|تسعون", "9"]];
+const UNITS_EN = "one|two|three|four|five|six|seven|eight|nine";
+const UNITS_AR = "واحده|واحد|اثنين|اثنان|اثنتين|اثنتان|ثلاثه|ثلاث|اربعه|اربع|خمسه|خمس|سته|ست|سبعه|سبع|ثمانيه|ثماني|ثمان|تسعه|تسع";
+const JOINED_EN = /^(?:zero|one|two|three|four|five|six|seven|eight|nine){2,}$/;
 // v1.28 (B20261209092259): any run of characters that are not letters or digits counts as a separator (so • · = ' ! ? & % [ ]
 // and the like are caught too); combining marks are removed as well (keycap emoji digits); a date or time is set aside
 // only when it is a real one (day 1-31, month 1-12, hour 0-23) and is not chained to another number, so 966-55-123-4567,
@@ -36,10 +44,18 @@ export function phoneText(text) {
     .replace(/[\p{Cf}\p{M}]/gu, "").replace(/[‐-―−]/g, "-")
     .replace(/[إأآ]/g, "ا").replace(/ة/g, "ه")
     .replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x966)) // v1.40: Devanagari digits
+    .replace(/[a-z]+/g, w => JOINED_EN.test(w) ? w.replace(/zero|one|two|three|four|five|six|seven|eight|nine/g, " $& ") : w);
+  for (const [w, d] of TEEN_WORDS) s = s.replace(new RegExp(`(^|[^a-z])(?:${w})(?=[^a-z]|$)`, "g"), `$1${d}`);
+  for (const [w, d] of TENS_EN) s = s.replace(new RegExp(`(^|[^a-z])(?:${w})(?=[\\s-]+(?:${UNITS_EN})(?=[^a-z]|$))`, "g"), `$1${d}`)
+    .replace(new RegExp(`(^|[^a-z])(?:${w})(?=[^a-z]|$)`, "g"), `$1${d}0`);
+  for (const [w, d] of TENS_AR) s = s.replace(new RegExp(`(^|[^a-z؀-ۿ])(${UNITS_AR})\\s*و\\s*(?:${w})(?=[^a-z؀-ۿ]|$)`, "g"), `$1${d} $2`)
+    .replace(new RegExp(`(^|[^a-z؀-ۿ])و?(?:${w})(?=[^a-z؀-ۿ]|$)`, "g"), `$1${d}0`);
+  s = s
     .replace(/(^|[^a-z])(double|triple)[\s-]+([a-z]+|\d)(?=[^a-z]|$)/g, (m, a, k, w) => a + (k === "double" ? `${w} ${w}` : `${w} ${w} ${w}`))
     .replace(new RegExp(`(^|[^a-z؀-ۿ])و(?=(?:${NUM_WORDS.slice(10).map(x => x[0]).join("|")})(?=[^a-z؀-ۿ]|$))`, "g"), "$1 ");
   for (const [w, d] of NUM_WORDS) s = s.replace(new RegExp(`(^|[^a-z؀-ۿ])(?:${w})(?=[^a-z؀-ۿ]|$)`, "g"), `$1${d}`);
-  for (let prev = ""; prev !== s;) { prev = s; s = s.replace(/(\d)o|o(?=\d)/g, (m, a) => (a || "") + "0").replace(/(\d)[il]|[il](?=\d)/g, (m, a) => (a || "") + "1"); }
+  for (let prev = ""; prev !== s;) { prev = s; s = s.replace(/(\d)o(?![a-z])|(?<![a-z])o(?=\d)/g, (m, a) => (a || "") + "0").replace(/(\d)[il](?![a-z])|(?<![a-z])[il](?=\d)/g, (m, a) => (a || "") + "1"); }
+  // v1.50: a letter that is part of a word ("call0551234567", "Ali0551234567") is never read as 0 or 1, so the number keeps its edge.
   s = s.replace(new RegExp(PHONE_DATETIME, "g"), " date ");
   return s.replace(new RegExp(PHONE_JOIN, "g"), "$1");
 }
