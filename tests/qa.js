@@ -1954,6 +1954,23 @@ for(const lang of ['en','ar']) for(const w of [390,1280]){ const q=await newPage
   R('v1.49 Footer','the app never prints the contact email in the footer', !/legalLinks[\s\S]{0,400}contactEmail/.test(fs.readFileSync(path.join(ROOT,'app.js'),'utf8').match(/if \(ll\) ll\.innerHTML[^\n]*/)[0]));
 }
 
+// ---------- v1.50 (B20261230092400, Trust & Safety fast lane): phone filter: numbers glued to words, teens/tens, joined number words ----------
+{ const g=await import('file://'+path.join(ROOT,'guard.js')+'?v150');
+  const B=['call0551234567','tel0551234567','Ali0551234567','Cell0551234567','pls call0551234567 now','hello0551234567','+966 fifty five 123 4567','zero fifty five 1234567','055 twelve thirty four 567','0 55 twelve 34 56 seven','صفر خمسة وخمسين ١٢٣٤٥٦٧','صفر خمسه و خمسين 123 45 67','055 onetwothree 4567','055-OneTwoThree-4567','Fifty-five 123 45 67 starting 0'];
+  const A=['Lost on 12/10/2025 at 7:30pm','Microchip 982000123456789','Reward 1000 SAR','She is 3 years old, 4 kg','Gate 12, building 7, flat 21','Seen 2 times on 28-12-2026','Lost in Malqa, reward 500','Ali saw him at 7:30','call me after 10','fifty five days ago','Kilo 5 on the road, near exit 12','Villa 11, street 5','عمره خمسين يوم','ten years old, lost 12 Dec'];
+  const b=B.filter(x=>!g.hasPhone(x)), a=A.filter(x=>g.hasPhone(x));
+  R('v1.50 Phone filter','numbers glued to a word ending in l / i / o, teens and tens words (EN + AR) and joined number words are refused ('+B.length+' cases)', !b.length, b.join(' | '));
+  R('v1.50 Phone filter','dates, times, rewards, microchips, ages, street numbers and "fifty five days ago" still pass ('+A.length+' cases)', !a.length, a.join(' | '));
+  R('v1.50 Phone filter','a whole post with "call0551234567" in the description is refused', g.rowHasPhone({description:'Lost cat near the park, call0551234567'}) && !g.rowHasPhone({description:'Lost cat near the park, reward 500'}));
+  const md=path.join(ROOT,'repo','supabase','migrations'); const mf=fs.readdirSync(md).find(f=>/_v1_50_phone_filter\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const body=mig.split('\n').slice(1).join('\n').trim();
+  const sql=fs.readFileSync(path.join(ROOT,'repo/supabase/schema.sql'),'utf8');
+  R('v1.50 Phone filter','the migration exists, has no DROP, and schema.sql carries the same phone_text as its last version', !!mf && !/\bdrop\b/i.test(body.replace(/^\s*--.*$/mg,'')) && sql.includes(body) && sql.lastIndexOf('create or replace function public.phone_text')>sql.indexOf('-- 31. v1.50'));
+  const q=await newPage({viewport:{width:390,height:844}}); await fresh(q,'en'); await go(q,'#home',500);
+  const r=await q.evaluate(async()=>{ const g=await import('/guard.js'); return [g.hasPhone('call0551234567'), g.hasPhone('055 onetwothree 4567'), g.hasPhone('fifty five days ago')]; });
+  R('v1.50 Phone filter','the page loads the new filter (glued and joined numbers refused, "fifty five days ago" allowed)', r[0] && r[1] && !r[2], JSON.stringify(r));
+  R('v1.50',': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close();
+}
+
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));
 
