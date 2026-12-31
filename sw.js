@@ -1,9 +1,10 @@
 // Service worker: lets people install the site like an app and open it with a weak connection.
 // Network first (so updates appear straight away), saved copy only when offline. Only this site's own files are saved;
 // the database, photos and sign-in always go to the network.
-const CACHE = "lpf-v9";
+const CACHE = "lpf-v10";
 const SHELL = ["/", "/index.html", "/styles.css", "/config.js", "/app.js", "/i18n.js", "/i18n-en.js", "/i18n-ar.js", "/i18n-en-more.js", "/i18n-ar-more.js", "/data.js", "/demo-store.js", "/pets.js", "/guard.js", "/geo.js", "/match.js", "/ai.js",
-  "/poster.js", "/icons.js", "/legal.js", "/boost.js", "/more.js", "/help.js", "/admin.js", "/map.js", "/partners.js", "/push.js", "/posterview.js", "/modview.js", "/vets.json", "/icon.svg", "/manifest.webmanifest", "/icons/icon-192.png"];
+  "/poster.js", "/icons.js", "/legal.js", "/boost.js", "/more.js", "/help.js", "/admin.js", "/map.js", "/partners.js", "/push.js", "/posterview.js", "/modview.js", "/vets.json", "/icon.svg", "/manifest.webmanifest", "/icons/icon-192.png",
+  "/vendor/leaflet-1.9.4/leaflet.js", "/vendor/leaflet-1.9.4/leaflet.css", "/vendor/qrcode-generator-1.4.4.min.js"]; // v1.51: libraries are the site's own files
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => null)))).then(() => self.skipWaiting()));

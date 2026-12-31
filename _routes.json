@@ -1,5 +1,17 @@
 {
   "version": 1,
-  "include": ["/", "/index.html", "/p/*"],
+  "include": [
+    "/",
+    "/index.html",
+    "/p/*",
+    "/AGENTS.md",
+    "/README.md",
+    "/qa.js",
+    "/update-v1.3.zip",
+    "/compliance/*",
+    "/supabase/*",
+    "/scripts/*",
+    "/tests/*"
+  ],
   "exclude": []
 }

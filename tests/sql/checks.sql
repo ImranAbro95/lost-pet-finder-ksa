@@ -914,3 +914,62 @@ delete from lpf_private.push_keys; delete from public.lpf_settings where key = '
 select t_true('v1.50 phone filter blocks numbers glued to words, teens/tens (EN + AR) and joined number words (15 cases)', $q$select bool_and(public.has_phone(x)) from unnest(array['call0551234567','tel0551234567','Ali0551234567','Cell0551234567','pls call0551234567 now','hello0551234567','+966 fifty five 123 4567','zero fifty five 1234567','055 twelve thirty four 567','0 55 twelve 34 56 seven','صفر خمسة وخمسين ١٢٣٤٥٦٧','صفر خمسه و خمسين 123 45 67','055 onetwothree 4567','055-OneTwoThree-4567','Fifty-five 123 45 67 starting 0']) x$q$);
 select t_true('v1.50 phone filter still allows dates, rewards, ages, street numbers and "fifty five days ago" (14 cases)', $q$select not bool_or(public.has_phone(x)) from unnest(array['Lost on 12/10/2025 at 7:30pm','Microchip 982000123456789','Reward 1000 SAR','She is 3 years old, 4 kg','Gate 12, building 7, flat 21','Seen 2 times on 28-12-2026','Lost in Malqa, reward 500','Ali saw him at 7:30','call me after 10','fifty five days ago','Kilo 5 on the road, near exit 12','Villa 11, street 5','عمره خمسين يوم','ten years old, lost 12 Dec']) x$q$);
 select t_true('v1.50 a post with call0551234567 in its description is refused', $q$select public.has_phone('Lost cat near the park, call0551234567') and not public.has_phone('Lost cat near the park, reward 500')$q$);
+
+-- ===== v1.51 security sweep (owner request 2026-12-31): a signed-in stranger (C) and a signed-out visitor try to read or
+--       change other people's data, raise their own rights, or reach the private schema and the function secret.
+reset role; select set_config('request.jwt.claim.sub','',false);
+set session_replication_role = replica; -- fixtures only: skip triggers so the rows exist whatever ran before
+insert into public.cases (id,kind,species,colors,city,event_date,owner_id,status) values ('51510000-0000-0000-0000-000000000001','lost','cat','white','riyadh',current_date,'aaaaaaaa-0000-0000-0000-000000000001','open') on conflict do nothing;
+insert into public.messages (id,case_id,from_id,to_id,body) values ('51510000-0000-0000-0000-000000000002','51510000-0000-0000-0000-000000000001','bbbbbbbb-0000-0000-0000-000000000002','aaaaaaaa-0000-0000-0000-000000000001','private hello') on conflict do nothing;
+insert into public.consents (user_id,purpose,version) values ('aaaaaaaa-0000-0000-0000-000000000001','privacy','sweep');
+insert into public.privacy_log (user_id,action,detail) values ('aaaaaaaa-0000-0000-0000-000000000001','sweep','x');
+insert into public.sightings (id,case_id,reporter_id,area,seen_at) values ('51510000-0000-0000-0000-000000000003','51510000-0000-0000-0000-000000000001','bbbbbbbb-0000-0000-0000-000000000002','Olaya',now()) on conflict do nothing;
+insert into public.push_subscriptions (user_id,kind,case_id,endpoint,auth) select 'aaaaaaaa-0000-0000-0000-000000000001','match','51510000-0000-0000-0000-000000000001','https://fcm.googleapis.com/fcm/send/sweep','x' where not exists (select 1 from public.push_subscriptions where endpoint like '%/sweep');
+set session_replication_role = origin;
+insert into auth.users values ('f1510000-0000-0000-0000-000000000051','sweep@example.test') on conflict do nothing;
+insert into public.profiles (user_id, privacy_version, accepted_at, is_adult, is_admin, blocked) values ('f1510000-0000-0000-0000-000000000051','2026-11-25',now(),true,false,false) on conflict do nothing;
+set role authenticated; select set_config('request.jwt.claim.sub','cccccccc-0000-0000-0000-000000000003',false);
+select t_true('v1.51 sweep: a stranger cannot read other people''s messages, consents, privacy log or alert subscriptions', $q$select
+  (select count(*) from public.messages where 'cccccccc-0000-0000-0000-000000000003' not in (from_id, to_id)) = 0
+  and (select count(*) from public.consents where user_id <> 'cccccccc-0000-0000-0000-000000000003') = 0
+  and (select count(*) from public.privacy_log where user_id <> 'cccccccc-0000-0000-0000-000000000003') = 0
+  and (select count(*) from public.push_subscriptions where user_id <> 'cccccccc-0000-0000-0000-000000000003') = 0$q$);
+select t_true('v1.51 sweep: a stranger cannot change or delete someone else''s post, message or sighting', $q$
+  with a as (update public.cases set description = 'hacked' where id = '51510000-0000-0000-0000-000000000001' returning 1),
+       b as (delete from public.cases where id = '51510000-0000-0000-0000-000000000001' returning 1),
+       c as (update public.messages set body = 'hacked' where id = '51510000-0000-0000-0000-000000000002' returning 1),
+       d as (delete from public.sightings where id = '51510000-0000-0000-0000-000000000003' returning 1)
+  select (select count(*) from a) + (select count(*) from b) + (select count(*) from c) + (select count(*) from d) = 0$q$);
+select t_true('v1.51 sweep: a stranger cannot make themselves moderator, owner or partner, or unblock someone', $q$
+  with u as (update public.profiles set is_admin = true, is_owner = true, partner = true where user_id = 'cccccccc-0000-0000-0000-000000000003' returning 1),
+       v as (update public.profiles set blocked = false where user_id = 'eeeeeeee-0000-0000-0000-000000000005' returning 1)
+  select (select count(*) from v) = 0 and not public.is_admin() and not public.is_owner()$q$);
+select t_no('v1.51 sweep: a stranger cannot post in someone else''s name', $q$insert into public.cases (kind,species,colors,city,event_date,owner_id) values ('lost','cat','white','riyadh',current_date,'f1510000-0000-0000-0000-000000000051')$q$, 'row-level security|not_allowed|violates');
+select t_no('v1.51 sweep: a stranger cannot open the user list', $q$select * from public.admin_users()$q$, 'not_allowed');
+select t_no('v1.51 sweep: a stranger cannot read the activity log', $q$select * from public.admin_activity()$q$, 'not_allowed');
+select t_no('v1.51 sweep: a stranger cannot create a partner invite', $q$select public.create_partner_invite()$q$, 'not_allowed');
+select t_no('v1.51 sweep: a stranger cannot remove someone else''s partner badge', $q$select public.end_partner('aaaaaaaa-0000-0000-0000-000000000001')$q$, 'not_allowed');
+select t_no('v1.51 sweep: a stranger cannot read the private schema', $q$select * from lpf_private.fn_key$q$, 'permission denied');
+select t_no('v1.51 sweep: a stranger cannot test or read the function secret', $q$select public.fn_key_ok('x')$q$, 'permission denied');
+select t_no('v1.51 sweep: a stranger cannot read the function headers', $q$select public.fn_headers()$q$, 'permission denied');
+reset role; select set_config('request.jwt.claim.sub','',false);
+set role anon;
+select t_true('v1.51 sweep: a signed-out visitor sees no profiles, messages, consents or subscriptions', $q$select
+  (select count(*) from public.profiles) + (select count(*) from public.messages) + (select count(*) from public.consents) + (select count(*) from public.push_subscriptions) = 0$q$);
+select t_no('v1.51 sweep: a signed-out visitor cannot post', $q$insert into public.cases (kind,species,colors,city,event_date) values ('lost','cat','white','riyadh',current_date)$q$, 'row-level security|permission denied|violates|null value');
+select t_true('v1.51 sweep: a signed-out visitor cannot change or delete a post', $q$
+  with a as (update public.cases set description = 'hacked' returning 1), b as (delete from public.cases returning 1)
+  select (select count(*) from a) + (select count(*) from b) = 0$q$);
+reset role;
+-- v1.51 function secret: made once, 64 hex characters, sent with both function calls
+select t_true('v1.51 the function secret exists once and is 64 hex characters', $q$select count(*) = 1 and bool_and(secret ~ '^[0-9a-f]{64}$') from lpf_private.fn_key$q$);
+select t_true('v1.51 fn_key_ok accepts only the real secret (service role)', format($f$set local role service_role; select public.fn_key_ok(%L) and not public.fn_key_ok('') and not public.fn_key_ok(null) and not public.fn_key_ok('x')$f$, (select secret from lpf_private.fn_key)));
+reset role;
+select t_true('v1.51 the photo clean-up job sends the secret header', $q$select count(*) = 1 and bool_and(command like '%headers := public.fn_headers()%') from cron.job where jobname = 'lpf-photo-cleanup'$q$);
+select t_true('v1.51 a post that opens sends the secret header to lpf-alerts', $q$delete from net.calls;
+  insert into public.lpf_settings values ('project_url','https://abcdefghijklmnopqrst.supabase.co') on conflict (key) do update set value = excluded.value;
+  insert into public.lpf_settings values ('alerts_on','1') on conflict (key) do update set value = excluded.value;
+  update public.cases set status = 'closed' where id = '51510000-0000-0000-0000-000000000001'; delete from net.calls;
+  update public.cases set status = 'open' where id = '51510000-0000-0000-0000-000000000001';
+  select count(*) = 1 and bool_and(headers->>'x-lpf-key' = (select secret from lpf_private.fn_key) and url like '%/functions/v1/lpf-alerts') from net.calls$q$);
+delete from public.lpf_settings where key = 'alerts_on';

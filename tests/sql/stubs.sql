@@ -53,9 +53,10 @@ alter default privileges in schema public grant all on sequences to anon, authen
 -- pg_net: record the calls instead of sending them.
 create schema if not exists net;
 create table if not exists net.calls (id bigserial primary key, url text, body jsonb, at timestamptz default now());
+alter table net.calls add column if not exists headers jsonb; -- v1.51: the secret header is checked too
 create or replace function net.http_post(url text, body jsonb default '{}'::jsonb, params jsonb default '{}'::jsonb,
   headers jsonb default '{}'::jsonb, timeout_milliseconds integer default 5000) returns bigint language sql as $$
-  insert into net.calls (url, body) values (url, body) returning id $$;
+  insert into net.calls (url, body, headers) values (url, body, headers) returning id $$;
 grant usage on schema public to service_role;
 grant all on all tables in schema public to service_role;
 alter default privileges in schema public grant all on tables to service_role;

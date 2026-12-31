@@ -22,9 +22,12 @@ const results=[]; const R=(area,name,ok,note='')=>{results.push({area,name,ok:!!
 await new Promise(r=>server.listen(PORT,r));
 const b=await chromium.launch();
 try{
-async function newPage(opts={}){ const ctx=await b.newContext({viewport:{width:390,height:844},acceptDownloads:true,...opts}); await ctx.grantPermissions(['clipboard-read','clipboard-write',...(opts.permissions||[])],{origin:BASE.slice(0,-1)});
+// v1.51: Leaflet is now a site file (vendor/). Most checks run without the map library, as before when outside sites were blocked;
+// pass {leaflet:true} (or call withLeaflet) to load it.
+const LEAF_RE=/\/vendor\/leaflet-1\.9\.4\/leaflet\.js$/;
+async function newPage(opts={}){ const {leaflet,...copts}=opts; const ctx=await b.newContext({viewport:{width:390,height:844},acceptDownloads:true,...copts}); await ctx.grantPermissions(['clipboard-read','clipboard-write',...(opts.permissions||[])],{origin:BASE.slice(0,-1)});
   const p=await ctx.newPage(); p.setDefaultTimeout(6000); p._errs=[]; p.on('pageerror',e=>p._errs.push(e.message)); p.on('console',m=>{ if(/Content Security Policy/i.test(m.text())) cspErrs.push(m.text()); }); p.on('dialog',d=>{p._dialog=true; d.dismiss();});
-  await p.route(/^https:\/\//,r=>r.abort()); return p; }
+  await p.route(/^https:\/\//,r=>r.abort()); if(!leaflet) await p.route(LEAF_RE,r=>r.abort()); return p; }
 const go=async(p,h,wait=600)=>{ await p.goto(BASE+h); await p.waitForTimeout(wait); };
 const H=p=>p.evaluate(()=>location.hash);
 async function fresh(p,lang='en'){ await go(p,'#home',100); await p.evaluate(l=>{localStorage.clear();sessionStorage.clear();localStorage.setItem('lpf-lang',l)},lang); await p.reload(); await p.waitForTimeout(500); }
@@ -439,7 +442,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('Security headers','_headers sets HSTS, nosniff, referrer, permissions, frame and CSP headers', need.every(k=>SEC[k]), need.filter(k=>!SEC[k]).join());
   const csp=SEC['Content-Security-Policy']||''; const dir=Object.fromEntries(csp.split(';').map(x=>x.trim().split(/\s+/)).filter(x=>x[0]).map(([k,...v])=>[k,v]));
   R('Security headers','CSP blocks framing, plugins and inline/eval scripts', (dir['frame-ancestors']||[]).join()==="'none'" && (dir['object-src']||[]).join()==="'none'" && SEC['X-Frame-Options']==='DENY' && !(dir['script-src']||[]).some(v=>v==="'unsafe-inline'"||v==="'unsafe-eval'"), csp.slice(0,120));
-  const hosts={'script-src':['https://cdnjs.cloudflare.com','https://cdn.jsdelivr.net','https://static.cloudflareinsights.com'],'style-src':['https://fonts.googleapis.com'],'font-src':['https://fonts.gstatic.com'],'img-src':['https://tile.openstreetmap.org','https://*.supabase.co'],'connect-src':['https://*.supabase.co','https://huggingface.co','https://nominatim.openstreetmap.org','https://cdn.jsdelivr.net']};
+  const hosts={'script-src':['https://cdn.jsdelivr.net','https://static.cloudflareinsights.com'],'style-src':['https://fonts.googleapis.com'],'font-src':['https://fonts.gstatic.com'],'img-src':['https://tile.openstreetmap.org','https://*.supabase.co'],'connect-src':['https://*.supabase.co','https://huggingface.co','https://nominatim.openstreetmap.org','https://cdn.jsdelivr.net']};
   const miss=Object.entries(hosts).flatMap(([d,hs])=>hs.filter(h=>!(dir[d]||[]).includes(h)).map(h=>d+' '+h));
   R('Security headers','CSP allows every outside service the site uses (CDNs, fonts, map tiles, Supabase, AI model, address search)', !miss.length, miss.join(', '));
   R('Security headers','camera and microphone are off; location only for this site', /camera=\(\)/.test(SEC['Permissions-Policy']||'') && /microphone=\(\)/.test(SEC['Permissions-Policy']||'') && /geolocation=\(self\)/.test(SEC['Permissions-Policy']||''));
@@ -1415,6 +1418,10 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   js.length=0; await q.reload(); await q.waitForSelector('.hero'); await q.waitForTimeout(2500);
   const names=js.map(x=>x.f);
   const first=await q.evaluate(()=>performance.getEntriesByType('resource').filter(r=>new URL(r.name).origin===location.origin && /\.js$/.test(new URL(r.name).pathname) && r.startTime<=window.__heroAt).map(r=>({f:new URL(r.name).pathname.slice(1),n:r.decodedBodySize})));
+  // v1.51: the map and QR libraries moved from cdnjs to vendor/. They were never counted in these budgets (outside files),
+  // so they stay outside them; their own size is checked just below (same bytes as the cdnjs files, loaded with defer).
+  const vend=first.filter(x=>/^vendor\//.test(x.f)); const firstApp=first.filter(x=>!/^vendor\//.test(x.f)); first.length=0; first.push(...firstApp);
+  R('v1.51 Speed','the map and QR libraries (now site files) stay at their release size, under 175 KB together', Math.round(vend.reduce((s,x)=>s+x.n,0)/1024)<=175, Math.round(vend.reduce((s,x)=>s+x.n,0)/1024)+' KB: '+vend.map(x=>x.f).join(' '));
   const firstKB=Math.round(first.reduce((s,x)=>s+x.n,0)/1024);
   const LAZY=['boost.js','more.js','help.js','admin.js','legal.js','poster.js','ai.js','match.js','pets.js'];
   R('v1.37 Speed','home page JS before the board shows stays under the 300 KB budget in demo mode (v1.41; was 345 KB, 553 KB before v1.37)', firstKB>0 && firstKB<=300, firstKB+' KB: '+first.map(x=>x.f).join(' '));
@@ -1762,7 +1769,7 @@ for(const lang of ['en','ar']) for(const w of [390,1280]){ const q=await newPage
   const mig=src('repo/supabase/migrations/20261228140000_v1_46_map.sql');
   R('v1.46 Database','posts made before v1.46 stay off the map (on_map default false); no DROP', /add column if not exists on_map boolean not null default false/.test(mig) && /on_map boolean not null default false/.test(src('repo/supabase/schema.sql')) && !/\bdrop\b/i.test(mig.replace(/^--.*$/mg,'')));
   R('v1.46 Compliance','ROPA row 2 says posts show on the public map unless the owner opts out, old posts off', /cases\.on_map/.test(src('repo/compliance/ropa.md')) && /posts made before v1\.46 default off/.test(src('repo/compliance/ropa.md')));
-  const withLeaflet=async q=>{ await q.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/leaflet\/1\.9\.4\/leaflet\.min\.js/,r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(__dirname,'vendor','leaflet-1.9.4.js'))})); await q.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/leaflet\/1\.9\.4\/leaflet\.min\.css/,r=>r.fulfill({contentType:'text/css',body:fs.readFileSync(path.join(__dirname,'vendor','leaflet-1.9.4.css'))})); };
+  const withLeaflet=async q=>{ await q.unroute(LEAF_RE); };
   for(const lang of ['en','ar']){ const q=await newPage({viewport:{width:390,height:900}}); await withLeaflet(q); const reqs=[]; q.on('request',r=>reqs.push(r.url())); await fresh(q,lang); await signin(q);
     const now=new Date().toISOString(), day=now.slice(0,10);
     await q.evaluate(([now,day])=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); const b={kind:'found',species:'cat',colors:'grey',city:'riyadh',event_date:day,photos:[],status:'open',held_for:null,created_at:now,owner_id:'someone-else'};
@@ -1900,7 +1907,7 @@ for(const lang of ['en','ar']) for(const w of [390,1280]){ const q=await newPage
   R('v1.48 Helpers','at most 5 helper alerts a day', T.helper_alerts.filter(a=>a.user_id==='H').length===5);
   // Service worker
   const sw=src('sw.js');
-  R('v1.48 Alerts','the service worker shows the alert and opens only a post on this site', /addEventListener\("push"/.test(sw) && /addEventListener\("notificationclick"/.test(sw) && /\^\\\/#case-/.test(sw) && /"\/push\.js"/.test(sw) && /lpf-v9/.test(sw));
+  R('v1.48 Alerts','the service worker shows the alert and opens only a post on this site', /addEventListener\("push"/.test(sw) && /addEventListener\("notificationclick"/.test(sw) && /\^\\\/#case-/.test(sw) && /"\/push\.js"/.test(sw) && /lpf-v(9|1\d)"/.test(sw));
   for(const lang of ['en','ar']){ const q=await newPage({viewport:{width:390,height:900}});
     await q.addInitScript(()=>{ window.__perm='denied'; window.__asked=0; window.PushManager=window.PushManager||function(){}; window.Notification=window.Notification||function(){}; Object.defineProperty(window.Notification,'permission',{get:()=>'default',configurable:true}); window.Notification.requestPermission=async()=>{ window.__asked++; return window.__perm; }; });
     await fresh(q,lang); await signin(q);
@@ -1969,6 +1976,30 @@ for(const lang of ['en','ar']) for(const w of [390,1280]){ const q=await newPage
   const r=await q.evaluate(async()=>{ const g=await import('/guard.js'); return [g.hasPhone('call0551234567'), g.hasPhone('055 onetwothree 4567'), g.hasPhone('fifty five days ago')]; });
   R('v1.50 Phone filter','the page loads the new filter (glued and joined numbers refused, "fifty five days ago" allowed)', r[0] && r[1] && !r[2], JSON.stringify(r));
   R('v1.50',': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close();
+}
+
+// ---------- v1.51 (B20261231165401 + B20261231165402, owner approval 2026-12-31): libraries on the site, function secret ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const sha=f=>require('crypto').createHash('sha256').update(fs.readFileSync(path.join(ROOT,f))).digest('hex');
+  const pages=['index.html','repo/index.html'].map(src), csp=SEC['Content-Security-Policy']||'';
+  R('v1.51 Libraries','no page and no security rule loads anything from cdnjs; the map and QR code come from vendor/', pages.every(h=>!/cdnjs/.test(h) && /src="vendor\/qrcode-generator-1\.4\.4\.min\.js"/.test(h)) && /src="vendor\/leaflet-1\.9\.4\/leaflet\.js"/.test(pages[1]) && /href="vendor\/leaflet-1\.9\.4\/leaflet\.css"/.test(pages[1]) && !/cdnjs/.test(csp) && !/cdnjs/.test(src('repo/functions/_middleware.js')));
+  R('v1.51 Libraries','the Leaflet files are byte-identical to the official 1.9.4 release (same as the copy the map test used)', sha('vendor/leaflet-1.9.4/leaflet.js')===sha('tests/vendor/leaflet-1.9.4.js') && sha('vendor/leaflet-1.9.4/leaflet.css')===sha('tests/vendor/leaflet-1.9.4.css') && ['layers.png','layers-2x.png','marker-icon.png','marker-icon-2x.png','marker-shadow.png'].every(f=>fs.existsSync(path.join(ROOT,'vendor/leaflet-1.9.4/images',f))));
+  R('v1.51 Libraries','data.js loads the database library from the site, never from a CDN', /new URL\("vendor\/supabase-js-2\.45\.4\.esm\.js", import\.meta\.url\)/.test(src('data.js')) && !/supabase-js@[^"]*\+esm|cdn\.jsdelivr\.net\/npm\/@supabase/.test(src('data.js')));
+  const q=await newPage({viewport:{width:390,height:844},leaflet:true}); await fresh(q,'en'); await go(q,'#home',500);
+  const r=await q.evaluate(async()=>{ const m=await import('/vendor/supabase-js-2.45.4.esm.js'); const c=m.createClient('https://abcdefghijklmnopqrst.supabase.co','x.y.z',{auth:{persistSession:false,autoRefreshToken:false}});
+    return { fn: typeof m.createClient, from: typeof c.from, rpc: typeof c.rpc, storage: typeof c.storage.from, L: !!window.L && window.L.version, qr: typeof window.qrcode }; });
+  R('v1.51 Libraries','in the browser the bundled database library makes a client (from, rpc, storage) and Leaflet 1.9.4 and the QR maker are loaded', r.fn==='function' && r.from==='function' && r.rpc==='function' && r.storage==='function' && r.L==='1.9.4' && r.qr==='function', JSON.stringify(r));
+  R('v1.51 Libraries','no page errors with the local libraries', q._errs.length===0, q._errs.join(';')); await q.context().close();
+  for(const f of ['repo/supabase/functions/lpf-alerts/index.ts','repo/supabase/functions/lpf-photo-cleanup/index.ts']){ const t=src(f);
+    R('v1.51 Function secret',f.split('/')[3]+': refuses any call without the database secret before doing any work', /rpc\("fn_key_ok", \{ p_key: req\.headers\.get\("x-lpf-key"\) \|\| "" \}\)/.test(t) && /status: 401/.test(t) && t.indexOf('fn_key_ok')<Math.min(...['keys(sb)','cleanup(sb)'].map(k=>t.indexOf(k)).filter(i=>i>0)) && !/[0-9a-f]{64}/.test(t)); }
+  const MW=await import('file://'+path.join(ROOT,'repo','functions','_middleware.js')+'?v151'); const RT=JSON.parse(src('repo/_routes.json'));
+  const priv=['/AGENTS.md','/README.md','/qa.js','/update-v1.3.zip','/compliance/ropa.md','/supabase/schema.sql','/scripts/db-backup.sh','/tests/qa.js','/tests/sql/checks.sql'], pub=['/','/index.html','/app.js','/p/abc','/vendor/leaflet-1.9.4/leaflet.js','/icons/icon-192.png','/robots.txt'];
+  const hit=async u=>{ const r=await MW.onRequest({request:new Request('https://x.pages.dev'+u), next:async()=>new Response('ok',{headers:{'content-type':'text/plain'}})}); return r.status; };
+  const ps=await Promise.all(priv.map(hit)), qs=await Promise.all(pub.map(hit));
+  R('v1.51 Private files','team-only files (manual, compliance notes, database design, backup scripts, tests) answer 404 on the live site; site files still load', ps.every(x=>x===404) && qs.every(x=>x===200), JSON.stringify({ps,qs}));
+  const inc=RT.include||[]; const covered=u=>inc.some(p=>p.endsWith('/*')?u.startsWith(p.slice(0,-1)):u===p);
+  R('v1.51 Private files','_routes.json sends every team-only path to the function (so the 404 really runs) and still covers / and /p/*', priv.every(covered) && covered('/') && covered('/p/abc') && covered('/index.html') && !covered('/app.js'), inc.join(' '));
+  const md=path.join(ROOT,'repo','supabase','migrations'); const mf=fs.readdirSync(md).find(f=>/_v1_51_function_key\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const body=mig.split('\n').slice(1).join('\n').trim();
+  R('v1.51 Function secret','migration exists, has no DROP, keeps the secret in lpf_private and schema.sql carries it', !!mf && !/\bdrop\b/i.test(body.replace(/^\s*--.*$/mg,'')) && src('repo/supabase/schema.sql').includes(body) && /revoke execute on function public\.fn_key_ok\(text\) from public, anon, authenticated/.test(body) && /headers := public\.fn_headers\(\)/.test(body));
 }
 
 // ---------- 14. AI fallback for a fresh visitor ----------
