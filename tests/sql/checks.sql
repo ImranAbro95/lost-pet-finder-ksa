@@ -973,3 +973,11 @@ select t_true('v1.51 a post that opens sends the secret header to lpf-alerts', $
   update public.cases set status = 'open' where id = '51510000-0000-0000-0000-000000000001';
   select count(*) = 1 and bool_and(headers->>'x-lpf-key' = (select secret from lpf_private.fn_key) and url like '%/functions/v1/lpf-alerts') from net.calls$q$);
 delete from public.lpf_settings where key = 'alerts_on';
+
+-- v1.53 (B20261230092401 + B20261230092402): post screening and partner names
+reset role; select set_config('request.jwt.claim.sub','',false);
+select t_true('v1.53 screening holds disguised contact channels and more insults (15 cases)', $q$select bool_and(public.screen_text(x) is not null) from unnest(array['Add me on sn4p: catguy','wh4tsapp me','t.me / catguy','wa . me / catguy','Message me on Signal','Haraj listing has more photos','search Haraj ad 12345678','شوف اعلاني في حراج','تلي: catguy','you dumb cow','go to hell','you deserve to lose it','mother f*cker','الله ياخذك','تستاهل ضاع منك']) x$q$);
+select t_true('v1.53 screening leaves place names and ordinary words alone (8 cases)', $q$select bool_and(public.screen_text(x) is null) from unnest(array['Lost near Haraj Bin Qasim market','ضاع قرب سوق الحراج','Seen at the traffic signal on Tahlia St','شوهد عند الإشارة','She is not dumb, just shy','Snapped a photo of him at 9pm','Telephone pole near the mosque','تلين ناعمة الفرو']) x$q$);
+select t_true('v1.53 partner names: impersonation, payment, links, handles and insults are refused; real organisations pass', $q$select bool_and(public.screen_text(x) is not null) from unnest(array['Lost Pet Finder Official Team','Site admin','فريق الموقع','Pay rewards via STC Pay','www.catrescue.example','snap: catrescue','stupid owners club']) x$q$);
+select t_true('v1.53 real organisation names are accepted by the screening', $q$select bool_and(public.screen_text(x) is null) from unnest(array['Riyadh Cat Rescue','Hittin Vet Clinic','جمعية الرفق بالحيوان','Paws & Claws Shelter']) x$q$);
+select t_true('v1.53 accept_partner_invite refuses a screened organisation name', $q$select position('public.screen_text(org) is not null' in pg_get_functiondef('public.accept_partner_invite(text,text)'::regprocedure)) > 0$q$);

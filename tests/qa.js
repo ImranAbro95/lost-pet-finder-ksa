@@ -2058,6 +2058,29 @@ for(const lang of ['en','ar']) for(const w of [390,1280]){ const q=await newPage
     R('v1.52',lang+': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 }
 
+// ---------- v1.53 (B20261230092401 + B20261230092402, owner go-ahead 31 Dec 2026): post screening and partner names ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const S=await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll(); const g=await import('file://'+path.join(ROOT,'guard.js')+'?v153');
+  const H=['Add me on sn4p: catguy','wh4tsapp me','t.me / catguy','wa . me / catguy','Message me on Signal','Haraj listing has more photos','search Haraj ad 12345678','شوف اعلاني في حراج','تلي: catguy','you dumb cow','go to hell','you deserve to lose it','mother f*cker','الله ياخذك','تستاهل ضاع منك'];
+  const N=['Lost near Haraj Bin Qasim market','ضاع قرب سوق الحراج','Seen at the traffic signal on Tahlia St','شوهد عند الإشارة','She is not dumb, just shy','Snapped a photo of him at 9pm','Telephone pole near the mosque','تلين ناعمة الفرو'];
+  const h=H.filter(x=>!g.screenText(x)), n=N.filter(x=>g.screenText(x));
+  R('v1.53 Screening','held: disguised handles (sn4p, wh4tsapp), t . me / with spaces, Signal, Haraj listings, تلي and more insults ('+H.length+' cases)', !h.length, h.join(' | '));
+  R('v1.53 Screening','not held: Haraj as a market name, the traffic signal, "not dumb", snapped, telephone, تلين ('+N.length+' cases)', !n.length, n.map(x=>x+'='+g.screenText(x)).join(' | '));
+  const PR=['Lost Pet Finder Official Team','Site admin','فريق الموقع','Pay rewards via STC Pay','www.catrescue.example','snap: catrescue','stupid owners club'], PA=['Riyadh Cat Rescue','Hittin Vet Clinic','جمعية الرفق بالحيوان','Paws & Claws Shelter'];
+  R('v1.53 Partners','partner names that pose as the site, ask for payment, carry links or handles, or insult are refused; real organisation names pass', PR.every(x=>g.screenText(x)) && !PA.some(x=>g.screenText(x)), [...PR.filter(x=>!g.screenText(x)),...PA.filter(x=>g.screenText(x))].join(' | '));
+  const md=path.join(ROOT,'repo','supabase','migrations'); const mf=fs.readdirSync(md).find(f=>/_v1_53_screening\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const body=mig.split('\n').slice(1).join('\n').trim();
+  R('v1.53 Database','migration exists, has no DROP, schema.sql carries it, the database screens partner names too', !!mf && !/\bdrop\b/i.test(body.replace(/^\s*--.*$/mg,'')) && src('repo/supabase/schema.sql').includes(body) && /public\.screen_text\(org\) is not null/.test(body) && g.SCREEN_V153_RULES.every(([r,p])=>body.includes(`['${r}', '${p}']`)) && g.SCREEN_DEOB_V153.every(([r,p])=>body.includes(`['${r}', '${p}']`)));
+  for(const lang of ['en','ar']){ const q=await newPage({viewport:{width:390,height:900}}); await fresh(q,lang); await signin(q);
+    await go(q,'#admin',1200); await q.click('#partnerInviteBtn'); await q.waitForTimeout(700); const tok=((await q.inputValue('#partnerLink').catch(()=>'')).match(/#partner-([0-9a-f]+)$/)||[])[1]||'';
+    await go(q,'#partner-'+tok,1000);
+    const refused=[]; for(const bad of ['Site admin','Pay rewards via STC Pay','snap: catrescue']){ await q.fill('#partnerOrg',bad); await q.click('#partnerAcceptBtn'); await q.waitForTimeout(500);
+      if((await q.textContent('#partnerErr'))===S[lang].partnerOrgBad && !(JSON.parse(await q.evaluate(()=>localStorage.getItem('lpf-demo-v1'))).profile||{}).partner) refused.push(bad); }
+    R('v1.53 Partners',lang+': the invite page refuses "Site admin", a payment name and a social handle as the organisation name', refused.length===3, refused.join(' | '));
+    await q.fill('#partnerOrg','Riyadh Cat Rescue'); await q.click('#partnerAcceptBtn'); await q.waitForTimeout(1200);
+    R('v1.53 Partners',lang+': a real organisation name is accepted', /#account/.test(q.url()) && (await q.textContent('#partnerStatus')).includes('Riyadh Cat Rescue'));
+    const st=await (async()=>{ try { return await q.evaluate(async()=>{ const m=await import('/demo-store.js'); const D=m.DemoStore||m.default; return !!D; }); } catch(e){ return false; } })();
+    R('v1.53',lang+': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+}
+
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));
 

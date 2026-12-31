@@ -30,7 +30,7 @@ export async function viewPartnerInvite(token, X) {
     <div class="row"><button class="btn primary" type="button" id="partnerAcceptBtn">${esc(t("partnerAcceptBtn"))}</button><a class="btn" href="#home">${esc(t("petsCancel"))}</a></div></div>`;
   document.getElementById("partnerAcceptBtn").onclick = async () => {
     const org = document.getElementById("partnerOrg").value.trim(), err = document.getElementById("partnerErr");
-    if (org && X.hasPhone(org)) { err.textContent = t("partnerOrgBad"); err.hidden = false; return; }
+    if (org && (X.hasPhone(org) || (X.screenText && X.screenText(org)))) { /* v1.53: screened like a post */ err.textContent = t("partnerOrgBad"); err.hidden = false; return; }
     try { await store.acceptPartnerInvite(token, org); X.resetBadges(); toast(t("partnerWelcome")); location.hash = "#account"; }
     catch (e) { console.error(e); err.textContent = /expired|used/.test(String(e && e.message)) ? t("partnerExpired") : /organisation/.test(String(e && e.message)) ? t("partnerOrgBad") : t("errSave"); err.hidden = false; }
   };
