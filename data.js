@@ -6,7 +6,8 @@ export const STORY_LIMITS = { min: 10, max: 400, perDay: 5 };
 //  - SupabaseStore: the real, shared database (when config.js has the Supabase keys)
 //  - DemoStore (demo-store.js, loaded only without a database): saves everything in this browser only, so the site can be tried before going live.
 
-const SUPABASE_ESM = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm";
+// v1.51 (B20261231165401): the database library is served by the site itself (vendor/), never from an outside CDN.
+const SUPABASE_ESM = new URL("vendor/supabase-js-2.45.4.esm.js", import.meta.url).href;
 
 export async function openStore(cfg) {
   if (cfg && cfg.supabaseUrl && cfg.supabaseAnonKey) {

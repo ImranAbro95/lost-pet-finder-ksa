@@ -1,5 +1,5 @@
 // Supabase Edge Function "lpf-alerts" (v1.48, B006 + B20261227215406). The database calls it when a post opens
-// (supabase/schema.sql, v1.48 section, trigger cases_alerts_v148). Deploy with "Verify JWT" OFF: it takes only a post id,
+// (supabase/schema.sql, v1.48 section, trigger cases_alerts_v148). Deploy with "Verify JWT" OFF (since v1.51 it refuses any call without the database's secret header x-lpf-key): it takes only a post id,
 // and the database lets each post be checked once (alert_claim), so calling it again sends nothing.
 // The alert key pair (VAPID) is made here the first time ({"setup": true}) and kept only in the database schema
 // lpf_private, which only this function (service role) can read; nothing secret is in this repository or any setting.
@@ -25,6 +25,9 @@ Deno.serve(async (req: Request) => {
   let body: any = {};
   try { body = await req.json(); } catch (_) { return Response.json({ error: "bad_request" }, { status: 400 }); }
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  // v1.51 (B20261231165402): only the database may call this; it sends its own secret in x-lpf-key (schema.sql section 32).
+  const ok = await sb.rpc("fn_key_ok", { p_key: req.headers.get("x-lpf-key") || "" });
+  if (ok.error || ok.data !== true) return Response.json({ error: "not_allowed" }, { status: 401 });
   try {
     const { publicKey, privateKey } = await keys(sb);
     if (body.setup === true) return Response.json({ ready: true });
