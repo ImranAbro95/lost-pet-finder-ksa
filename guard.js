@@ -124,6 +124,7 @@ export const SCREEN_RANSOM = "[0-9]+ ?(sar|sr|riyals?|aed|dirhams?|pkr|rs|rupees
 // Disguised words: F0R SALE, s3lling, b1tch, id1ot, f.o.r s.a.l.e, for-sale, f u c k. Digits and @ next to letters are read as
 // letters, dots / dashes / * / _ inside words are dropped, and single letters spelled out are joined; then these rules run again.
 export const SCREEN_DEOB_RULES = [["sale", W("for ?sale|selling|sell|cheap")], ["insult", W("stupid|idiot|moron|fuck|fucking|shit|bitch|bastard|asshole")]];
+export const SCREEN_DEOB_V153 = [["contact", W("snap|snapchat|insta|instagram|tiktok|telegram|whatsapp")]]; // v1.53: sn4p, 1nsta, wh4tsapp (schema.sql section 33)
 export const SCREEN_DEOB_STEPS = [["(?<=[a-z])0|0(?=[a-z])", "o"], ["(?<=[a-z])1|1(?=[a-z])", "i"], ["(?<=[a-z])3|3(?=[a-z])", "e"], ["(?<=[a-z])4|4(?=[a-z])", "a"],
   ["(?<=[a-z])@|@(?=[a-z])", "a"], ["(?<=[a-z])[-_.*](?=[a-z])", ""], ["(?<![a-z])([a-z])[-_.* ]+(?=[a-z](?![a-z]))", "$1"]];
 // v1.40 (B20261216093806): more held cases. A reward word no longer switches the money rule off when the text also DEMANDS
@@ -140,6 +141,14 @@ export const SCREEN_MORE_RULES = [
   ["insult", W("harami|haramzada|fuk|kill yourself|(kill|hurt) (your|the) (cat|dog|pet)") + "|(^|[^ء-ي])كس ام|شرموط|قحبه|منيوك|قليل ادب|(^|[^ء-ي])(بذبح|بذبحه|بذبحها|ساقتل|ساقتله)([^ء-ي]|$)"],
   ["impersonation", W("we are the police|this is (the )?police|customer (service|support)|this is support|owner of this (site|website)") + "|خدمه العملاء|نحن الشرطه|معك الشرطه"]
 ];
+// v1.53 (B20261230092401, owner go-ahead 31 Dec 2026): links with spaces (t . me /), Signal and Telegram's Arabic short name, Haraj
+// listings (Haraj as a market or place name stays clean), and more insults ("you dumb", "go to hell", "تستاهل"). "She is not dumb"
+// and "the traffic signal" stay clean. Same patterns in supabase/schema.sql (public.screen_core, section 33).
+export const SCREEN_V153_RULES = [
+  ["contact", "(t|wa) ?\\. ?me ?/|" + W("(on|via|by|in) signal|signal (me|app|number|id)|haraj (listing|ad|advert|post)|(listing|ad|advert|post) (on|in) haraj|search haraj")
+    + "|اعلان[^|]{0,15}حراج|حراج[^|]{0,5}اعلان|(^|[^ء-ي])(تلي|سيقنال|سغنال)([^ء-ي]|$)"],
+  ["insult", W("you dumb|dumb (cow|idiot|owner|ass)|go to hell|deserve to lose|mother ?f\\*+cker|f\\*+cker|motherf\\w*") + "|الله ياخذك|ان شاء الله ما تلقاه|تستاهل"]
+];
 export const SCREEN_FIELDS = ["pet_name", "breed", "colors", "eye_color", "markings", "description", "district"];
 export const screenText = text => screenCore(text, true);
 // The Reward field: everything but payment (an amount there is the reward itself).
@@ -153,13 +162,14 @@ export function screenCore(text, pay) {
     .replace(/not for sale|ليس للبيع|مو للبيع|غير للبيع/g, " ");
   for (const [reason, re] of SCREEN_RULES) if ((pay || reason !== "payment") && new RegExp(re).test(s)) return reason;
   for (const [reason, re] of SCREEN_MORE_RULES) if ((pay || reason !== "payment") && new RegExp(re).test(s)) return reason;
+  for (const [reason, re] of SCREEN_V153_RULES) if (new RegExp(re).test(s)) return reason;
   if (pay) {
     const t = s.replace(/no reward( needed)?|بدون مكافا[هة]?/g, " ");
     if (new RegExp(SCREEN_MON).test(t) && new RegExp(SCREEN_DEMAND).test(t)) return "payment";
     if (!new RegExp(SCREEN_REWARD).test(t) && new RegExp(SCREEN_RANSOM).test(t)) return "payment";
   }
   let d = s; for (const [re, to] of SCREEN_DEOB_STEPS) d = d.replace(new RegExp(re, "g"), to);
-  for (const [reason, re] of SCREEN_DEOB_RULES) if (new RegExp(re).test(d)) return reason;
+  for (const [reason, re] of [...SCREEN_DEOB_RULES, ...SCREEN_DEOB_V153]) if (new RegExp(re).test(d)) return reason;
   return null;
 }
 export const screenRow = row => screenText(SCREEN_FIELDS.map(k => row[k] || "").join(" | ")) || screenReward(row.reward);

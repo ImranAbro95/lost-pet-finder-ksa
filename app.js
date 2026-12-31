@@ -1,7 +1,7 @@
 import { STRINGS, CHIP_WORDS, loadLang, loadAll, loadExtra, CITIES, RIYADH_DISTRICTS, COUNTRIES, countryById, countryOf, citiesIn, getCountry, setCountry, defaultCity } from "./i18n.js";
 import { openStore, shrink } from "./data.js";
 import { icon } from "./icons.js";
-import { hasPhone, rowHasPhone, edgeDigits, errKind, LIMITS, roundPin, redFlag, feeClaim } from "./guard.js";
+import { hasPhone, rowHasPhone, edgeDigits, errKind, LIMITS, roundPin, redFlag, feeClaim, screenText } from "./guard.js";
 import { searchPlaces, reversePlace, matchCity, myLocation } from "./geo.js";
 
 // v1.37 (B20261208050243): the home page loads only what it needs. Everything else is fetched the first time a page or
@@ -392,7 +392,7 @@ async function viewAdmin() {
 }
 
 /* ---------- v1.47 verified partners (B20261227215407): invite-only, only the owner invites (code in partners.js) ---------- */
-const partnerX = () => ({ app, store, t, esc, icon, toast, route, cfg, shortId, fmtDay, errKind, hasPhone, resetBadges: () => { partnersAt = 0; } });
+const partnerX = () => ({ app, store, t, esc, icon, toast, route, cfg, shortId, fmtDay, errKind, hasPhone, screenText, resetBadges: () => { partnersAt = 0; } });
 async function drawPartnerAdmin() { return (await import("./partners.js")).drawPartnerAdmin(partnerX()); }
 async function viewPartnerInvite(token) { await loadExtra(lang); return (await import("./partners.js")).viewPartnerInvite(token, partnerX()); }
 

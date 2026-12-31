@@ -96,7 +96,7 @@ export class DemoStore {
   }
   async acceptPartnerInvite(token, org) {
     await this.ensureUser(); org = String(org || "").trim() || null;
-    if (org && (hasPhone(org) || org.length < 2 || org.length > 80)) throw new Error("not_allowed: organisation name");
+    if (org && (hasPhone(org) || screenText(org) || org.length < 2 || org.length > 80)) throw new Error("not_allowed: organisation name"); // v1.53: screened like a post
     const h = await this._hash(token || ""), inv = (this.db.partnerInvites || []).find(i => i.token_hash === h && !i.used_at && i.expires_at > Date.now());
     if (!inv) throw new Error("not_allowed: invite used or expired");
     inv.used_by = this.uid; inv.used_at = Date.now();
