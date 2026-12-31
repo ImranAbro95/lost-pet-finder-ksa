@@ -7,6 +7,11 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { runAlerts } from "./alerts.js";
 import { sendPush, makeVapidKeys } from "./webpush.js";
+// v1.54: Supabase is retiring the legacy service_role key (early 2027). Prefer the new secret key, fall back to the legacy one.
+function serverKey(): string {
+  try { const k = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}").default; if (k) return k; } catch (_) { /* fall back */ }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+}
 
 async function keys(sb: any) {
   const { data, error } = await sb.rpc("alert_keys");
@@ -24,7 +29,7 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return new Response("POST only", { status: 405 });
   let body: any = {};
   try { body = await req.json(); } catch (_) { return Response.json({ error: "bad_request" }, { status: 400 }); }
-  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const sb = createClient(Deno.env.get("SUPABASE_URL")!, serverKey(), { auth: { persistSession: false } });
   // v1.51 (B20261231165402): only the database may call this; it sends its own secret in x-lpf-key (schema.sql section 32).
   const ok = await sb.rpc("fn_key_ok", { p_key: req.headers.get("x-lpf-key") || "" });
   if (ok.error || ok.data !== true) return Response.json({ error: "not_allowed" }, { status: 401 });

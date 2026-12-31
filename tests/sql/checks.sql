@@ -636,7 +636,7 @@ reset role; select set_config('request.jwt.claim.sub','',false);
 insert into auth.users values ('30000000-0000-0000-0000-000000000001','pin@example.test');
 insert into public.profiles (user_id, privacy_version, accepted_at, is_adult) values ('30000000-0000-0000-0000-000000000001','2026-12-09',now(),true);
 set role authenticated; select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000001',false);
-select t_ok('v1.30 a post with a 5-decimal pin is accepted', $q$insert into public.cases (id,kind,species,colors,city,event_date,lat,lng) values ('30000000-0000-0000-0000-0000000000c1','lost','cat','grey','riyadh',current_date,24.71234,46.67891)$q$);
+select t_ok('v1.30 a post with a 5-decimal pin is accepted', $q$insert into public.cases (id,kind,species,colors,city,event_date,lat,lng,on_map) values ('30000000-0000-0000-0000-0000000000c1','lost','cat','grey','riyadh',current_date,24.71234,46.67891,true)$q$); -- v1.54: on the map, so the ~100 m pin is public (off the map it is ~1 km)
 select t_true('v1.30 the pin is stored rounded to 3 decimals (24.712, 46.679)', $q$select lat = 24.712 and lng = 46.679 from public.cases where id = '30000000-0000-0000-0000-0000000000c1'$q$);
 select t_ok('v1.30 the owner moves the pin', $q$update public.cases set lat = 21.56549, lng = 39.15551 where id = '30000000-0000-0000-0000-0000000000c1'$q$);
 select t_true('v1.30 a moved pin is rounded too (21.565, 39.156)', $q$select lat = 21.565 and lng = 39.156 from public.cases where id = '30000000-0000-0000-0000-0000000000c1'$q$);
@@ -981,3 +981,25 @@ select t_true('v1.53 screening leaves place names and ordinary words alone (8 ca
 select t_true('v1.53 partner names: impersonation, payment, links, handles and insults are refused; real organisations pass', $q$select bool_and(public.screen_text(x) is not null) from unnest(array['Lost Pet Finder Official Team','Site admin','فريق الموقع','Pay rewards via STC Pay','www.catrescue.example','snap: catrescue','stupid owners club']) x$q$);
 select t_true('v1.53 real organisation names are accepted by the screening', $q$select bool_and(public.screen_text(x) is null) from unnest(array['Riyadh Cat Rescue','Hittin Vet Clinic','جمعية الرفق بالحيوان','Paws & Claws Shelter']) x$q$);
 select t_true('v1.53 accept_partner_invite refuses a screened organisation name', $q$select position('public.screen_text(org) is not null' in pg_get_functiondef('public.accept_partner_invite(text,text)'::regprocedure)) > 0$q$);
+
+-- v1.54 (B20261231043331): "Hide from the map" keeps only a ~1 km point public; the ~100 m pin stays private and comes back.
+reset role; select set_config('request.jwt.claim.sub','',false);
+select t_ok('v1.54 a post on the map keeps its pin', $q$update public.cases set lat = 24.7123, lng = 46.6757, on_map = true where id='11111111-0000-0000-0000-000000000001'$q$);
+select t_true('v1.54 on the map: public pin is the ~100 m one', $q$select lat = 24.712 and lng = 46.676 or (lat = 24.7123 and lng = 46.6757) from public.cases where id='11111111-0000-0000-0000-000000000001'$q$);
+create temp table v154_before as select lat, lng from public.cases where id='11111111-0000-0000-0000-000000000001';
+select t_ok('v1.54 owner hides the post from the map', $q$update public.cases set on_map = false where id='11111111-0000-0000-0000-000000000001'$q$);
+select t_true('v1.54 hidden: public pin is rounded to 2 decimals (~1 km)', $q$select lat = round(lat::numeric,2)::double precision and lng = round(lng::numeric,2)::double precision and lat = 24.71 and lng = 46.68 from public.cases where id='11111111-0000-0000-0000-000000000001'$q$);
+select t_true('v1.54 hidden: the precise pin is kept privately', $q$select exists(select 1 from lpf_private.case_pins p, v154_before b where p.case_id='11111111-0000-0000-0000-000000000001' and p.lat = b.lat and p.lng = b.lng)$q$);
+select t_ok('v1.54 owner shows the post on the map again', $q$update public.cases set on_map = true where id='11111111-0000-0000-0000-000000000001'$q$);
+select t_true('v1.54 shown again: the precise pin comes back', $q$select c.lat = b.lat and c.lng = b.lng from public.cases c, v154_before b where c.id='11111111-0000-0000-0000-000000000001'$q$);
+select t_ok('v1.54 moving the pin while hidden', $q$update public.cases set on_map = false where id='11111111-0000-0000-0000-000000000001'; update public.cases set lat = 24.8001, lng = 46.7001 where id='11111111-0000-0000-0000-000000000001'$q$);
+select t_true('v1.54 moved while hidden: public stays ~1 km, private follows the move', $q$select c.lat = 24.8 and c.lng = 46.7 and abs(p.lat - 24.8001) < 0.0006 from public.cases c join lpf_private.case_pins p on p.case_id = c.id where c.id='11111111-0000-0000-0000-000000000001'$q$);
+select t_true('v1.54 nobody but the database can read the private pins', $q$select not has_table_privilege('anon','lpf_private.case_pins','select') and not has_table_privilege('authenticated','lpf_private.case_pins','select') and not has_schema_privilege('authenticated','lpf_private','usage')$q$);
+select t_true('v1.54 the trigger function is not callable by visitors', $q$select not has_function_privilege('anon','public.case_hide_pin()','execute') and not has_function_privilege('authenticated','public.case_hide_pin()','execute')$q$);
+update public.cases set on_map = true where id='11111111-0000-0000-0000-000000000001';
+-- v1.54 (UAT-03): a public WhatsApp number must be a whole number.
+select t_no('v1.54 a partial WhatsApp number ("123") is refused', $q$update public.cases set public_whatsapp = '123' where id='11111111-0000-0000-0000-000000000001'$q$, 'cases_wa_format');
+select t_no('v1.54 letters in the WhatsApp number are refused', $q$update public.cases set public_whatsapp = 'abcdefghij' where id='11111111-0000-0000-0000-000000000001'$q$, 'cases_wa_format');
+select t_ok('v1.54 a whole WhatsApp number is accepted', $q$update public.cases set public_whatsapp = '+966551234567' where id='11111111-0000-0000-0000-000000000001'; update public.cases set public_whatsapp = null where id='11111111-0000-0000-0000-000000000001'$q$);
+select t_true('v1.54 the WhatsApp check matches waValid in guard.js', $q$select position('^\+?[0-9]{9,15}$' in pg_get_constraintdef(oid)) > 0 from pg_constraint where conname = 'cases_wa_format'$q$);
+select t_true('v1.54 the WhatsApp check is validated for every row', $q$select convalidated from pg_constraint where conname = 'cases_wa_format'$q$);

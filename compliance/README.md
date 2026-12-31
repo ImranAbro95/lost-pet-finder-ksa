@@ -12,6 +12,7 @@ Version 2026-12-09 (v1.31: UAE and Pakistan added; v1.22 administrator dashboard
 | `breach-runbook.md` | What to do in the first 72 hours after a data breach |
 | `transfer-assessment.md` | Risk assessment for storing data on servers outside Saudi Arabia |
 | `launch-checklist.md` | What must be done before going live, including open legal questions |
+| `ai-policy.md` | AI policy and impact assessment for photo matching (v1.54) |
 
 ## Countries covered (since v1.24)
 

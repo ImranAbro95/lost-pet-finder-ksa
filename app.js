@@ -1,7 +1,7 @@
 import { STRINGS, CHIP_WORDS, loadLang, loadAll, loadExtra, CITIES, RIYADH_DISTRICTS, COUNTRIES, countryById, countryOf, citiesIn, getCountry, setCountry, defaultCity } from "./i18n.js";
 import { openStore, shrink } from "./data.js";
 import { icon } from "./icons.js";
-import { hasPhone, rowHasPhone, edgeDigits, errKind, LIMITS, roundPin, redFlag, feeClaim, screenText } from "./guard.js";
+import { hasPhone, rowHasPhone, edgeDigits, errKind, LIMITS, roundPin, redFlag, feeClaim, screenText, waValid, waDigits } from "./guard.js";
 import { searchPlaces, reversePlace, matchCity, myLocation } from "./geo.js";
 
 // v1.37 (B20261208050243): the home page loads only what it needs. Everything else is fetched the first time a page or
@@ -370,8 +370,9 @@ async function viewEdit(id) {
   document.getElementById("ef").onsubmit = async ev => {
     ev.preventDefault();
     const v = k => { const el = document.getElementById("e_" + k); return el ? el.value.trim() : undefined; };
-    const wa = (v("public_whatsapp") || "").replace(/[^\d+]/g, "");
+    const wa = waDigits(v("public_whatsapp"));
     const err = document.getElementById("eErr");
+    if (!waValid(v("public_whatsapp"))) { err.textContent = t("waInvalid"); err.hidden = false; return; }
     if (wa && !(document.getElementById("e_waOk") || {}).checked) { err.textContent = t("waConsentNeed"); err.hidden = false; return; }
     if (rowHasPhone(Object.fromEntries(["pet_name", "breed", "colors", "eye_color", "markings", "district", "description", "reward"].map(k => [k, v(k)])))) { err.textContent = t("errPhoneText"); err.hidden = false; return; }
     const patch = { breed: v("breed") || null, colors: v("colors") || c.colors, eye_color: v("eye_color") || null, markings: v("markings") || null,
@@ -887,6 +888,7 @@ function viewReport(kind) {
     if (n === 3 && !val("event_date")) msg = t("errRequired") + t("fDate");
     if (n === 3 && !msg) { const f = phoneIn(["district"]); if (f) return showPhone(3, f); }
     if (n === 4 && !document.getElementById("consent").checked) msg = t("errConsent");
+    if (n === 4 && !msg && !waValid(val("public_whatsapp"))) msg = t("waInvalid");
     if (n === 4 && !msg && val("public_whatsapp") && !document.getElementById("waOk").checked) msg = t("waConsentNeed");
     if (n === 4 && !msg) { const f = phoneIn(["description", "reward"]); if (f) return showPhone(4, f); }
     if (n === 4 && !msg && rowHasPhone(Object.fromEntries(["pet_name", "breed", "colors", "eye_color", "markings", "district", "description", "reward"].map(k => [k, val(k)])))) msg = t("errPhoneText"); // also catches a number split across fields
@@ -932,7 +934,7 @@ function viewReport(kind) {
         sex: radio("sex") || "unknown", age_group: radio("age_group") || "unknown",
         colors: colourText(), eye_color: radio("eyes") || null, markings: val("markings") || null, description: val("description") || null,
         city: val("city"), district: val("district") || null, lat: pin ? pin.lat : null, lng: pin ? pin.lng : null,
-        event_date: val("event_date"), photos, public_whatsapp: val("public_whatsapp").replace(/[^\d+]/g, "") || null, reward: val("reward") || null,
+        event_date: val("event_date"), photos, public_whatsapp: waDigits(val("public_whatsapp")) || null, reward: val("reward") || null,
         on_map: !document.getElementById("noMap").checked // v1.46: new posts show on the public map unless the owner opts out
       };
       if (!lost && TAG_OK.test(readTag())) row.tag_hash = await (await needPets()).tagHash(readTag()); // v1.44: only the hash leaves the browser
@@ -968,7 +970,8 @@ function todoPanel(c) {
     <h4>${icon("sparkle")}${esc(t("guideHeatTitle"))}</h4><ul>${list("guideHeat")}</ul></div>` : "";
   // v1.43 (B20261227215402): scam shield.
   return `<div class="panel todo"><h3>${icon("check")}${esc(t("todoTitle"))}</h3><ol>${items.map(x => `<li>${esc(x)}</li>`).join("")}</ol>${guide}
-    <p class="notice warn" id="scamShield">${icon("shield")}<span>${esc(t("scamShield"))}</span></p></div>`;
+    <p class="notice warn" id="scamShield">${icon("shield")}<span>${esc(t("scamShield"))}</span></p>
+    <p class="notice" id="scamTips">${icon("shield")}<span><b id="videoTip">${esc(t("videoTip"))}</b> <span id="weNever">${esc(t("weNever"))}</span></span></p></div>`;
 }
 
 /* ---------- case page ---------- */
@@ -983,7 +986,7 @@ async function viewCase(id) {
   const mine = !!store.uid && c.owner_id === store.uid;
   const photos = (c.photos || []).map(safeImg).filter(Boolean);
   const fact = (k, val) => val ? `<dt>${esc(t(k))}</dt><dd dir="auto">${esc(val)}</dd>` : "";
-  const waDigits = c.status === "open" ? (c.public_whatsapp || "").replace(/[^\d]/g, "").replace(/^00/, "").replace(/^0/, dialOf(c.city)) : ""; // B20261125211823
+  const waDigits = c.status === "open" && waValid(c.public_whatsapp) ? (c.public_whatsapp || "").replace(/[^\d]/g, "").replace(/^00/, "").replace(/^0/, dialOf(c.city)) : ""; // B20261125211823
   const link = caseLink(c.id);
   const shareText = shareTextOf(c);
   const sub = `${c.kind === "lost" ? t("lostIn") : t("foundIn")} ${placeLine(v)} · ${ago(c.event_date)}`;
@@ -1274,6 +1277,7 @@ function wireOwner(c) {
 function contactPanel(c, waDigits) {
   return `<div class="panel stack"><h3>${esc(t("contactTitle"))}</h3>
     <textarea id="msgBody" maxlength="1000" placeholder="${esc(t("msgPh"))}"></textarea>
+    <p class="small muted" id="msgCodeTip">${icon("shield")} ${esc(t("codeShield"))}</p>
     <div class="row"><button class="btn sm primary" id="msgBtn" type="button">${esc(t("sendMsg"))}</button>
     ${waDigits ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/${esc(waDigits)}">${esc(t("whatsappDirect"))}</a>` : ""}</div>
     <details><summary>${esc(t("report"))}</summary><div class="stack"><p class="small muted report-time" id="reportTime">${esc(t("reportTime"))}</p><textarea id="flagBody" maxlength="300" placeholder="${esc(t("reportPh"))}" aria-label="${esc(t("reportPh"))}"></textarea>
@@ -1465,7 +1469,9 @@ const NOVIDEO_RE = /(camera|cam) (is )?(broken|not working)|(can'?t|cannot|won'?
 function msgWarns(text) {
   const n = normMsg(text);
   return [MONEY_RE.test(n) ? ["money-warn", "moneyWarn"] : null, CODE_RE.test(n) ? ["code-warn", "codeWarn"] : null, LINK_RE.test(n) ? ["link-warn", "linkWarn"] : null,
-    NOVIDEO_RE.test(n) ? ["video-warn", "videoWarn"] : null, redFlag(text) ? ["red-warn", "redWarn"] : null, feeClaim(text) ? ["fee-warn", "feeWarn"] : null]
+    NOVIDEO_RE.test(n) ? ["video-warn", "videoWarn"] : null, redFlag(text) ? ["red-warn", "redWarn"] : null, feeClaim(text) ? ["fee-warn", "feeWarn"] : null,
+    // v1.54 (owner decision 2027-01-01): phone numbers are allowed in private messages, with a gentle reminder.
+    hasPhone(text) ? ["phone-warn", "phoneWarn"] : null]
     .filter(Boolean).map(([c, k]) => `<span class="pill lost ${c}">${esc(t(k))}</span>`).join(" ");
 }
 
@@ -1496,7 +1502,7 @@ async function viewMine() {
   <div class="grid" id="mineGrid" style="margin-top:14px">${cases.map(c => mineItem(c, (news.sightsByCase || {})[c.id] || 0)).join("") ||
     `<div class="empty" id="mineEmpty">${icon("paw")}<p>${esc(t("mineEmpty"))}</p><div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap"><a class="btn lost" href="#report-lost">${esc(t("iLost"))}</a><a class="btn found" href="#report-found">${esc(t("iFound"))}</a></div></div>`}</div>
   <div class="section-head"><h2>${esc(t("inbox"))}</h2></div>
-  <div class="list" id="inbox"><p class="notice" id="msgSafety">${icon("shield")} ${esc(t("msgSafety"))} ${esc(t("scamShield"))}</p>${msgs.length ? msgs.map(m => {
+  <div class="list" id="inbox"><p class="notice" id="msgSafety">${icon("shield")} ${esc(t("msgSafety"))} ${esc(t("scamShield"))} <b id="codeShield">${esc(t("codeShield"))}</b> <span id="inboxVideoTip">${esc(t("videoTip"))}</span> <span id="inboxWeNever">${esc(t("weNever"))}</span></p>${msgs.length ? msgs.map(m => {
     const fromMe = m.from_id === store.uid, c = known[m.case_id];
     const otherParty = fromMe ? m.to_id : m.from_id;
     return `<div class="msg ${fromMe ? "mine" : ""}"><div class="who">${esc(fromMe ? t("you") : t("visitor") + " " + shortId(m.from_id))} · ${esc((m.created_at || "").slice(0, 16).replace("T", " "))}
