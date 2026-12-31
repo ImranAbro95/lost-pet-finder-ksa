@@ -465,7 +465,7 @@ async function route() {
     else if (h.startsWith("edit-")) await viewEdit(h.slice(5));
     else if (h === "mine") { if (await requireAccount("#mine")) await viewMine(); }
     else if (h.startsWith("partner-")) { if (await requireAccount("#" + h)) await viewPartnerInvite(h.slice(8)); } // v1.47 invite link
-    else if (h === "pets" || h.startsWith("pets-")) { const [m] = await Promise.all([needPets(), loadExtra(lang)]); m.viewPets({ t, app, icon, toast, speciesWord, writeDraft, tagLink, foundPosts: () => store.listCases({ kind: "found", limit: 500 }) }, h.startsWith("pets-") ? h.slice(5) : null); }
+    else if (h === "pets" || h.startsWith("pets-")) { const [m] = await Promise.all([needPets(), loadExtra(lang)]); m.viewPets({ t, lang, app, icon, toast, speciesWord, writeDraft, tagLink, country: getCountry(), countryName: c => (countryById(c) || {})[lang] || c, foundPosts: () => store.listCases({ kind: "found", limit: 500 }) }, h.startsWith("pets-") ? h.slice(5) : null); }
     else if (h === "signin") viewSignin();
     else if (h === "consent") await viewConsent();
     else if (h === "account") await viewAccount();

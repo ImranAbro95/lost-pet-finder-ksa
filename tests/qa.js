@@ -2002,6 +2002,62 @@ for(const lang of ['en','ar']) for(const w of [390,1280]){ const q=await newPage
   R('v1.51 Function secret','migration exists, has no DROP, keeps the secret in lpf_private and schema.sql carries it', !!mf && !/\bdrop\b/i.test(body.replace(/^\s*--.*$/mg,'')) && src('repo/supabase/schema.sql').includes(body) && /revoke execute on function public\.fn_key_ok\(text\) from public, anon, authenticated/.test(body) && /headers := public\.fn_headers\(\)/.test(body));
 }
 
+// ---------- v1.52 (B20261231180000, owner decision 31 Dec 2026): pet care lifecycle: care calendar, food stock, costs, pet passport ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const S=await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll(); const C=await import('file://'+path.join(ROOT,'care.js')+'?v152');
+  const sh=n=>{ const d=new Date(); d.setDate(d.getDate()+n); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+  // unit checks: guideline schedules, dates, food and the calendar file
+  const kit={id:'k',species:'cat'}, kc={birth:sh(-63),neutered:'unknown'}, dog={id:'d',species:'dog'}, dc={birth:'2019-01-01',neutered:'no'};
+  R('v1.52 Care rules','a 9-week kitten gets core vaccines at 12 weeks, rabies at 12 weeks, monthly deworming and neutering by 5 months (WSAVA, ESCCAP, AAFP)', C.suggestNext('vacCore',kit,kc)===C.addEvery(kc.birth,{n:12,u:'w'}) && C.suggestNext('rabies',kit,kc)===C.addEvery(kc.birth,{n:12,u:'w'}) && C.suggestNext('deworm',kit,kc)===C.addEvery(C.today(),{n:1,u:'m'}) && C.suggestNext('neuter',kit,kc)===C.addEvery(kc.birth,{n:5,u:'m'}));
+  R('v1.52 Care rules','an adult dog: no invented vaccine date (taken from the vet card), neutering is "ask your vet", check-up yearly; a senior cat every 6 months', C.suggestNext('vacCore',dog,dc)===null && C.suggestNext('neuter',dog,dc)===null && C.intervalFor('vetCheck',dog,dc).n===1 && C.intervalFor('vetCheck',kit,{birth:'2014-01-01'}).n===6 && C.intervalFor('vetCheck',kit,{birth:'2014-01-01'}).u==='m');
+  R('v1.52 Care rules','dates roll correctly over month ends and leap years', C.addEvery('2027-01-31',{n:1,u:'m'})==='2027-02-28' && C.addEvery('2028-02-29',{n:1,u:'y'})==='2029-02-28' && C.addEvery('2027-12-25',{n:2,u:'w'})==='2028-01-08');
+  const c1={...dc,items:C.defaultItems(dog,dc),history:[]}, rab=c1.items.find(i=>i.type==='rabies'); C.markDone(dog,c1,rab.id,'2027-03-10',150,'Nobivac');
+  R('v1.52 Care rules','"Done" logs the date, cost and note and counts the next date from the day it was done', rab.next==='2028-03-10' && c1.history[0].cost===150 && c1.history[0].note==='Nobivac' && rab.last==='2027-03-10');
+  const fp=C.foodPlan({bagKg:15,gPerDay:286,opened:'2027-01-01',price:393.3});
+  R('v1.52 Food','a 15 kg bag at 286 g a day lasts 52 days; the reminder is 5 days before it runs out; 20 kg neutered dog about 1,059 kcal, 4 kg neutered cat about 238 kcal', fp.days===52 && fp.runOut==='2027-02-22' && fp.buyBy==='2027-02-17' && C.dailyKcal('dog',20,'yes')===1059 && C.dailyKcal('cat',4,'yes')===238, JSON.stringify(fp));
+  const ics=C.buildIcs([{uid:'a',date:'2027-02-17',title:'Milo: Rabies, vaccine; test',desc:'x'}],'20261231T000000Z');
+  R('v1.52 Calendar','the calendar file is valid iCalendar: all-day event, text escaped, reminder the evening before, CRLF lines', /^BEGIN:VCALENDAR\r\nVERSION:2\.0\r\n/.test(ics) && /DTSTART;VALUE=DATE:20270217\r\nDTEND;VALUE=DATE:20270218/.test(ics) && /SUMMARY:Milo: Rabies\\, vaccine\\; test/.test(ics) && /TRIGGER:-PT15H/.test(ics) && /END:VCALENDAR\r\n$/.test(ics));
+  R('v1.52 Privacy','notice (EN + AR) says care records, owner name and microchip stay only in this browser; ROPA row 25 lists lpf-care-v1; care.js never calls the server', /Pet care and pet passport \(since v1\.52\)[^<]*only in this browser; nothing is sent to us/.test(src('legal.js')) && /رعاية الحيوان وجوازه \(منذ الإصدار 1\.52\)/.test(src('legal.js')) && /lpf-care-v1/.test(src('repo/compliance/ropa.md')) && !/fetch\(|supabase|store\.|XMLHttpRequest/.test(src('care.js')));
+  const keys=Object.keys(S.en).filter(k=>/^(pc|pass)[A-Z_]/.test(k));
+  R('v1.52 Text','every care and passport text exists in English and Arabic ('+keys.length+' keys)', keys.length>100 && keys.every(k=>S.ar[k] && S.ar[k]!==S.en[k] || /^pass(CardTitle)$/.test(k)), keys.filter(k=>!S.ar[k]).join(' '));
+  const PHOTO='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  for(const lang of ['en','ar']){ const q=await newPage({viewport:{width:390,height:844},acceptDownloads:true}); const reqs=[]; q.on('request',r=>reqs.push(r.url()));
+    await fresh(q,lang);
+    await q.evaluate(([ph,b])=>{ localStorage.setItem('lpf-pets-v1',JSON.stringify([{id:'petA',species:'dog',name:'Example Milo',sex:'male',age_group:'young',colourKeys:['cBrown'],colors:'',eyeKey:'',breed:'Saluki',markings:'',photos:[ph],tagCode:'LPF-ABCDEF',savedAt:new Date().toISOString()}])); },[PHOTO]);
+    await go(q,'#pets',900);
+    R('v1.52 My pets',lang+': each pet card offers "Care & reminders" and "Pet passport"', (await q.textContent('[data-care="petA"]')).includes(S[lang].pcOpen) && !!(await q.$('a[href="#pets-passport-petA"]')));
+    await go(q,'#pets-care-petA',900);
+    R('v1.52 Care page',lang+': shows the browser-only note and "your vet comes first"', (await q.textContent('#pcPrivacy')).includes(S[lang].pcPrivacy) && (await q.textContent('#pcVet')).includes(S[lang].pcVetFirst));
+    await q.fill('#pcBirth', sh(-63)); await q.dispatchEvent('#pcBirth','change'); await q.click('#pcRedo'); await q.waitForTimeout(300);
+    const st=await q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-care-v1')).petA);
+    const vac=st.items.find(i=>i.type==='vacCore');
+    R('v1.52 Care page',lang+': a birth date of 9 weeks rebuilds the puppy schedule (core vaccines at 12 weeks) and saves it in this browser only', st.birth===sh(-63) && vac.state==='on' && vac.next===C.addEvery(sh(-63),{n:12,u:'w'}), JSON.stringify(vac));
+    const fid=st.items.find(i=>i.type==='fleaTick').id;
+    await q.click(`[data-done="${fid}"]`); await q.fill(`[data-form="${fid}"] input[name=cost]`,'45'); await q.fill(`[data-form="${fid}"] input[name=note]`,'Spot-on'); await q.click(`[data-form="${fid}"] button[type=submit]`); await q.waitForTimeout(300);
+    const st2=await q.evaluate(()=>JSON.parse(localStorage.getItem('lpf-care-v1')).petA);
+    R('v1.52 Care page',lang+': "Done" with a cost logs it, moves flea and tick to next month and adds it to the year\'s spending', st2.history[0].type==='fleaTick' && st2.history[0].cost===45 && st2.items.find(i=>i.id===fid).next===C.addEvery(C.today(),{n:1,u:'m'}) && (await q.textContent('#pcSpent')).includes('45'));
+    const before=st2.items.find(i=>i.type==='bath').next, bid=st2.items.find(i=>i.type==='bath').id; await q.click(`[data-snooze="${bid}"]`); await q.waitForTimeout(250);
+    R('v1.52 Care page',lang+': "Remind me in a week" moves the date 7 days', (await q.evaluate(id=>JSON.parse(localStorage.getItem('lpf-care-v1')).petA.items.find(i=>i.id===id).next,bid))===C.addEvery(before,{n:7,u:'d'}));
+    await q.fill('#foodBag','15'); await q.fill('#foodG','286'); await q.fill('#foodOpened',C.today()); await q.fill('#foodPrice','393.30'); await q.click('#foodSave'); await q.waitForTimeout(300);
+    R('v1.52 Food',lang+': food stock shows the days a bag lasts and the date to buy the next one', (await q.textContent('#foodOut')).includes(S[lang].pcFoodLasts.replace('{n}','52')));
+    const btns=await q.$$eval('.care-actions .btn',bs=>bs.map(b=>b.getBoundingClientRect().height)); R('v1.52 Care page',lang+': care buttons are at least 44 px tall', btns.length>0 && btns.every(h=>h>=44), btns.slice(0,4).join());
+    const [dl]=await Promise.all([q.waitForEvent('download'), q.click('#pcIcs')]); const icsF=path.join(__dirname,'qa_care.ics'); await dl.saveAs(icsF); const icsT=fs.readFileSync(icsF,'utf8');
+    R('v1.52 Calendar',lang+': "Add reminders to my phone calendar" downloads a calendar with the care dates and the food reminder', /BEGIN:VCALENDAR/.test(icsT) && (icsT.match(/BEGIN:VEVENT/g)||[]).length>=4 && icsT.includes(S[lang].pcFoodBuy.split(' ')[0]) && /\.ics$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+    await q.evaluate(()=>{ const a=JSON.parse(localStorage.getItem('lpf-care-v1')); const d=new Date(); d.setDate(d.getDate()-2); a.petA.items.find(i=>i.type==='nails').next=d.toISOString().slice(0,10); localStorage.setItem('lpf-care-v1',JSON.stringify(a)); });
+    await go(q,'#pets',1000);
+    R('v1.52 My pets',lang+': My pets lists what is late or due in the next 2 weeks', !!(await q.$('#pcDue li.late')) && (await q.textContent('#pcDue')).includes(S[lang].pc_nails));
+    await go(q,'#pets-passport-petA',1200);
+    R('v1.52 Passport',lang+': the passport says clearly it is not an official document and prints no phone number', (await q.textContent('#passNotOfficial')).includes(S[lang].passNotOfficial) && !/\+?\d[\d\s-]{8,}/.test((await q.textContent('#passport')).replace(/LPF-[A-Z0-9]+/,'')));
+    await q.fill('#passOwner','Example Owner'); await q.fill('#passChip','982000123456789'); await q.click('#passSave'); await q.waitForTimeout(900);
+    const pp=await q.textContent('#passport');
+    R('v1.52 Passport',lang+': owner name, breed, vaccines and the found-pet QR are on the passport; the microchip number only when ticked', pp.includes('Example Owner') && pp.includes('Saluki') && pp.includes(S[lang].pc_fleaTick) && !pp.includes('982000123456789') && !!(await q.$('#passport .pp-qr img')));
+    await q.check('#passShowChip'); await q.click('#passSave'); await q.waitForTimeout(900);
+    R('v1.52 Passport',lang+': with the box ticked the microchip number is printed', (await q.textContent('#passport')).includes('982000123456789'));
+    R('v1.52 Privacy',lang+': nothing about care or the passport is sent anywhere (no request outside this site except the page fonts every page loads, B20261226185101)', !reqs.some(u=>!u.startsWith(BASE) && !/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(u)), reqs.filter(u=>!u.startsWith(BASE)).slice(0,2).join(' '));
+    await go(q,'#pets',700); await q.click('[data-del="petA"]'); await q.click('[data-del="petA"]'); await q.waitForTimeout(500);
+    R('v1.52 Privacy',lang+': deleting the pet also deletes its care records', !(await q.evaluate(()=>(JSON.parse(localStorage.getItem('lpf-care-v1')||'{}')).petA)));
+    R('v1.52',lang+': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+}
+
 // ---------- 14. AI fallback for a fresh visitor ----------
 R('AI','pages never crash when AI model is unavailable', p._errs.length===0, p._errs.join(';'));
 
