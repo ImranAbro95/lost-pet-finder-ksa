@@ -274,6 +274,9 @@ Object.assign(EN, {
 // v1.43 (B20261227215401/402/403, approved by Imran 28 Dec): search guide, scam shield, private poster by default.
 Object.assign(EN, {
   scamShield: "Never pay anyone in advance: no real clinic, lawyer or finder asks for money before you see your pet.",
+  waInvalid: "That WhatsApp number looks incomplete. Type the whole number with digits only, for example 05xxxxxxxx or +9665xxxxxxxx, or leave it empty.",
+  codeShield: "Never share a code sent to your phone (WhatsApp, bank, Absher or Nafath): nobody from this site and no real finder will ever ask for it.",
+  phoneWarn: "Shares a phone number: only share yours once you trust this person, and never pay before you see the pet.",
   feeWarn: "Claims a clinic, vet, lawyer or office fee: real ones never ask you to pay before you see your pet",
 });
 // v1.44 (B20261227215404 + B20261227215408, approved by Imran 28 Dec): "seen here again" with its disclaimer, and the collar tag.

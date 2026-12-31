@@ -6,10 +6,15 @@
 // 31 Dec 2026). They are starting points the owner can change, never medical advice: the vet's card always wins.
 // Loaded only on #pets pages.
 
+import { hasPhone } from "./guard.js";
+
 const KEY = "lpf-care-v1";
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const clean = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001F]/g, " ").slice(0, n);
 export const CARE_LIMITS = { items: 40, history: 300, note: 200, owner: 60, chip: 20 };
+// v1.54 (UAT-04): the passport promises "no phone number is printed". Text with a phone number is refused when saved, and
+// anything saved before v1.54 that holds one is left off the passport.
+const noPhone = v => (v && hasPhone(String(v)) ? "" : v || "");
 export const CURRENCY = { sa: "SAR", ae: "AED", pk: "PKR" };
 
 // ---------- dates (local calendar days, "YYYY-MM-DD") ----------
@@ -282,7 +287,7 @@ export function viewCare(X, pet) {
     form.querySelector("[data-cancel]").onclick = () => { form.hidden = true; };
     form.onsubmit = ev => {
       ev.preventDefault(); const fd = new FormData(form);
-      if (mode === "done") { const d = fd.get("d"); if (!isDate(d) || d > today()) return; c = markDone(pet, c, id, d, parseFloat(fd.get("cost")) || 0, fd.get("note")); X.toast(t("pcSaved")); }
+      if (mode === "done") { const d = fd.get("d"); if (!isDate(d) || d > today()) return; if (hasPhone(String(fd.get("note") || ""))) { X.toast(t("pcNoPhone")); return; } c = markDone(pet, c, id, d, parseFloat(fd.get("cost")) || 0, fd.get("note")); X.toast(t("pcSaved")); }
       else { const nx = fd.get("next"), u = fd.get("u"), n = +fd.get("n"); it.next = isDate(nx) ? nx : null; it.every = u === "once" ? null : { n: Math.max(1, Math.min(120, n || 1)), u: ["d", "w", "m", "y"].includes(u) ? u : "m" }; it.custom = it.custom || it.type !== "vacCore"; }
       save(); draw();
     };
@@ -316,16 +321,16 @@ export async function viewPassport(X, pet) {
       <div class="pp-body">
         <div class="pp-photo">${pet.photos && pet.photos[0] ? `<img src="${esc(pet.photos[0])}" alt="">` : icon("paw")}</div>
         <table class="pp-table"><tbody>
-          ${row("fName", esc(name))}${row("fSpecies", esc(X.speciesWord(pet.species)))}${row("fBreed", esc(pet.breed || ""))}${row("fSex", pet.sex && pet.sex !== "unknown" ? esc(t(pet.sex)) : "")}
-          ${row("pcBirth", isDate(c.birth) ? `${showDate(X, c.birth)} · ${esc(ageTxt)}` : "")}${row("fColors", esc([...(pet.colourKeys || []).map(k => t(k)), pet.colors || ""].filter(Boolean).join(", ")))}
-          ${row("fMarks", esc(pet.markings || ""))}${row("pcNeutered", c.neutered !== "unknown" ? esc(t("pcN_" + c.neutered)) : "")}
-          ${row("passChip", c.showChip && /^[0-9]{9,15}$/.test(c.chip || "") ? esc(c.chip) : "")}${row("passOwner", esc(c.owner || ""))}
+          ${row("fName", esc(noPhone(name)))}${row("fSpecies", esc(X.speciesWord(pet.species)))}${row("fBreed", esc(noPhone(pet.breed)))}${row("fSex", pet.sex && pet.sex !== "unknown" ? esc(t(pet.sex)) : "")}
+          ${row("pcBirth", isDate(c.birth) ? `${showDate(X, c.birth)} · ${esc(ageTxt)}` : "")}${row("fColors", esc([...(pet.colourKeys || []).map(k => t(k)), noPhone(pet.colors)].filter(Boolean).join(", ")))}
+          ${row("fMarks", esc(noPhone(pet.markings)))}${row("pcNeutered", c.neutered !== "unknown" ? esc(t("pcN_" + c.neutered)) : "")}
+          ${row("passChip", c.showChip && /^[0-9]{9,15}$/.test(c.chip || "") ? esc(c.chip) : "")}${row("passOwner", esc(noPhone(c.owner)))}
         </tbody></table>
         ${qr ? `<div class="pp-qr"><img src="${qr}" alt="${esc(t("tagScan"))}"><small><bdi>${esc(pet.tagCode)}</bdi></small><small>${esc(t("passScan"))}</small></div>` : ""}
       </div>
       <h3>${esc(t("passVaccines"))}</h3>
       <table class="pp-vacc"><thead><tr><th>${esc(t("passWhat"))}</th><th>${esc(t("passGiven"))}</th><th>${esc(t("passNote"))}</th></tr></thead><tbody>
-        ${vacc.map(h => `<tr><td>${esc(t("pc_" + h.type))}</td><td>${showDate(X, h.date)}</td><td><bdi>${esc(h.note || "")}</bdi></td></tr>`).join("") || `<tr><td colspan="3" class="muted">${esc(t("passNoVacc"))}</td></tr>`}
+        ${vacc.map(h => `<tr><td>${esc(t("pc_" + h.type))}</td><td>${showDate(X, h.date)}</td><td><bdi>${esc(noPhone(h.note))}</bdi></td></tr>`).join("") || `<tr><td colspan="3" class="muted">${esc(t("passNoVacc"))}</td></tr>`}
       </tbody></table>
       <p class="pp-next">${["rabies", "vacCore"].map(k => nextOf(k) ? `${esc(t("pc_" + k))}: ${esc(t("passNextDue"))} ${showDate(X, nextOf(k))}` : "").filter(Boolean).join(" · ")}</p>
       <footer>${esc(t("passFooter"))}</footer>
@@ -333,6 +338,7 @@ export async function viewPassport(X, pet) {
     <div class="row"><button class="btn primary" type="button" id="passPrint">${icon("printer")}${esc(t("passPrint"))}</button><a class="btn" href="#pets-care-${esc(pet.id)}">${esc(t("pcOpen"))}</a></div>
   </div>`;
   document.getElementById("passSave").onclick = () => {
+    if (hasPhone(document.getElementById("passOwner").value)) { X.toast(t("pcNoPhone")); document.getElementById("passOwner").focus(); return; }
     const all = loadCare(), cc = pcFor(pet, all); cc.owner = clean(document.getElementById("passOwner").value.trim(), CARE_LIMITS.owner);
     const chip = document.getElementById("passChip").value.replace(/\D/g, "").slice(0, 15); cc.chip = chip.length >= 9 ? chip : ""; cc.showChip = document.getElementById("passShowChip").checked && !!cc.chip;
     try { putCare(pet.id, cc); X.toast(t("pcSaved")); viewPassport(X, pet); } catch (e) { X.toast(t("petsFull")); }

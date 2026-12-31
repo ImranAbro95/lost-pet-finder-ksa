@@ -3,6 +3,7 @@
 // which copies the details into the normal lost-report draft and hands the photos to the report form. The privacy notice
 // (legal.js) and ropa.md row 25 say so. Loaded only on #pets and when a report starts from a profile.
 import { shrink } from "./data.js";
+import { hasPhone } from "./guard.js";
 
 const KEY = "lpf-pets-v1", POST_KEY = "lpf-pet-to-post";
 // v1.44 (B20261227215408): collar-tag codes. Easy-to-read letters (no I, L, O, 0, 1). The code stays in this browser and on the
@@ -127,6 +128,8 @@ function petForm(X, p) {
   form.onsubmit = ev => {
     ev.preventDefault();
     if (!photos.length) return fail(t("petsNeedPhoto"));
+    // v1.54 (UAT-04): no phone number in a profile: it would print on the passport and pre-fill a public lost post.
+    if (["petName", "petColors", "petBreed", "petMarks"].some(id => hasPhone(document.getElementById(id).value))) return fail(t("pcNoPhone"));
     const val = id => document.getElementById(id).value.trim(), radio = n => { const el = form.querySelector(`input[name="${n}"]:checked`); return el ? el.value : ""; };
     const row = { id: p.id || newId(), species: SPECIES.includes(radio("species")) ? radio("species") : "cat", name: clean(val("petName"), 60), sex: radio("sex") || "unknown",
       age_group: radio("age") || "unknown", colourKeys: Array.from(form.querySelectorAll('input[name="colour"]:checked')).map(x => x.value).filter(k => COLOURS.includes(k)),

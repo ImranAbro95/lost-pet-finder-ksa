@@ -784,7 +784,7 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   R('v1.19 Layout','360 px: the home page with the new section never scrolls sideways', !(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)));
   { const sch=src('repo/supabase/schema.sql'), mig=src('repo/supabase/migrations/20261204150000_v1_21_lock_internal_functions.sql').split('\n').slice(2).join('\n');
     const trig=[...sch.matchAll(/create or replace function public\.(\w+)\(\) returns trigger/g)].map(m=>m[1]);
-    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story|record_quota|mark|case_v144|case_v145|profile_v147|push_v148|helper_v148)|^clear_seen_again_from_sighting$|^case_alerts_v148$|^round_case_pin$|^record_(case|more)_consent$/.test(f)&&!mig.includes('public.'+f+'()'));
+    const missing=[...new Set(trig)].filter(f=>!/guard_(care_request|care_offer|adoption_listing|adoption_application|pair_message|item_report|vet_place|vet_rating|story|record_quota|mark|case_v144|case_v145|profile_v147|push_v148|helper_v148)|^clear_seen_again_from_sighting$|^case_alerts_v148$|^round_case_pin$|^case_hide_pin$|^record_(case|more)_consent$/.test(f)&&!mig.includes('public.'+f+'()'));
     R('v1.21 Database','every older trigger function is locked (not callable as an API endpoint), migration = schema section 20', sch.includes('-- 20. v1.21')&&sch.includes(mig.trim())&&!missing.length&&!/^\s*drop\b/im.test(mig), missing.join()); }
   // ---- v1.22: administrator dashboard
   { await q.setViewportSize({width:390,height:844}); await q.evaluate(()=>localStorage.setItem('lpf-lang','en')); const wasIn=await q.evaluate(()=>{ try { return localStorage.getItem('lpf-demo-user'); } catch(e){ return null; } }); if(!wasIn) await signin(q); await reload(q,'#dashboard',900);
@@ -2016,7 +2016,7 @@ for(const lang of ['en','ar']) for(const w of [390,1280]){ const q=await newPage
   R('v1.52 Food','a 15 kg bag at 286 g a day lasts 52 days; the reminder is 5 days before it runs out; 20 kg neutered dog about 1,059 kcal, 4 kg neutered cat about 238 kcal', fp.days===52 && fp.runOut==='2027-02-22' && fp.buyBy==='2027-02-17' && C.dailyKcal('dog',20,'yes')===1059 && C.dailyKcal('cat',4,'yes')===238, JSON.stringify(fp));
   const ics=C.buildIcs([{uid:'a',date:'2027-02-17',title:'Milo: Rabies, vaccine; test',desc:'x'}],'20261231T000000Z');
   R('v1.52 Calendar','the calendar file is valid iCalendar: all-day event, text escaped, reminder the evening before, CRLF lines', /^BEGIN:VCALENDAR\r\nVERSION:2\.0\r\n/.test(ics) && /DTSTART;VALUE=DATE:20270217\r\nDTEND;VALUE=DATE:20270218/.test(ics) && /SUMMARY:Milo: Rabies\\, vaccine\\; test/.test(ics) && /TRIGGER:-PT15H/.test(ics) && /END:VCALENDAR\r\n$/.test(ics));
-  R('v1.52 Privacy','notice (EN + AR) says care records, owner name and microchip stay only in this browser; ROPA row 25 lists lpf-care-v1; care.js never calls the server', /Pet care and pet passport \(since v1\.52\)[^<]*only in this browser; nothing is sent to us/.test(src('legal.js')) && /رعاية الحيوان وجوازه \(منذ الإصدار 1\.52\)/.test(src('legal.js')) && /lpf-care-v1/.test(src('repo/compliance/ropa.md')) && !/fetch\(|supabase|store\.|XMLHttpRequest/.test(src('care.js')));
+  R('v1.52 Privacy','notice (EN + AR) says care records, owner name and microchip stay only in this browser; ROPA row 25 lists lpf-care-v1; care.js never calls the server', /Pet care and pet care card \(since v1\.52\)[^<]*only in this browser; nothing is sent to us/.test(src('legal.js')) && /رعاية الحيوان وبطاقة رعايته \(منذ الإصدار 1\.52\)/.test(src('legal.js')) && /lpf-care-v1/.test(src('repo/compliance/ropa.md')) && !/fetch\(|supabase|store\.|XMLHttpRequest/.test(src('care.js')));
   const keys=Object.keys(S.en).filter(k=>/^(pc|pass)[A-Z_]/.test(k));
   R('v1.52 Text','every care and passport text exists in English and Arabic ('+keys.length+' keys)', keys.length>100 && keys.every(k=>S.ar[k] && S.ar[k]!==S.en[k] || /^pass(CardTitle)$/.test(k)), keys.filter(k=>!S.ar[k]).join(' '));
   const PHOTO='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -2079,6 +2079,65 @@ for(const lang of ['en','ar']) for(const w of [390,1280]){ const q=await newPage
     R('v1.53 Partners',lang+': a real organisation name is accepted', /#account/.test(q.url()) && (await q.textContent('#partnerStatus')).includes('Riyadh Cat Rescue'));
     const st=await (async()=>{ try { return await q.evaluate(async()=>{ const m=await import('/demo-store.js'); const D=m.DemoStore||m.default; return !!D; }); } catch(e){ return false; } })();
     R('v1.53',lang+': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
+}
+
+// ---------- v1.54 (B20261231043331 map hide, B20261231200001 UAT fixes, owner decisions 1 Jan 2027) ----------
+{ const src=f=>fs.readFileSync(path.join(ROOT,f),'utf8'); const S=await (await import('file://'+path.join(ROOT,'i18n.js'))).loadAll(); const g=await import('file://'+path.join(ROOT,'guard.js')+'?v154');
+  const okWa=['0551234567','+966 55 123 4567','00966551234567','+923001234567','٠٥٥١٢٣٤٥٦٧','']; const badWa=['123','abcdefg','05512','055-123-4567x'];
+  R('v1.54 WhatsApp','whole numbers pass (also Arabic digits), fragments and letters are refused', okWa.every(g.waValid) && !badWa.some(g.waValid) && g.waDigits('٠٥٥١٢٣٤٥٦٧')==='0551234567', okWa.filter(x=>!g.waValid(x)).concat(badWa.filter(g.waValid)).join(' | '));
+  R('v1.54 Map hide','coarsePin keeps about 1 km (2 decimals)', g.coarsePin(24.7612)===24.76 && g.coarsePin(46.6034)===46.6);
+  const md=path.join(ROOT,'repo','supabase','migrations'); const mf=fs.readdirSync(md).find(f=>/_v1_54_map_hide\.sql$/.test(f)); const mig=mf?fs.readFileSync(path.join(md,mf),'utf8'):''; const body=mig.replace(/^\s*--.*$/mg,'');
+  R('v1.54 Database','migration exists, has no DROP, schema.sql carries it: private pin table, trigger, WhatsApp check matching waValid', !!mf && !/\bdrop\b/i.test(body) && /lpf_private\.case_pins/.test(mig) && /cases_1_hide_pin/.test(mig) && mig.includes("'^\\+?[0-9]{9,15}$'") && src('repo/supabase/schema.sql').includes('cases_wa_format') && src('repo/supabase/schema.sql').includes('case_hide_pin'));
+  const fnOk=['lpf-alerts','lpf-photo-cleanup'].every(f=>{ const t=src('repo/supabase/functions/'+f+'/index.ts'); return /SUPABASE_SECRET_KEYS/.test(t) && /SUPABASE_SERVICE_ROLE_KEY/.test(t) && /createClient\(.*serverKey\(\)/.test(t) && /fn_key_ok/.test(t); });
+  R('v1.54 Keys','both server functions prefer the new Supabase secret key and fall back to the legacy key; the endpoint secret check stays', fnOk);
+  R('v1.54 Privacy','the notice (EN + AR) says a post hidden from the map shows only a rough area of about 1 km; ROPA says so too', src('legal.js').includes('about 1 km; your pin stays private') && src('legal.js').includes('بنحو 1 كم') && /1 km/.test(src('repo/compliance/ropa.md')));
+  R('v1.54 Care card','owner decision 1 Jan 2027: user-facing text says "care card" / "بطاقة رعاية", never "passport" / "جواز"', Object.values(S.en).every(v=>!/passport/i.test(v)) && Object.values(S.ar).every(v=>!/جواز/.test(v)) && !/passport/i.test(src('legal.js').replace(/<[^>]*>/g,'')) && !/جواز/.test(src('legal.js')) && S.en.passportTitle==='Pet care card' && S.ar.passportTitle==='بطاقة رعاية الحيوان');
+  R('v1.54 Text','new texts exist in English and Arabic', ['phoneWarn','waInvalid','pcNoPhone','codeShield','videoTip','weNever'].every(k=>S.en[k] && S.ar[k] && S.en[k]!==S.ar[k]));
+  const PHOTO='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const LONG='Supercalifragilisticexpialidocious'.repeat(6), LINK='https://example.com/'+'a'.repeat(240);
+  for(const lang of ['en','ar']){ const q=await newPage({viewport:{width:390,height:844}}); await fresh(q,lang); await signin(q);
+    // UAT-03: WhatsApp fragments refused on the report form
+    await go(q,'#report-lost',500); await q.setInputFiles('#photos','c2.jpg'); await q.click('#nextBtn'); await q.waitForTimeout(150); await q.click('label.chip:has-text("'+S[lang].cCream+'")'); await q.click('#nextBtn'); await q.waitForTimeout(150);
+    await q.fill('#district','Hittin'); await q.click('#nextBtn'); await q.waitForTimeout(150);
+    await q.fill('#public_whatsapp','123'); await q.check('#waOk'); await q.check('#consent'); await q.click('#nextBtn'); await q.waitForTimeout(400);
+    R('v1.54 WhatsApp',lang+': "123" is refused with a clear message and nothing is posted', (await q.textContent('[data-err="4"]'))===S[lang].waInvalid && /#report-lost/.test(q.url()));
+    await q.fill('#public_whatsapp','abcdefg'); await q.click('#nextBtn'); await q.waitForTimeout(400);
+    R('v1.54 WhatsApp',lang+': letters are refused, not silently dropped', (await q.textContent('[data-err="4"]'))===S[lang].waInvalid);
+    await q.fill('#public_whatsapp','٠٥٥١٢٣٤٥٦٧'); await q.click('#nextBtn'); await q.waitForTimeout(2400); const wid=(await H(q)).slice(6);
+    const wa=await q.evaluate(id=>(JSON.parse(localStorage.getItem('lpf-demo-v1')).cases.find(c=>c.id===id)||{}).public_whatsapp,wid);
+    R('v1.54 WhatsApp',lang+': a whole number in Arabic digits is accepted and saved as 0551234567', wa==='0551234567', String(wa));
+    R('v1.54 Scam tips',lang+': the owner\'s post says to ask for a live video and that we never call, text or ask for money or codes', (await q.textContent('#videoTip'))===S[lang].videoTip && (await q.textContent('#weNever'))===S[lang].weNever);
+    // UAT-01: a long unbroken word on the post page
+    await q.evaluate(([id,L])=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); const c=d.cases.find(c=>c.id===id); c.description=L+' '+L; c.markings=L; c.pet_name=L.slice(0,50); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },[wid,LONG]);
+    await go(q,'#case-'+wid,100); await q.reload(); await q.waitForTimeout(1200);
+    R('v1.54 Layout',lang+': a long word with no spaces on the post page does not widen the page at 390 px (UAT-01)', await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1), String(await q.evaluate(()=>document.documentElement.scrollWidth)));
+    // UAT-02 + phone warning: inbox
+    await q.evaluate(([id,LK])=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); d.messages=d.messages||[]; const now=new Date().toISOString();
+      d.messages.push({id:'longIn',case_id:id,from_id:'x-long',to_id:'demo-me',body:LK,created_at:now},{id:'phIn',case_id:id,from_id:'x-ph',to_id:'demo-me',body:'I think I saw her, call me on 0551234567',created_at:now},{id:'okIn',case_id:id,from_id:'x-ok',to_id:'demo-me',body:'I saw a cat like this near the park this morning',created_at:now}); localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },[wid,LINK]);
+    await go(q,'#mine',100); await q.reload(); await q.waitForTimeout(1200);
+    R('v1.54 Layout',lang+': one long unbroken message does not widen My posts at 390 px (UAT-02)', await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1), String(await q.evaluate(()=>document.documentElement.scrollWidth)));
+    R('v1.54 Messages',lang+': the inbox always says never to share a code, to ask for a live video, and that we never call, text or ask for money or codes', (await q.textContent('#codeShield'))===S[lang].codeShield && (await q.textContent('#inboxVideoTip'))===S[lang].videoTip && (await q.textContent('#inboxWeNever'))===S[lang].weNever);
+    R('v1.54 Messages',lang+': a message with a phone number is shown with the gentle "only share once you trust" pill; a normal message has none', (await q.textContent('#inbox .msg:has([data-flagmsg="phIn"]) .phone-warn').catch(()=>''))===S[lang].phoneWarn && !(await q.$('#inbox .msg:has([data-flagmsg="okIn"]) .phone-warn')));
+    // Map hide in the demo: off -> ~1 km, on -> the private pin comes back
+    await q.evaluate(id=>{ const d=JSON.parse(localStorage.getItem('lpf-demo-v1')); const c=d.cases.find(c=>c.id===id); c.lat=24.7612; c.lng=46.6034; c.on_map=true; localStorage.setItem('lpf-demo-v1',JSON.stringify(d)); },wid);
+    await go(q,'#mine',100); await q.reload(); await q.waitForTimeout(1000); await q.click('[data-onmap="'+wid+'"]'); await q.waitForTimeout(900);
+    const off=await q.evaluate(id=>{ const c=JSON.parse(localStorage.getItem('lpf-demo-v1')).cases.find(c=>c.id===id); return [c.on_map,c.lat,c.lng]; },wid);
+    R('v1.54 Map hide',lang+': hiding a post from the map leaves only a ~1 km point on the post', off[0]===false && off[1]===24.76 && off[2]===46.6, JSON.stringify(off));
+    await q.click('[data-onmap="'+wid+'"]'); await q.waitForTimeout(900);
+    const on=await q.evaluate(id=>{ const c=JSON.parse(localStorage.getItem('lpf-demo-v1')).cases.find(c=>c.id===id); return [c.on_map,c.lat,c.lng]; },wid);
+    R('v1.54 Map hide',lang+': showing it on the map again brings back the owner\'s pin', on[0]===true && on[1]===24.7612 && on[2]===46.6034, JSON.stringify(on));
+    // UAT-04: no phone number on the pet passport
+    await q.evaluate(ph=>{ localStorage.setItem('lpf-pets-v1',JSON.stringify([{id:'petB',species:'cat',name:'Example Luna',sex:'female',age_group:'adult',colourKeys:[],colors:'',eyeKey:'',breed:'',markings:'white spot, call 0551234567',photos:[ph],tagCode:'LPF-BCDEFG',savedAt:new Date().toISOString()}])); localStorage.setItem('lpf-care-v1',JSON.stringify({petB:{birth:'',neutered:'unknown',owner:'Owner 0559998888',chip:'',coat:'short',items:[],history:[{id:'h1',type:'rabies',label:'',date:'2026-12-01',cost:null,note:'vet 0501112222'}],food:null}})); },PHOTO);
+    await go(q,'#pets-passport-petB',100); await q.reload(); await q.waitForTimeout(1300);
+    const pp=await q.textContent('#passport');
+    R('v1.54 Passport',lang+': phone numbers saved before v1.54 in markings, owner name or a vaccine note are left off the passport (UAT-04)', !/0551234567|0559998888|0501112222/.test(pp) && pp.includes('Example Luna'), pp.slice(0,160));
+    await q.fill('#passOwner','Example Owner 0551234567'); await q.click('#passSave'); await q.waitForTimeout(600);
+    R('v1.54 Passport',lang+': an owner name with a phone number is refused when saved', !/0551234567/.test(JSON.parse(await q.evaluate(()=>localStorage.getItem('lpf-care-v1'))).petB.owner||''));
+    await go(q,'#pets-petB',900);
+    const editable=!!(await q.$('#petMarks'));
+    if(editable){ await q.fill('#petMarks','white spot, call 0551234567'); await q.click('#petForm button[type="submit"], form button.primary'); await q.waitForTimeout(500); }
+    R('v1.54 Pet profile',lang+': a profile with a phone number in markings is refused with a message', editable && (await q.textContent('#petErr'))===S[lang].pcNoPhone, editable?await q.textContent('#petErr'):'no edit form');
+    R('v1.54',lang+': no page errors', q._errs.length===0, q._errs.join(';')); await q.context().close(); }
 }
 
 // ---------- 14. AI fallback for a fresh visitor ----------

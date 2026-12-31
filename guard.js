@@ -75,6 +75,12 @@ export const PHONE_SPREAD = "(^|\\D)((00)?(966|971)|0)5(\\D{0,16}\\d){8}(\\D|$)|
 // section 27, public.round_case_pin); public maps draw it as a ~150 m circle. Matching only uses 2-60 km bands.
 export const PIN_DECIMALS = 3;
 export const roundPin = v => (v == null || v === "" || !isFinite(+v)) ? null : Math.round(+v * 1000) / 1000;
+// v1.54 (B20261231043331): hidden from the map = ~1 km point public; the pin stays in lpf_private.case_pins (section 34).
+// v1.54 (UAT-03): a whole WhatsApp number (9-15 digits; Arabic digits ok). Mirrors cases_wa_format, schema.sql section 34.
+const waAscii = v => String(v || "").replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 0x660).replace(/[\u06F0-\u06F9]/g, d => d.charCodeAt(0) - 0x6F0);
+export const waDigits = v => waAscii(v).replace(/[^\d+]/g, "");
+export const waValid = v => { const s = waAscii(v).trim(); if (!s) return true; if (/[^\d\s+()\-]/.test(s)) return false; return /^\+?\d{9,15}$/.test(s.replace(/[^\d+]/g, "")); };
+export const coarsePin = v => (v == null || v === "" || !isFinite(+v)) ? null : Math.round(+v * 100) / 100;
 export const roundRowPin = row => { const r = { ...row }; if ("lat" in r) r.lat = roundPin(r.lat); if ("lng" in r) r.lng = roundPin(r.lng); return r; };
 
 export function limitError(what) { const e = new Error("rate_limit: " + what); e.code = "limit"; return e; }

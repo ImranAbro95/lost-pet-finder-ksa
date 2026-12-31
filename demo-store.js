@@ -1,6 +1,7 @@
 // Demo store (v1.41, moved out of data.js for B20261214195307): saves everything in this browser only, so the site can be
 // tried before going live. data.js loads this file only when config.js has no Supabase keys, so the live site never downloads it.
-import { LIMITS, limitError, phoneError, dupError, rowHasPhone, hasPhone, edgeDigits, screenRow, SCREEN_FIELDS, screenMore, screenText, textsHavePhone, MORE_SPECIES, MORE_LIMITS, roundRowPin, shortEndpoint } from "./guard.js";
+// Comments are kept short here on purpose (demo-mode speed budget): the rules it mirrors are documented in supabase/schema.sql.
+import { LIMITS, limitError, phoneError, dupError, rowHasPhone, hasPhone, edgeDigits, screenRow, SCREEN_FIELDS, screenMore, screenText, textsHavePhone, MORE_SPECIES, MORE_LIMITS, roundRowPin, coarsePin, shortEndpoint } from "./guard.js";
 import { STORY_CONSENT, STORY_LIMITS, loginError, shrink } from "./data.js";
 /* ---------------- Demo (this browser only) ---------------- */
 const KEY = "lpf-demo-v1";
@@ -17,12 +18,10 @@ export class DemoStore {
       this._save();
     }
     this.db.sightings = this.db.sightings || [];
-    this.db.stories = this.db.stories || []; // v1.25
-    // Browsers that saved the example posts before v1.17 get their Arabic wording too.
+    this.db.stories = this.db.stories || [];
     const ex = exampleCases();
     this.db.cases.forEach(c => { const e = c.example && ex.find(x => x.id === c.id); if (e && !c.ar) c.ar = e.ar; if (e && c.on_map === undefined) c.on_map = true; });
   }
-  // Today's creation counters (number and date only), like the profile counters in schema.sql section 18.
   _quota() {
     const day = new Date().toISOString().slice(0, 10);
     if (!this.db.quota || this.db.quota.day !== day) this.db.quota = { day, posts: 0, sightings: 0 };
@@ -38,14 +37,12 @@ export class DemoStore {
   async acceptPrivacy(version, adult, country) {
     if (!adult) throw new Error("adult");
     const at = new Date().toISOString(), c = ["sa", "ae", "pk"].includes(country) ? country : null;
-    this.db.profile = { ...(this.db.profile || {}), user_id: this.uid, privacy_version: version, accepted_at: at, is_adult: true, is_admin: true, is_owner: true, blocked: false, notice_country: c }; // v1.47: demo user = demo owner
+    this.db.profile = { ...(this.db.profile || {}), user_id: this.uid, privacy_version: version, accepted_at: at, is_adult: true, is_admin: true, is_owner: true, blocked: false, notice_country: c };
     this.db.consents = (this.db.consents || []).concat(["privacy_notice", "terms", "adult"].map(p => ({ purpose: p, version, given_at: at, withdrawn_at: null, notice_country: c })));
     this._save(); return this.db.profile;
   }
   async myConsents() { return (this.db.consents || []).slice().reverse(); }
   async addConsent(purpose) { this.db.consents = (this.db.consents || []).concat([{ purpose, version: "post", given_at: new Date().toISOString(), withdrawn_at: null }]); this._save(); }
-  // v1.36, same as the database (schema.sql section 28): publishing writes its own consent row, linked to the post, with the
-  // notice version and country the person accepted. Called inside createCase/updateCase/createCare/createAdopt, never by pages.
   _postConsent(purpose, refTable, refId) {
     const p = this.db.profile || {};
     this.db.consents = (this.db.consents || []).concat([{ purpose, version: p.privacy_version || "unknown", given_at: new Date().toISOString(), withdrawn_at: null,
@@ -76,12 +73,12 @@ export class DemoStore {
     const gone = new Set((this.db.sightings || []).filter(x => x.reporter_id === this.uid).map(x => x.id));
     this.db.sightings = (this.db.sightings || []).filter(x => x.reporter_id !== this.uid && !mine.has(x.case_id));
     this.db.cases = this.db.cases.filter(c => c.owner_id !== this.uid);
-    this.db.cases.forEach(c => { if (gone.has(c.seen_again_sighting)) this._clearSeen(c); }); // v1.45, same as the database
+    this.db.cases.forEach(c => { if (gone.has(c.seen_again_sighting)) this._clearSeen(c); });
     this.db.stories = (this.db.stories || []).filter(x => x.owner_id !== this.uid && !mine.has(x.case_id));
     this.db.boostMarks = (this.db.boostMarks || []).filter(x => !mine.has(x.case_id));
     this.db.messages = []; this.db.marks = {}; this.db.profile = null; this.db.consents = []; this.db.vectors = {};
-    this.db.flags = (this.db.flags || []).filter(f => f.reporter_id !== this.uid); // same as delete_my_account() in schema.sql
-    this._deleteMore(); // v1.18: care requests and offers, adoption listings and applications, chats, ratings, reports, pending suggestions
+    this.db.flags = (this.db.flags || []).filter(f => f.reporter_id !== this.uid);
+    this._deleteMore();
     this._save(); await this.signOut();
   }
   /* ---- v1.47 verified partners, same rules as schema.sql v1.47: only the owner invites, only a hash is kept, one use, 7 days ---- */
@@ -96,7 +93,7 @@ export class DemoStore {
   }
   async acceptPartnerInvite(token, org) {
     await this.ensureUser(); org = String(org || "").trim() || null;
-    if (org && (hasPhone(org) || screenText(org) || org.length < 2 || org.length > 80)) throw new Error("not_allowed: organisation name"); // v1.53: screened like a post
+    if (org && (hasPhone(org) || screenText(org) || org.length < 2 || org.length > 80)) throw new Error("not_allowed: organisation name");
     const h = await this._hash(token || ""), inv = (this.db.partnerInvites || []).find(i => i.token_hash === h && !i.used_at && i.expires_at > Date.now());
     if (!inv) throw new Error("not_allowed: invite used or expired");
     inv.used_by = this.uid; inv.used_at = Date.now();
@@ -112,7 +109,7 @@ export class DemoStore {
   /* ---- v1.48 match alerts and neighbour helpers, same rules as schema.sql v1.48; in the demo nothing is sent ---- */
   async pushKey() { return ""; }
   async myPushSubs() {
-    const open = new Set(this.db.cases.filter(c => c.status === "open").map(c => c.id)); // condition d: a closed or deleted post loses its alerts
+    const open = new Set(this.db.cases.filter(c => c.status === "open").map(c => c.id));
     const keep = (this.db.pushSubs || []).filter(s => s.kind !== "match" || open.has(s.case_id)); if (keep.length !== (this.db.pushSubs || []).length) { this.db.pushSubs = keep; this._save(); }
     return keep.filter(s => s.user_id === this.uid).map(({ id, kind, case_id, created_at, expires_at }) => ({ id, kind, case_id, created_at, expires_at })); }
   async addPushSub(kind, caseId, s) {
@@ -148,7 +145,6 @@ export class DemoStore {
   async listRemovalLog() { return [...(this.db.modlog || [])].reverse(); }
   async setBlocked(userId, blocked) { if (!this._admin()) throw new Error("not_allowed"); this.db.blocked = { ...(this.db.blocked || {}), [userId]: !!blocked }; this._save(); }
 
-  // v1.22 administrator dashboard, built from this browser's demo data (same shape as schema.sql section 21).
   _adminEvents() {
     const db = this._more(), ev = [], add = (at, uid, kind, detail, ref) => { if (at && uid) ev.push({ at, user_id: uid, kind, detail: detail || null, ref: ref || null }); };
     const first = {};
@@ -213,8 +209,6 @@ export class DemoStore {
       .sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit);
   }
   async countReunited() { return this.db.cases.filter(c => c.status === "reunited").length; }
-  // v1.25 reunion stories: same rules as schema.sql section 23 (owner of a reunited post, consent, 10-400 characters,
-  // no phone numbers, screened words refused, one story per post, 5 a day; public only while the post is reunited).
   async listStories(limit = 6) {
     return (this.db.stories || []).map(s => ({ ...s, case: this.db.cases.find(c => c.id === s.case_id) }))
       .filter(s => s.case && s.case.status === "reunited" && !s.case.held_for)
@@ -225,7 +219,6 @@ export class DemoStore {
     if (!s || !c) return null;
     return (c.status === "reunited" && !c.held_for) || s.owner_id === this.uid || (this.db.profile || {}).is_admin ? { ...s } : null;
   }
-  // v1.39 price test: same rules as schema.sql section 29 (one tap and one answer per post; answers carry no post or person).
   _boostCase(id) { const c = this.db.cases.find(k => k.id === id); return c && this.uid && c.owner_id === this.uid && c.status === "open" && !c.held_for ? c : null; }
   async boostState(id) { if (!this._boostCase(id)) return null; const m = (this.db.boostMarks || []).find(x => x.case_id === id); return { tapped: !!(m && m.tapped), answered: !!(m && m.answered) }; }
   async boostTap(id) {
@@ -266,7 +259,6 @@ export class DemoStore {
   async myCases() { if (!this.uid) return []; return this.db.cases.filter(c => c.owner_id === this.uid).sort((a, b) => b.created_at.localeCompare(a.created_at)); }
 
   async uploadPhoto(blob) {
-    // Demo keeps small photos inside the browser as data URLs.
     const small = await shrink(blob, 560, 0.72);
     return await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(small); });
   }
@@ -278,14 +270,13 @@ export class DemoStore {
   async createCase(row) {
     await this.ensureUser();
     if (rowHasPhone(row)) throw phoneError();
-    // Same as the database (schema.sql v1.44): a tag code hash only on found posts; "seen again" only through useSighting().
     if (row.tag_hash != null && (row.kind !== "found" || !/^[0-9a-f]{64}$/.test(row.tag_hash))) throw new Error("not_allowed: tag code");
     row = { ...row }; ["seen_again_area", "seen_again_at", "seen_again_lat", "seen_again_lng", "seen_again_sighting"].forEach(k => delete row[k]);
     if (await this.postsToday() >= LIMITS.posts) throw limitError("posts");
     const id = "d" + Math.random().toString(36).slice(2, 10);
-    // Same as the database (schema.sql section 18): screened posts wait for a moderator. The demo user is also the demo
-    // moderator, so the demo screens every post (the database does not screen moderators' own posts).
-    this.db.cases.push({ ...roundRowPin(row), id, owner_id: this.uid, status: "open", held_for: screenRow(row), created_at: new Date().toISOString() });
+    const nr = roundRowPin(row);
+    if (nr.on_map === false && nr.lat != null && nr.lng != null) { (this.db.casePins = this.db.casePins || {})[id] = { lat: nr.lat, lng: nr.lng }; nr.lat = coarsePin(nr.lat); nr.lng = coarsePin(nr.lng); }
+    this.db.cases.push({ ...nr, id, owner_id: this.uid, status: "open", held_for: screenRow(row), created_at: new Date().toISOString() });
     this._quota().posts++;
     this._postConsent("public_post", "cases", id);
     if (row.public_whatsapp) this._postConsent("public_whatsapp", "cases", id);
@@ -294,17 +285,22 @@ export class DemoStore {
   }
   async updateCase(id, patch) {
     if (rowHasPhone(patch)) throw phoneError();
-    // Same as the database (schema.sql v1.44): "seen again" only through useSighting(), for everyone; the tag hash only when posting.
     if (["seen_again_area", "seen_again_at", "seen_again_lat", "seen_again_lng", "seen_again_sighting"].some(k => k in patch)) throw new Error("not_allowed: use_sighting only");
     if ("tag_hash" in patch && !(this.db.profile && this.db.profile.is_admin)) throw new Error("not_allowed: tag code is set when posting");
     const c = this.db.cases.find(x => x.id === id);
     patch = roundRowPin(patch);
-    // Only a moderator releases a held post; an edit is screened again (an owner's edit never clears held_for).
+    if (c && ("lat" in patch || "lng" in patch || "on_map" in patch)) {
+      const pins = this.db.casePins = this.db.casePins || {}, onMap = "on_map" in patch ? patch.on_map : c.on_map;
+      const lat = "lat" in patch ? patch.lat : c.lat, lng = "lng" in patch ? patch.lng : c.lng, moved = lat !== c.lat || lng !== c.lng;
+      if (moved) { if (lat == null || lng == null) delete pins[id]; else pins[id] = { lat, lng }; }
+      if (onMap === false) {
+        if (!moved && c.on_map !== false && lat != null) pins[id] = { lat, lng };
+        if (lat != null && lng != null) { patch.lat = coarsePin(lat); patch.lng = coarsePin(lng); }
+      } else if (c.on_map === false && !moved && pins[id]) { patch.lat = pins[id].lat; patch.lng = pins[id].lng; }
+    }
     if ("held_for" in patch && !(this.db.profile && this.db.profile.is_admin)) delete patch.held_for;
     if (c && SCREEN_FIELDS.some(k => k in patch && patch[k] !== c[k])) { const why = screenRow({ ...c, ...patch }); if (why) patch.held_for = why; }
-    // Same rule as the database (schema.sql section 12): only a moderator hides a post or shows it again.
     if (c && "status" in patch && (c.status === "hidden") !== (patch.status === "hidden") && !(this.db.profile && this.db.profile.is_admin)) throw new Error("not_allowed: moderators only");
-    // Same rule as the database (schema.sql section 16): hiding a post or showing it again writes a removal log line.
     if (c && "status" in patch && (c.status === "hidden") !== (patch.status === "hidden")) {
       const why = [...new Set((this.db.flags || []).filter(f => f.case_id === id).map(f => String(f.reason).slice(0, 120)))].sort().slice(0, 3).join("; ");
       (this.db.modlog = this.db.modlog || []).push({ at: new Date().toISOString(), case_id: id, action: patch.status === "hidden" ? "hidden" : "restored",
@@ -312,7 +308,6 @@ export class DemoStore {
     }
     if (c && patch.public_whatsapp && !c.public_whatsapp) this._postConsent("public_whatsapp", "cases", id);
     if (c) Object.assign(c, patch);
-    // Same rule as the database (schema.sql section 13): a closed or reunited post keeps no WhatsApp number.
     if (c && (c.status === "closed" || c.status === "reunited")) c.public_whatsapp = null;
     this._save();
   }
@@ -328,7 +323,6 @@ export class DemoStore {
     await this.ensureUser();
     const since = new Date(Date.now() - 864e5).toISOString();
     if (this.db.messages.filter(m => m.from_id === this.uid && m.created_at > since).length >= LIMITS.messages) throw limitError("messages");
-    // Same as the database (schema.sql section 18): at most 10 a day to the same person, and no repeat of the same text within 10 minutes.
     if (this.db.messages.filter(m => m.from_id === this.uid && m.to_id === toId && m.created_at > since).length >= LIMITS.toOnePerson) throw limitError("messages to one person");
     const tenMin = new Date(Date.now() - 6e5).toISOString();
     if (this.db.messages.some(m => m.from_id === this.uid && String(m.body).trim() === String(body).trim() && m.created_at > tenMin)) throw dupError();
@@ -356,7 +350,6 @@ export class DemoStore {
     }
     return best;
   }
-  // "I saw this pet" (same rules as schema.sql section 18).
   async addSighting(caseId, s) {
     await this.ensureUser();
     const c = this.db.cases.find(x => x.id === caseId);
@@ -397,7 +390,6 @@ export class DemoStore {
     if (!x || !(x.reporter_id === this.uid || (this.db.profile || {}).is_admin)) throw new Error("not_allowed: sighting");
     this.db.sightings = this.db.sightings.filter(s => s.id !== id); this.db.cases.forEach(k => { if (k.seen_again_sighting === id) this._clearSeen(k); }); this._save();
   }
-  // v1.45 (B20261228121920): the "seen here again" copy goes with its sighting (schema.sql v1.45 trigger).
   _clearSeen(c) { Object.assign(c, { seen_again_area: null, seen_again_at: null, seen_again_lat: null, seen_again_lng: null, seen_again_sighting: null }); }
   async sightingsForMe(caseIds) {
     if (!this.uid) return [];
@@ -426,7 +418,7 @@ export class DemoStore {
   _adoptVisible(x) { return x && ((x.status === "open" && !x.held_for) || x.owner_id === this.uid || this._admin() || (this.uid && this._more().adoptApps.some(a => a.listing_id === x.id && a.applicant_id === this.uid))); }
   _closeStatus(row, status, closing) { row.status = status; row.closed_at = closing.includes(status) ? this._now() : null; }
   _daily(list, key) { const since = new Date(Date.now() - 864e5).toISOString(); return list.filter(x => x[key] === this.uid && x.created_at > since).length; }
-  _autoClose() { // like the daily job: care requests close the day after their end date
+  _autoClose() {
     const d = new Date().toISOString().slice(0, 10);
     let n = 0;
     this._more().care.forEach(r => { if ((r.status === "open" || r.status === "matched") && r.end_date < d) { this._closeStatus(r, "closed", ["closed"]); n++; } });
@@ -517,7 +509,6 @@ export class DemoStore {
     if (textsHavePhone([row.pet_name, row.temperament, row.district])) throw phoneError();
     if (await this.listingsThisMonth() >= MORE_LIMITS.listingsPerMonth) throw limitError("adoption listings");
     const photos = (row.photos || []).slice(0, 4), hashes = (row.photo_hashes || []).filter(Boolean).slice(0, 4);
-    // A photo already used by another person's adoption listing (same file or same picture fingerprint) is flagged for moderators.
     const reused = this.db.adopt.some(x => x.owner_id !== this.uid && ((x.photos || []).some(p => photos.includes(p)) || (x.photo_hashes || []).some(h => hashes.includes(h))));
     const id = this._id("ad");
     this.db.adopt.push({ id, owner_id: this.uid, species: row.species, pet_name: row.pet_name || null, age_group: row.age_group || "unknown", sex: row.sex || "unknown",
@@ -610,7 +601,7 @@ export class DemoStore {
     if (!(stars >= 1 && stars <= 5)) throw new Error("stars");
     if (textsHavePhone([comment])) throw phoneError();
     const db = this._more(), old = db.vetRatings.find(r => r.place_id === placeId && r.user_id === this.uid);
-    if (old) { // one rating per person per place: changing it is allowed (a changed comment is screened again)
+    if (old) {
       if ((comment || null) !== old.comment) old.held_for = screenMore(comment);
       Object.assign(old, { stars, comment: comment || null, updated_at: this._now() });
     } else {
@@ -667,7 +658,6 @@ export class DemoStore {
       vet_ratings: db.vetRatings.filter(r => r.user_id === me),
       item_reports_sent: db.itemReports.filter(r => r.reporter_id === me).map(({ item_kind, item_id, reason, created_at }) => ({ item_kind, item_id, reason, created_at })) };
   }
-  // Same as delete_my_account() in schema.sql section 19 (and the database cascades).
   _deleteMore() {
     const db = this._more(), me = this.uid;
     const myCare = new Set(db.care.filter(r => r.owner_id === me).map(r => r.id)), myAdopt = new Set(db.adopt.filter(x => x.owner_id === me).map(x => x.id));
@@ -681,13 +671,11 @@ export class DemoStore {
 
 }
 
-// Example posts so the demo is not empty. Clearly marked as examples on screen. "ar" holds the Arabic wording, shown only
-// on screen in Arabic (matching and posters keep the English fields).
 function exampleCases() {
   const now = Date.now(), day = 864e5;
   const iso = d => new Date(now - d * day).toISOString();
   const date = d => iso(d).slice(0, 10);
-  const base = { owner_id: "example", status: "open", example: true, photos: [], public_whatsapp: null, on_map: true }; // v1.46: invented examples show on the map
+  const base = { owner_id: "example", status: "open", example: true, photos: [], public_whatsapp: null, on_map: true };
   return [
     { ...base, id: "ex1", kind: "lost", species: "cat", pet_name: "Example: Luna", breed: "Persian", sex: "female", age_group: "adult",
       colors: "white long hair", eye_color: "yellow", markings: "pink collar", description: "Example post to show how a lost report looks.",
