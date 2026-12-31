@@ -37,22 +37,28 @@ export function takePetForReport() {
 export function viewPets(X, editId) {
   const { t, app, icon } = X; const pets = listPets();
   if (editId && editId.startsWith("tag-")) return petTag(X, pets.find(p => p.id === editId.slice(4)));
+  // v1.52 pet care lifecycle: care calendar and pet passport (care.js, also browser-only)
+  if (editId && editId.startsWith("care-")) return import("./care.js").then(m => m.viewCare(X, pets.find(p => p.id === editId.slice(5))));
+  if (editId && editId.startsWith("passport-")) return import("./care.js").then(m => m.viewPassport(X, pets.find(p => p.id === editId.slice(9))));
   if (editId) return petForm(X, editId === "new" ? null : pets.find(p => p.id === editId));
   app.innerHTML = `<div class="pets">
     <h1>${esc(t("petsTitle"))}</h1>
     <p class="lead">${esc(t("petsIntro"))}</p>
     <p class="notice" id="petsPrivacy">${icon("shield")}<span>${esc(t("petsPrivacy"))}</span></p>
+    <div id="petsDue"></div>
     <div class="grid" id="petsGrid">${pets.map(p => `<article class="card pet-card" data-pet="${esc(p.id)}">
       <div class="thumb">${p.photos && p.photos[0] ? `<img src="${esc(p.photos[0])}" alt="">` : icon("paw")}</div>
       <div class="body"><h2 class="pet-name"><bdi>${esc(p.name || X.speciesWord(p.species))}</bdi></h2>
         <p class="meta">${esc(X.speciesWord(p.species))}${p.breed ? " · " + esc(p.breed) : ""} · ${esc(t((p.photos || []).length === 1 ? "petsPhotoCount_one" : "petsPhotoCount").replace("{n}", (p.photos || []).length))}</p>
         <div class="pet-tag-hit" data-taghit="${esc(p.id)}" hidden></div>
         <button type="button" class="btn lost block" data-lostnow="${esc(p.id)}">${icon("search")}${esc(t("petsLostNow"))}</button>
+        <div class="row"><a class="btn sm primary" href="#pets-care-${esc(p.id)}" data-care="${esc(p.id)}">${icon("calendar")}${esc(t("pcOpen"))}</a><a class="btn sm" href="#pets-passport-${esc(p.id)}">${icon("shield")}${esc(t("passportOpen"))}</a></div>
         <div class="row"><a class="btn sm" href="#pets-tag-${esc(p.id)}">${icon("poster")}${esc(t("tagPrint"))}</a><a class="btn sm" href="#pets-${esc(p.id)}">${esc(t("petsEdit"))}</a>
           <button type="button" class="btn sm" data-del="${esc(p.id)}">${esc(t("petsDelete"))}</button></div></div></article>`).join("")
       || `<div class="empty" id="petsEmpty">${icon("paw")}<p>${esc(t("petsEmpty"))}</p></div>`}</div>
     ${pets.length < PET_LIMITS.pets ? `<a class="btn primary" id="petsAdd" href="#pets-new">${icon("paw")}${esc(t("petsAdd"))}</a>` : `<p class="muted">${esc(t("petsMax").replace("{n}", PET_LIMITS.pets))}</p>`}
   </div>`;
+  if (pets.length) import("./care.js").then(m => { const box = document.getElementById("petsDue"); if (box) box.innerHTML = m.dueSummary(X, pets); }).catch(() => { /* the list works without it */ });
   app.querySelectorAll("[data-lostnow]").forEach(b => b.onclick = () => {
     const p = listPets().find(x => x.id === b.dataset.lostnow); if (!p) return;
     X.writeDraft("lpf-draft-lost", { species: p.species, pet_name: p.name || "", sex: p.sex || "unknown", age_group: p.age_group || "unknown",
@@ -71,6 +77,7 @@ export function viewPets(X, editId) {
   app.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
     if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = t("petsDeleteConfirm"); b.classList.add("lost"); return; }
     try { savePets(listPets().filter(x => x.id !== b.dataset.del)); } catch (e) { /* removing never needs more space */ }
+    import("./care.js").then(m => m.dropCare(b.dataset.del)).catch(() => { /* nothing to remove */ });
     X.toast(t("petsDeleted")); viewPets(X);
   });
 }

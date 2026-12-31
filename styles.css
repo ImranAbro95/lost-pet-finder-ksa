@@ -964,3 +964,36 @@ html[lang="ar"] .hero h1#heroTitle { line-height: 1.3; }
 .consent-cta #cOk { flex: 1; justify-content: center; opacity: .75; }
 .consent-cta #cOk.ready { opacity: 1; }
 @media (max-width: 560px) { .consent-cta { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }
+
+/* v1.52 pet care lifecycle: care calendar and pet passport (care.js) */
+.care .grid2, .passport-page .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.care-items, .care-list, .care-off, .care-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.care-item { border: 1px solid var(--line); border-inline-start: 4px solid var(--line-strong); border-radius: var(--r-card); padding: 12px; background: var(--surface); }
+.care-item.soon, .care-list li.soon { border-inline-start-color: var(--hope); background: var(--warn-soft); }
+.care-item.late, .care-list li.late { border-inline-start-color: var(--lost); background: var(--lost-soft); }
+.care-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
+.care-when { margin: 4px 0; }
+.care-actions .btn { min-height: 44px; }
+.care-list li { border-inline-start: 4px solid var(--line-strong); padding: 8px 10px; border-radius: var(--r-card); background: var(--surface); }
+.care-list li a { color: var(--ink); text-decoration: none; display: block; min-height: 28px; }
+.care-off li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.care-due h2 { display: flex; align-items: center; gap: 8px; }
+.hijri { color: var(--muted); }
+.care-price h3 { font-size: var(--fs-md); margin: 10px 0 4px; }
+.passport { background: #fff; color: #14232A; border: 2px solid #0B4F55; border-radius: 16px; padding: 16px; max-width: 720px; margin: 16px 0; }
+.passport header { display: flex; align-items: center; gap: 10px; border-bottom: 2px solid #0B6B6B; padding-bottom: 8px; margin-bottom: 12px; }
+.passport header small { display: block; color: #43575E; }
+.passport .pp-logo .ic { width: 32px; height: 32px; color: #0B6B6B; }
+.pp-body { display: grid; grid-template-columns: 140px 1fr auto; gap: 14px; align-items: start; }
+.pp-photo { width: 140px; height: 140px; border-radius: 12px; overflow: hidden; background: #DDEEEC; display: grid; place-items: center; }
+.pp-photo img { width: 100%; height: 100%; object-fit: cover; }
+.pp-table, .pp-vacc { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
+.pp-table th, .pp-table td, .pp-vacc th, .pp-vacc td { text-align: start; padding: 4px 6px; border-bottom: 1px solid #CBD6D3; vertical-align: top; }
+.pp-table th { color: #43575E; font-weight: 600; width: 38%; }
+.pp-qr { display: grid; justify-items: center; gap: 2px; font-size: var(--fs-xs); }
+.pp-qr img { width: 110px; height: 110px; }
+.passport h3 { margin: 14px 0 6px; font-size: var(--fs-md); }
+.pp-next { font-size: var(--fs-sm); margin: 8px 0; }
+.passport footer { font-size: var(--fs-xs); color: #43575E; border-top: 1px solid #CBD6D3; padding-top: 6px; margin-top: 8px; }
+@media (max-width: 600px) { .pp-body { grid-template-columns: 1fr; } .pp-photo { width: 100%; height: 200px; } }
+@media print { body.printing #printArea .passport { border-width: 2px; max-width: none; break-inside: avoid; } body.printing #printArea .pp-body { grid-template-columns: 140px 1fr auto; } }
