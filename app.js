@@ -1502,7 +1502,7 @@ async function viewMine() {
   <div class="grid" id="mineGrid" style="margin-top:14px">${cases.map(c => mineItem(c, (news.sightsByCase || {})[c.id] || 0)).join("") ||
     `<div class="empty" id="mineEmpty">${icon("paw")}<p>${esc(t("mineEmpty"))}</p><div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap"><a class="btn lost" href="#report-lost">${esc(t("iLost"))}</a><a class="btn found" href="#report-found">${esc(t("iFound"))}</a></div></div>`}</div>
   <div class="section-head"><h2>${esc(t("inbox"))}</h2></div>
-  <div class="list" id="inbox"><p class="notice" id="msgSafety">${icon("shield")} ${esc(t("msgSafety"))} ${esc(t("scamShield"))} <b id="codeShield">${esc(t("codeShield"))}</b> <span id="inboxVideoTip">${esc(t("videoTip"))}</span> <span id="inboxWeNever">${esc(t("weNever"))}</span></p>${msgs.length ? msgs.map(m => {
+  <div class="list" id="inbox"><p class="notice" id="msgSafety">${icon("shield")}<span>${esc(t("msgSafety"))} ${esc(t("scamShield"))} <b id="codeShield">${esc(t("codeShield"))}</b> <span id="inboxVideoTip">${esc(t("videoTip"))}</span> <span id="inboxWeNever">${esc(t("weNever"))}</span></span></p>${msgs.length ? msgs.map(m => {
     const fromMe = m.from_id === store.uid, c = known[m.case_id];
     const otherParty = fromMe ? m.to_id : m.from_id;
     return `<div class="msg ${fromMe ? "mine" : ""}"><div class="who">${esc(fromMe ? t("you") : t("visitor") + " " + shortId(m.from_id))} · ${esc((m.created_at || "").slice(0, 16).replace("T", " "))}
