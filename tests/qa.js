@@ -445,6 +445,10 @@ R('Accessibility','first Tab reaches "Skip to content"', firstFocus.includes('sk
   const hosts={'script-src':['https://cdn.jsdelivr.net','https://static.cloudflareinsights.com'],'style-src':['https://fonts.googleapis.com'],'font-src':['https://fonts.gstatic.com'],'img-src':['https://tile.openstreetmap.org','https://*.supabase.co'],'connect-src':['https://*.supabase.co','https://huggingface.co','https://nominatim.openstreetmap.org','https://cdn.jsdelivr.net']};
   const miss=Object.entries(hosts).flatMap(([d,hs])=>hs.filter(h=>!(dir[d]||[]).includes(h)).map(h=>d+' '+h));
   R('Security headers','CSP allows every outside service the site uses (CDNs, fonts, map tiles, Supabase, AI model, address search)', !miss.length, miss.join(', '));
+  // v1.56: found on the live site 1 Jan 2027: ai.js hands the AI model a data: URL of the cropped photo, which the model library fetches;
+  // without data: in connect-src every AI fingerprint failed silently and only the basic colour fingerprint was saved.
+  R('Security headers','the AI photo model may read the cropped photo (connect-src allows data:, which ai.js uses)', !/toDataURL\(/.test(fs.readFileSync(path.join(ROOT,'ai.js'),'utf8')) || (dir['connect-src']||[]).includes('data:'), (dir['connect-src']||[]).join(' '));
+  R('AI','the AI fingerprint works with models that have no pooler layer (DINOv2): falls back to the CLS token instead of failing', /catch \(e\) \{ noPool = true; out = await extractor\(url\); \}/.test(fs.readFileSync(path.join(ROOT,'ai.js'),'utf8')));
   R('Security headers','camera and microphone are off; location only for this site', /camera=\(\)/.test(SEC['Permissions-Policy']||'') && /microphone=\(\)/.test(SEC['Permissions-Policy']||'') && /geolocation=\(self\)/.test(SEC['Permissions-Policy']||''));
   let mw={}; try{ mw=(await import('file://'+path.join(ROOT,'repo','functions','_middleware.js'))).SECURITY_HEADERS||{}; }catch(e){}
   R('Security headers','home-page function adds the same headers as _headers', need.every(k=>mw[k]===SEC[k]), need.filter(k=>mw[k]!==SEC[k]).join());
