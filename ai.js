@@ -114,8 +114,13 @@ function basicVector(canvas) {
   const mean = v.reduce((a, b) => a + b, 0) / v.length;
   return normalize(v.map(x => x - mean));
 }
+let noPool = false; // set once the model turns out to have no pooler layer
 async function aiVector(canvas) {
-  const out = await extractor(canvas.toDataURL("image/jpeg", 0.92), { pool: true });
+  // v1.56 (found on the live site): DINOv2 has no pooler layer, so { pool: true } throws there; use the CLS token instead.
+  const url = canvas.toDataURL("image/jpeg", 0.92);
+  let out;
+  if (noPool) out = await extractor(url);
+  else try { out = await extractor(url, { pool: true }); } catch (e) { noPool = true; out = await extractor(url); } // remembered, so each photo runs once
   let data = Array.from(out.data);
   const dims = out.dims || [];
   if (dims.length === 3) data = data.slice(0, dims[2]); // [1, tokens, dim] -> first (CLS) token
